@@ -2,7 +2,7 @@
 
 import json
 
-from app.genai.output_schemas import ExtractionResult
+from sakhi_genai.genai.output_schemas import ExtractionResult
 
 
 BASELINE_INSTRUCTION = "Extract intent and explicitly stated business facts as JSON. Do not invent absent facts."

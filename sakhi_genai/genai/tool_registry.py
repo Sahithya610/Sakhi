@@ -5,7 +5,7 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.genai.output_schemas import ExtractionResult, Intent
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent
 
 
 class Access(str, Enum):

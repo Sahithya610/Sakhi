@@ -5,9 +5,9 @@ from enum import Enum
 from threading import RLock
 from typing import Protocol
 
-from app.genai.clarification import ClarificationResult, clarify
-from app.genai.output_schemas import ExtractionResult
-from app.genai.validators import ValidationStatus, validate_extraction
+from sakhi_genai.genai.clarification import ClarificationResult, clarify
+from sakhi_genai.genai.output_schemas import ExtractionResult
+from sakhi_genai.genai.validators import ValidationStatus, validate_extraction
 
 
 class ConversationState(str, Enum):

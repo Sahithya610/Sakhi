@@ -14,7 +14,7 @@ from google import genai
 from google.genai import errors, types
 from pydantic import BaseModel, ValidationError
 
-from app.genai.config import Settings
+from sakhi_genai.genai.config import Settings
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)

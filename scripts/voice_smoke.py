@@ -1,6 +1,6 @@
 """Optional paid Sarvam TTS smoke check; run explicitly after setting SARVAM_API_KEY."""
 
-from app.voice.text_to_speech import SarvamTextToSpeech
+from sakhi_genai.voice.text_to_speech import SarvamTextToSpeech
 
 
 def main() -> None:

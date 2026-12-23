@@ -1,8 +1,8 @@
 """Structured, non-executing extraction of Sakhi business messages."""
 
-from app.genai.llm_client import LLMClient
-from app.genai.output_schemas import ExtractionResult
-from app.genai.prompts import SAKHI_EXTRACTION_SYSTEM_INSTRUCTION, extraction_prompt
+from sakhi_genai.genai.llm_client import LLMClient
+from sakhi_genai.genai.output_schemas import ExtractionResult
+from sakhi_genai.genai.prompts import SAKHI_EXTRACTION_SYSTEM_INSTRUCTION, extraction_prompt
 
 
 class EntityExtractor:

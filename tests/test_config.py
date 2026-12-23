@@ -1,6 +1,6 @@
 import pytest
 
-from app.genai.config import Settings
+from sakhi_genai.genai.config import Settings
 
 
 def test_defaults(monkeypatch):
@@ -16,7 +16,7 @@ def test_defaults(monkeypatch):
 def test_missing_key():
     with pytest.MonkeyPatch.context() as mp:
         mp.delenv("GEMINI_API_KEY", raising=False)
-        mp.setattr("app.genai.config.load_dotenv", lambda: None)
+        mp.setattr("sakhi_genai.genai.config.load_dotenv", lambda: None)
         with pytest.raises(ValueError, match="GEMINI_API_KEY"):
             Settings.from_env()
 

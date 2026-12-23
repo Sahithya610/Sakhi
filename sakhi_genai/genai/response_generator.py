@@ -6,9 +6,9 @@ without asking an LLM to restate them.
 
 from typing import Any
 
-from app.genai.conversation import ConversationState
-from app.genai.output_schemas import ExtractionResult, Intent, Language
-from app.genai.language_registry import canonical_language
+from sakhi_genai.genai.conversation import ConversationState
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent, Language
+from sakhi_genai.genai.language_registry import canonical_language
 
 
 class ResponseGenerator:

@@ -3,10 +3,10 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-from app.genai.conversation import Conversation, ConversationManager, ConversationState
-from app.genai.language_registry import LANGUAGES, canonical_language, normalize_response
-from app.genai.output_schemas import ExtractionResult, Intent
-from app.genai.validators import ValidationStatus, validate_extraction
+from sakhi_genai.genai.conversation import Conversation, ConversationManager, ConversationState
+from sakhi_genai.genai.language_registry import LANGUAGES, canonical_language, normalize_response
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent
+from sakhi_genai.genai.validators import ValidationStatus, validate_extraction
 
 class BackendTotalsProvider(Protocol):
     def totals_for(self, event: ExtractionResult, founder_id: str, session_id: str) -> dict[str, float]: ...

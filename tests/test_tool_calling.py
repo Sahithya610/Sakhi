@@ -1,10 +1,10 @@
 import pytest
 
-from app.genai.backend_client import BackendError, EndpointContract, HttpxBackendClient, MockBackendClient
-from app.genai.confirmation import ConfirmationService
-from app.genai.conversation import ConversationManager
-from app.genai.output_schemas import ExtractionResult, Intent
-from app.genai.tool_registry import (Access, AuthenticatedFounder, EventArguments,
+from sakhi_genai.genai.backend_client import BackendError, EndpointContract, HttpxBackendClient, MockBackendClient
+from sakhi_genai.genai.confirmation import ConfirmationService
+from sakhi_genai.genai.conversation import ConversationManager
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent
+from sakhi_genai.genai.tool_registry import (Access, AuthenticatedFounder, EventArguments,
                                      QueryArguments, ToolRegistry)
 
 
@@ -91,7 +91,7 @@ def test_sale_unit_price_without_backend_total_is_not_executed():
 
 
 def test_order_check_is_classified_as_mutating_and_blocked_by_default():
-    from app.genai.tool_registry import Access, OrderFeasibilityArguments
+    from sakhi_genai.genai.tool_registry import Access, OrderFeasibilityArguments
     backend = MockBackendClient()
     registry = ToolRegistry(backend)
     founder = AuthenticatedFounder(founder_id="f", session_id="s", access_token="token")
@@ -117,7 +117,7 @@ def test_http_backend_does_not_send_founder_id_as_ownership_header():
 
 
 def test_real_backend_adapter_refuses_unconfigured_operation():
-    from app.genai.backend_client import BackendError
+    from sakhi_genai.genai.backend_client import BackendError
     import httpx
     backend = HttpxBackendClient("https://backend.example", {},
                                  client=httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200))))

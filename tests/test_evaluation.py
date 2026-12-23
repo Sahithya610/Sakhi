@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 from evaluation.benchmark import run_live, validate_heldout_voice_manifest
 from evaluation.metrics import aggregate, aggregate_by_language, score_case
-from app.genai.config import Settings
-from app.genai.llm_client import LLMClient, LLMClientError
+from sakhi_genai.genai.config import Settings
+from sakhi_genai.genai.llm_client import LLMClient, LLMClientError
 from google.genai import errors
 
 
@@ -94,7 +94,7 @@ def test_metrics_report_language_separately_and_normalize_correction_target_alia
 
 def test_extraction_only_baseline_does_not_apply_sakhi_required_field_validation():
     from evaluation.baseline import PlainLLMBaseline
-    from app.genai.output_schemas import ExtractionResult, Intent
+    from sakhi_genai.genai.output_schemas import ExtractionResult, Intent
     result = ExtractionResult(intent=Intent.SALE, item="jars", quantity=3)
     baseline = PlainLLMBaseline(FakeClient())
     projected = baseline.project(result)
@@ -253,8 +253,8 @@ def test_benchmark_records_failure_and_continues_with_availability_separate(tmp_
             if "bad case marker" in kwargs["contents"]:
                 raise errors.APIError(503, {"message": "temporary service issue"})
             return SimpleNamespace(text='{"intent":"sale","language":"en","item":"jars","quantity":2,"missing_information":["amount"]}')
-    monkeypatch.setattr("app.genai.llm_client.time.sleep", lambda _: None)
-    monkeypatch.setattr("app.genai.llm_client.random.uniform", lambda low, high: 0)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.time.sleep", lambda _: None)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.random.uniform", lambda low, high: 0)
     dataset, report_path = tmp_path / "cases.json", tmp_path / "report.json"
     dataset.write_text(json.dumps({"dataset_type":"synthetic_development", "cases":[
         {"id":"bad", "text":"bad case marker", "expected":{"intent":"sale", "language":"en", "missing":["amount"]}},
@@ -288,8 +288,8 @@ def test_benchmark_resume_reuses_successes_and_retries_only_failed_cases(tmp_pat
                 if self.bad_calls == 1:
                     raise errors.APIError(503, {"message": "temporary"})
             return SimpleNamespace(text='{"intent":"sale","language":"en","item":"jars","quantity":2,"missing_information":["amount"]}')
-    monkeypatch.setattr("app.genai.llm_client.time.sleep", lambda _: None)
-    monkeypatch.setattr("app.genai.llm_client.random.uniform", lambda low, high: 0)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.time.sleep", lambda _: None)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.random.uniform", lambda low, high: 0)
     dataset, report_path = tmp_path / "cases.json", tmp_path / "report.json"
     dataset.write_text(json.dumps({"dataset_type":"synthetic_development", "cases":[
         {"id":"bad", "text":"bad case marker", "expected":{"intent":"sale", "language":"en", "item":"jars", "quantity":2, "missing":["amount"]}},

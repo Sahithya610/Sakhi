@@ -4,16 +4,16 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from app.genai.backend_client import BackendError
-from app.genai.confirmation import ConfirmationService
-from app.genai.conversation import Conversation, ConversationManager, ConversationState
-from app.genai.entity_extractor import EntityExtractor
-from app.genai.language_registry import LANGUAGES, canonical_language, normalize_response
-from app.genai.output_schemas import ExtractionResult, Intent
-from app.genai.response_generator import ResponseGenerator
-from app.genai.tool_registry import (AuthenticatedFounder, EventArguments,
+from sakhi_genai.genai.backend_client import BackendError
+from sakhi_genai.genai.confirmation import ConfirmationService
+from sakhi_genai.genai.conversation import Conversation, ConversationManager, ConversationState
+from sakhi_genai.genai.entity_extractor import EntityExtractor
+from sakhi_genai.genai.language_registry import LANGUAGES, canonical_language, normalize_response
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent
+from sakhi_genai.genai.response_generator import ResponseGenerator
+from sakhi_genai.genai.tool_registry import (AuthenticatedFounder, EventArguments,
                                      OrderFeasibilityArguments, QueryArguments, ToolRegistry)
-from app.genai.validators import ValidationResult, validate_extraction
+from sakhi_genai.genai.validators import ValidationResult, validate_extraction
 
 _REGIONAL_NUMBERS = {
     "te": {"ఒకటి": 1, "రెండు": 2, "మూడు": 3, "నాలుగు": 4, "ఐదు": 5, "ఆరు": 6, "ఏడు": 7, "ఎనిమిది": 8, "తొమ్మిది": 9, "పది": 10},

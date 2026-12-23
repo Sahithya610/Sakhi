@@ -4,12 +4,12 @@ import json
 import httpx
 import pytest
 
-from app.voice.speech_to_text import (SarvamSpeechToText, Transcription,
+from sakhi_genai.voice.speech_to_text import (SarvamSpeechToText, Transcription,
                                       VoiceTurnService)
-from app.voice.text_to_speech import SarvamTextToSpeech, SpeechAudio
-from app.genai.confirmation import ConfirmationService
-from app.genai.conversation import ConversationManager
-from app.genai.output_schemas import ExtractionResult, Intent
+from sakhi_genai.voice.text_to_speech import SarvamTextToSpeech, SpeechAudio
+from sakhi_genai.genai.confirmation import ConfirmationService
+from sakhi_genai.genai.conversation import ConversationManager
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent
 
 
 def client_for(handler):
