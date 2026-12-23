@@ -99,3 +99,25 @@ def test_unknown_reading_never_becomes_zero_and_invalid_verdict_is_not_invented(
     response = generator.generate(status="completed", state=ConversationState.COMPLETED,
         event=ExtractionResult(intent=Intent.ORDER_FEASIBILITY), backend_result={"status": "feasible"})
     assert "did not return" in response
+
+
+def test_generated_telugu_success_and_fallback_responses_are_utf8_text():
+    generator = ResponseGenerator()
+    event = ExtractionResult(intent=Intent.SALE, language=Language.TELUGU)
+    outputs = [
+        generator.generate(status="completed", state=ConversationState.COMPLETED,
+                           event=event, backend_result={"recorded": True}),
+        generator.generate(status="completed", state=ConversationState.COMPLETED,
+                           event=event),
+        generator.generate(status="temporary_failure", state=ConversationState.FAILED,
+                           event=event),
+        generator.generate(status="recovered", state=ConversationState.AWAITING_CONFIRMATION,
+                           event=event),
+        generator.generate(status="rejected", state=ConversationState.CANCELLED,
+                           event=event),
+    ]
+    for text in outputs:
+        assert text
+        assert "\ufffd" not in text
+        assert not any(marker in text for marker in ("à°", "à¤", "à®", "à²"))
+        assert any(0x0C00 <= ord(char) <= 0x0C7F for char in text)

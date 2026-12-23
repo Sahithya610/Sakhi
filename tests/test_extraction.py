@@ -6,6 +6,7 @@ from app.genai.entity_extractor import EntityExtractor
 from app.genai.intent_classifier import IntentClassifier
 from app.genai.llm_client import LLMClientError
 from app.genai.output_schemas import ExtractionResult, Intent, Language
+from app.genai.prompts import SAKHI_EXTRACTION_SYSTEM_INSTRUCTION
 
 
 class FakeLLM:
@@ -80,3 +81,11 @@ def test_empty_message_rejected_without_model_call():
     with pytest.raises(ValueError):
         EntityExtractor(fake).extract("  ")
     assert not fake.calls
+
+
+def test_prompt_has_evidence_based_event_field_mappings():
+    assert "Never multiply quantity by unit price" in SAKHI_EXTRACTION_SYSTEM_INSTRUCTION
+    assert "For a customer advance, amount is the stated advance value" in SAKHI_EXTRACTION_SYSTEM_INSTRUCTION
+    assert "For a correction, use a concise canonical correction_target" in SAKHI_EXTRACTION_SYSTEM_INSTRUCTION
+    assert "Transliteration changes script, not language" in SAKHI_EXTRACTION_SYSTEM_INSTRUCTION
+    assert "meaningful content from multiple languages" in SAKHI_EXTRACTION_SYSTEM_INSTRUCTION

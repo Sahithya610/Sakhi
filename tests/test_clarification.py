@@ -67,3 +67,50 @@ def test_ambiguous_sale_price_requests_price_basis():
     answer = clarify(result)
     assert answer.field == "price_basis"
     assert answer.question == "Was that price per item or the total for the sale?"
+
+
+def test_explicit_unit_price_does_not_fill_required_total_by_calculation():
+    extraction = ExtractionResult(intent=Intent.SALE, item="jars", quantity=10,
+                                  unit_price=150, price_basis="unit")
+    answer = clarify(extraction)
+    assert answer.validation.status is ValidationStatus.INCOMPLETE
+    assert answer.validation.missing_fields == ["total_amount"]
+    assert answer.field == "total_amount"
+    assert extraction.total_amount is None
+
+
+def test_customer_advance_received_value_and_optional_return_amount():
+    advance = validate_extraction(ExtractionResult(intent=Intent.CUSTOMER_ADVANCE, amount=800))
+    uncertain_advance = validate_extraction(ExtractionResult(intent=Intent.CUSTOMER_ADVANCE, paid_amount=800))
+    returned = validate_extraction(ExtractionResult(intent=Intent.RETURN, item="jars", quantity=2))
+    assert advance.status is ValidationStatus.READY
+    assert uncertain_advance.status is ValidationStatus.INCOMPLETE
+    assert returned.status is ValidationStatus.READY
+    return_with_optional_missing = validate_extraction(
+        ExtractionResult(intent=Intent.RETURN, item="jars", quantity=2,
+                         missing_information=["amount"]))
+    assert return_with_optional_missing.status is ValidationStatus.READY
+
+
+def test_ambiguity_is_not_mixed_into_missing_field_names():
+    extraction = ExtractionResult(intent=Intent.EXPENSE, item="jars", amount=100,
+                                  ambiguities=["product reference unclear"])
+    result = validate_extraction(extraction)
+    assert result.missing_fields == []
+    assert result.ambiguities == ["product reference unclear"]
+    assert result.clarification_key == "ambiguous_product"
+
+
+def test_pending_draft_cancellation_needs_no_transaction_identifier():
+    result = validate_extraction(ExtractionResult(intent=Intent.CANCELLATION))
+    assert result.status is ValidationStatus.READY
+    assert result.missing_fields == []
+
+
+def test_unknown_is_none_but_explicit_zero_inventory_value_is_present():
+    unknown = ExtractionResult(intent=Intent.INVENTORY_QUERY, item="jars")
+    zero = ExtractionResult(intent=Intent.INVENTORY_QUERY, item="jars", available_quantity=0)
+    assert unknown.available_quantity is None
+    assert zero.available_quantity == 0
+    assert validate_extraction(unknown).status is ValidationStatus.READY
+    assert validate_extraction(zero).status is ValidationStatus.READY

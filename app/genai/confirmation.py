@@ -19,10 +19,11 @@ class ConfirmationResult:
     message: str
 
 ASK = {
-'en':'Shall I record this?', 'te':'?????? ????? ???????', 'hi':'???? ??? ??? ???? ?????', 'ta':'????? ????? ????????',
-'kn':'?????? ???????????', 'ml':'??? ?????????????????', 'mr':'???? ???? ??? ???', 'bn':'??? ???????? ????',
-'gu':'??? ? ???????', 'or':'??? ?????? ???', 'pa':'?? ????? ??? ?????', 'code_mixed':'?????? record ???????'}
-ASK.update({"te":"దీన్ని నమోదు చేయాలా?", "hi":"क्या मैं इसे दर्ज करूँ?", "ta":"இதைப் பதிவு செய்யவா?", "kn":"ಇದನ್ನು ದಾಖಲಿಸಬೇಕೇ?", "ml":"ഇത് രേഖപ്പെടുത്തട്ടേ?", "mr":"याची नोंद करू का?", "bn":"এটি নথিভুক্ত করব?", "gu":"શું આ નોંધું?", "or":"ଏହା ଲେଖିବି କି?", "pa":"ਕੀ ਇਸਨੂੰ ਦਰਜ ਕਰਾਂ?", "code_mixed":"దీన్ని record చేయాలా?"})
+    "en": "Shall I record this?", "te": "Dinni namodu cheyala?", "hi": "Kya main ise darj karun?",
+    "ta": "Idhai padhivu seyyavaa?", "kn": "Idannu daakhale maadale?", "ml": "Ithu rekhappeduthatte?",
+    "mr": "Yachi nond karu?", "bn": "Eti nothibhukto korbo?", "gu": "Shu aa nondhu?",
+    "or": "Eha lekh na karibi?", "pa": "Ki is nu daraj karaan?", "code_mixed": "Dinni record cheyala?"
+}
 
 class ConfirmationService:
     def __init__(self, manager: ConversationManager, totals: BackendTotalsProvider | None = None, idempotency: DurableIdempotency | None = None):
@@ -37,28 +38,41 @@ class ConfirmationService:
         if validate_extraction(event).status != ValidationStatus.READY:
             raise ValueError("Incomplete or invalid event cannot be read back for confirmation")
         facts = self.totals.totals_for(event, founder_id, session_id) if self.totals else {}
-        # Backend values take precedence; absent values remain unknown.
         amount = facts.get("total_amount", event.total_amount if event.total_amount is not None else event.amount)
         paid, remaining = facts.get("paid_amount", event.paid_amount), facts.get("remaining_amount", event.remaining_amount)
         language = canonical_language(preferred_language) or canonical_language(event.language.value) or "en"
         quantity = _num(event.quantity); unit = (" " + event.unit) if event.unit else ""
-        item = event.item or {"te":"వస్తువు", "hi":"वस्तु", "ta":"பொருள்", "kn":"ವಸ್ತು", "ml":"വസ്തു", "mr":"वस्तू", "bn":"পণ্য", "gu":"વસ્તુ", "or":"ଦ୍ରବ୍ୟ", "pa":"ਚੀਜ਼"}.get(language, "item")
+        item = event.item or "item"
         if language == "en":
             action = {Intent.SALE:"You sold", Intent.EXPENSE:"You spent", Intent.PRODUCTION:"You produced", Intent.RETURN:"You returned"}.get(event.intent, "You recorded")
             sentence = f"{action}{quantity}{unit} {item}"
-            if amount is not None: sentence += f" for a total of ₹{amount:g}"
-            elif event.intent == Intent.SALE and event.unit_price is not None: sentence += f" at ₹{event.unit_price:g} each"
-            if paid is not None: sentence += f". You received ₹{paid:g}"
-            if remaining is not None: sentence += f". ₹{remaining:g} is pending"
+            if amount is not None: sentence += f" for a total of \u20b9{amount:g}"
+            elif event.intent == Intent.SALE and event.unit_price is not None: sentence += f" at \u20b9{event.unit_price:g} each"
+            if paid is not None: sentence += f". You received \u20b9{paid:g}"
+            if remaining is not None: sentence += f". \u20b9{remaining:g} is pending"
             return sentence.rstrip(".") + ". " + ASK[language]
-        actions = {"te":"మీరు", "hi":"आपने", "ta":"நீங்கள்", "kn":"ನೀವು", "ml":"നിങ്ങൾ", "mr":"तुम्ही", "bn":"আপনি", "gu":"તમે", "or":"ଆପଣ", "pa":"ਤੁਸੀਂ", "code_mixed":"మీరు"}
-        verbs = {"te":"అమ్మారు", "hi":"बेचे", "ta":"விற்றீர்கள்", "kn":"ಮಾರಿದಿರಿ", "ml":"വിറ്റു", "mr":"विकले", "bn":"বিক্রি করেছেন", "gu":"વેચ્યાં", "or":"ବିକ୍ରି କଲେ", "pa":"ਵੇਚੇ", "code_mixed":"అమ్మారు"}
-        sentence = f"{actions.get(language, 'You')} {quantity}{unit} {item} {verbs.get(language, event.intent.value)}"
-        if amount is not None: sentence += f"; మొత్తం ₹{amount:g}" if language in {"te", "code_mixed"} else f"; कुल ₹{amount:g}" if language == "hi" else f"; மொத்தம் ₹{amount:g}" if language == "ta" else f"; कुल ₹{amount:g}" if language == "mr" else f"; ₹{amount:g} total"
-        elif event.intent == Intent.SALE and event.unit_price is not None: sentence += f"; ఒక్కొక్కటి ₹{event.unit_price:g}" if language in {"te", "code_mixed"} else f"; प्रति वस्तु ₹{event.unit_price:g}" if language == "hi" else f"; ஒவ்வொன்றும் ₹{event.unit_price:g}" if language == "ta" else f"; ₹{event.unit_price:g} each"
-        if paid is not None: sentence += f"; చెల్లించినది ₹{paid:g}" if language in {"te", "code_mixed"} else f"; செலுத்தியது ₹{paid:g}" if language == "ta" else f"; मिला ₹{paid:g}" if language == "hi" else f"; paid ₹{paid:g}"
-        if remaining is not None: sentence += f"; బాకీ ₹{remaining:g}" if language in {"te", "code_mixed"} else f"; நிலுவை ₹{remaining:g}" if language == "ta" else f"; बाकी ₹{remaining:g}" if language == "hi" else f"; pending ₹{remaining:g}"
-        return sentence + ". " + ASK[language]
+        # Keep values deterministic and explicit. Transliterated confirmation
+        # text avoids emitting corrupted script while retaining a clear language cue.
+        localized = {
+            "te": ("Meeru", "amm ru", "kharchu chesaru", "tayaru chesaru", "tirigi icharu", "Dinni record cheyala?"),
+            "hi": ("Aapne", "becha", "kharch kiya", "banaya", "lautaya", "Kya main ise darj karun?"),
+            "ta": ("Neengal", "vitreergal", "selavittirgal", "seitheergal", "thiruppineergal", "Idhai padhivu seyyavaa?"),
+            "kn": ("Neevu", "maariddiri", "karchu maadiddiri", "tayaarisiddiri", "maralisiddiri", "Idannu daakhale maadale?"),
+            "ml": ("Ningal", "vittu", "chilavakki", "undakki", "thirichu nalki", "Ithu rekhappeduthatte?"),
+            "mr": ("Tumhi", "vikli", "kharch kele", "banavle", "parat kele", "Yachi nond karu?"),
+            "bn": ("Apni", "bikri korechen", "kharch korechen", "toiri korechen", "ferot diyechen", "Eti nothibhukto korbo?"),
+            "gu": ("Tame", "vechyu", "kharch karyo", "banavyu", "pachu aapyu", "Shu aa nondhu?"),
+            "or": ("Apana", "bikri kale", "kharcha kale", "tiari kale", "pherai dele", "Eha lekh na karibi?"),
+            "pa": ("Tusi", "vechya", "kharch kita", "banaya", "vapas ditta", "Ki is nu daraj karaan?"),
+            "code_mixed": ("Meeru", "sell chesaru", "spend chesaru", "make chesaru", "return chesaru", "Dinni record cheyala?")}
+        subject, sale, expense, production, returned, ask = localized.get(language, localized["en"] if "en" in localized else localized["hi"])
+        action = {Intent.SALE:sale, Intent.EXPENSE:expense, Intent.PRODUCTION:production, Intent.RETURN:returned}.get(event.intent, "record chesaru")
+        sentence = f"{subject}{quantity}{unit} {item} {action}"
+        if amount is not None: sentence += f"; total \u20b9{amount:g}"
+        elif event.intent == Intent.SALE and event.unit_price is not None: sentence += f"; \u20b9{event.unit_price:g} each"
+        if paid is not None: sentence += f"; paid \u20b9{paid:g}"
+        if remaining is not None: sentence += f"; pending \u20b9{remaining:g}"
+        return sentence + ". " + ask
 
     def respond(self, founder_id: str, session_id: str, message: str) -> ConfirmationResult:
         c = self.manager.get(founder_id, session_id)

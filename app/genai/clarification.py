@@ -44,21 +44,24 @@ for _language, _overrides in {
     BASE[_language].update(_overrides)
 BASE["code_mixed"].update({"total_amount": "Total sale amount ఎంత?", "unit_price": "ఒక్కో item ఎంతకు అమ్మారు?", "price_basis": "ఆ price ఒక్కో item దా, మొత్తం sale దా?"})
 
-def clarify(extraction: ExtractionResult, preferred_language: str | None = None) -> ClarificationResult:
-    result = validate_extraction(extraction)
+def clarify(extraction: ExtractionResult, preferred_language: str | None = None,
+            validation: ValidationResult | None = None) -> ClarificationResult:
+    result = validation or validate_extraction(extraction)
     if result.status == ValidationStatus.READY:
         return ClarificationResult(result, None, None)
     field = result.clarification_key or 'intent'
-    if extraction.ambiguities and any(x in extraction.ambiguities[0].lower() for x in ('product','item')):
+    if result.ambiguities and any(x in result.ambiguities[0].lower() for x in ('product','item')):
         field = 'ambiguous_product'
-    elif extraction.ambiguities and 'date' in extraction.ambiguities[0].lower():
+    elif result.ambiguities and 'date' in result.ambiguities[0].lower():
         field = 'ambiguous_date'
-    if field.startswith('clarify '):
-        detail = field[8:].lower()
-        field = 'ambiguous_date' if 'date' in detail else 'ambiguous_product' if 'product' in detail or 'item' in detail else 'price_basis' if 'price' in detail else 'intent'
+    elif field == 'ambiguity' and result.ambiguities:
+        detail = result.ambiguities[0].lower()
+        field = ('ambiguous_date' if 'date' in detail else
+                 'ambiguous_product' if 'product' in detail or 'item' in detail else
+                 'price_basis' if 'price' in detail else 'intent')
     lang = (preferred_language or extraction.language.value).split('-',1)[0].lower()
     questions = BASE.get(lang, BASE['en'])
-    return ClarificationResult(result, questions.get(field, questions['intent']), field)
+    return ClarificationResult(result, questions.get(field, questions.get('total_amount', questions['intent'])), field)
 
 def get_clarification(extraction: ExtractionResult) -> ClarificationResult:
     return clarify(extraction)
