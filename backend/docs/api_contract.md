@@ -1,6 +1,12 @@
-﻿# Sakhi Phase 7A · provisional integration guide
+﻿# Sakhi Phase 7B · integration guide
 
 For Persons B, C and D. All examples use illustrative identifiers and values. The ledger is implemented behind a trusted server identity boundary. Local OTP authentication is implemented. Live messaging remains disabled. See [ledger rules](ledger_rules.md).
+
+## Phase 7B integration
+
+See [the Phase 7B handover](integration_handover.md) for complete wire examples, Person B's internal extraction interface, cancellation rules and read-only order reassessment. These routes use the same verified session, trusted Origin and CSRF requirements as Phase 7A.
+
+Send one optional `X-Timezone` IANA name. See [time and decimals](time_and_decimals.md) for accepted date fields, response metadata and canonical decimal strings. Earlier examples with padded quantities illustrate equivalent input values.
 
 ## HTTP surface
 
@@ -19,19 +25,25 @@ Without a verified session, valid business requests return 401. Success response
 | GET /businesses/me | none | 200 BusinessResponse |
 | PUT /businesses/me/opening-cash | OpeningCashConfirm · opening_cash | 200 BusinessResponse |
 | POST /products | ProductCreate · name, unit | 201 ProductResponse |
+| GET /products | none | 200 array of ProductResponse, possibly empty |
 | POST /utterances | UtteranceCreate · original_text, optional language | 201 UtteranceResponse including draft_ids |
 | GET /drafts/{id} | none | 200 DraftResponse |
 | PATCH /drafts/{id} | DraftUpdate · changed fields only | 200 DraftResponse |
 | POST /drafts/{id}/confirm | DraftConfirm · idempotency_key, fields | 201 EventResponse |
+| POST /drafts/{id}/cancel | none | 200 DraftResponse, status rejected |
 | GET /events | none | 200 array of EventResponse |
-| POST /events/{id}/reverse | ReversalCreate · idempotency_key, occurred_at | 201 EventResponse |
+| POST /events/{id}/reverse | ReversalCreate · idempotency_key, optional occurred_at | 201 EventResponse |
 | GET /summary | none | 200 BusinessSummary |
-| POST /reconciliations | ReconciliationCreate · observation, optional explanation and draft_ids | 201 ReconciliationResponse |
+| POST /reconciliations | ReconciliationCreate · observation, optional explanation, draft_ids and idempotency_key | 201 ReconciliationResponse |
+| GET /reconciliations/{id} | none | 200 ReconciliationResponse |
+| PUT /reconciliations/{id}/explanations | ReconciliationExplanations · draft_ids | 200 ReconciliationResponse |
+| POST /reconciliations/{id}/cancel | none | 200 ReconciliationResponse, status cancelled |
 | POST /reconciliations/{id}/confirm | ReconciliationConfirm · idempotency_key, draft_ids, optional explanation | 200 ReconciliationResponse |
 | PUT /cost-profile | CostProfilePut · product_id, batch_quantity, batch_material_cost, optional daily_capacity | 200 CostProfileResponse |
 | POST /orders/check | OrderCheck · product_id, quantity, unit_selling_price, deadline | 200 OrderFeasibility |
-| POST /orders/{id}/accept | OrderAccept · idempotency_key, occurred_at, optional acknowledge_conditions | 200 OrderResponse |
-| POST /orders/{id}/advance | AdvanceCreate · idempotency_key, occurred_at, amount | 201 EventResponse |
+| GET /orders/{id}/decision | none | 200 OrderFeasibility for the same order |
+| POST /orders/{id}/accept | OrderAccept · idempotency_key, optional occurred_at, optional acknowledge_conditions | 200 OrderResponse |
+| POST /orders/{id}/advance | AdvanceCreate · idempotency_key, optional occurred_at, amount | 201 EventResponse |
 | GET /records | none | 200 BusinessRecords containing events and drafts |
 | DELETE /users/me | none | 204 empty |
 
@@ -85,9 +97,9 @@ A missing or foreign resource returns 404. Closed or stale drafts, key conflicts
 
 Use JSON and the configured allowed origin (development default http://localhost:5173). Never send user, owner or business identity to select an account. The server scopes queries to a trusted owner and checks referenced objects. Keep forms pending on 501. Only show success after the planned 2xx response. Never automatically confirm a draft.
 
-- Send decimal strings, including for fractional quantities. JSON integers are accepted. JSON floats, boolean amounts, excess precision, NaN and infinities are rejected. Responses use strings without guaranteed zero padding. Avoid JavaScript floating-point conversions.
+- Send decimal strings or JSON integers. JSON floats, boolean amounts, excess precision, NaN and infinities are rejected. Money responses have two decimal places. Quantities omit trailing fractional zeros and have at most three places.
 - Amounts are non-negative totals, except that order prices are per unit. Maximum 16 whole digits and two fractional digits. Quantities use up to 15 whole digits and three fractional digits. Transactions, batches, daily capacity and orders require positive quantities. Physical counts may be zero.
-- Use ISO timestamps with T and an explicit offset or Z. A new order deadline must be in the future. Historical responses may have past deadlines.
+- Use ISO timestamps with T and an explicit offset or Z. Order checks and historical activity also accept YYYY-MM-DD. New deadlines must be in the future.
 - Names, units and language labels allow 1–120 characters. Notes allow 1–1000 and original text 1–4000. Blank text is invalid. Telugu, English and mixed text are preserved. Extra JSON fields are rejected.
 - PATCH omits unchanged fields and uses null to clear a field to unknown. Zero is a known number. An empty patch is invalid. Use a stable, whitespace-free idempotency key of 1–128 characters for each distinct action and reuse it for retries.
 - Never supply lifecycle status, confidence, computed balances, discrepancies, feasibility or ownership in public write requests.
@@ -119,7 +131,7 @@ Example confirmation request after explicit review
 }
 ```
 
-## Person B · proposed extraction boundary
+## Person B · internal extraction boundary
 
 Validate model output against `ExtractionResult` in app/schemas/events.py before use. This internal contract has no public write endpoint. Verify the utterance reference against the original request. One utterance can yield zero to 50 independent drafts. Split multiple events into separate drafts. Preserve the original text on the utterance.
 
@@ -211,7 +223,7 @@ Read error.status, error.message and error.code. The X-Error-Code response heade
 ## Decisions still open
 
 - Service policy allows one business per owner. Multiple existing businesses return 409 until the records are resolved.
-- Agree on public retrieval, revision and cancellation routes for reconciliation.
+- Review the Phase 7B reconciliation routes and optional count creation key with the frontend team.
 - Every event requires a unique draft. Reversal, order acceptance, advances and reconciliation must use reviewed drafts or an agreed equivalent workflow. Reconciliation uses one confirmation key and derived per-event keys.
 - A check creates a pending order. The most recent cost profile version supplies assumptions. Agree on records pagination.
 - Confirm units, currency, zero-value transactions, repayment links, advance allocation, duplicate resolution, deletion policy and the extraction limits.
@@ -294,7 +306,7 @@ Example changed response fields (the original observation, expected stock and di
 
 Refresh /summary after success. A retry with the same key, draft set and note returns the original event references. Foreign resources return 404. Invalid amounts, incomplete explanations, wrong direction and excess quantities return 422. Unresolved, stale, closed or conflicting reviews return 409. For stale_reconciliation, request a new count. Do not automatically resubmit the old explanation against changed inventory.
 
-**Proposed only** — GET /reconciliations/{id} for refresh, PUT /reconciliations/{id}/explanations with draft_ids to replace or refresh proposals, and POST /reconciliations/{id}/cancel to release drafts. These are internal service operations today. Until those routes are agreed, use the count-first flow without draft_ids, edit pending drafts through the existing PATCH endpoint and submit the complete set at confirmation. See [reconciliation rules](reconciliation_rules.md).
+**Phase 7B** exposes GET /reconciliations/{id} for refresh, PUT /reconciliations/{id}/explanations with draft_ids to replace or refresh proposals, and POST /reconciliations/{id}/cancel to release drafts. Use a stable creation idempotency_key for each physical count. See [reconciliation rules](reconciliation_rules.md).
 
 ## Phase 6 order decisions
 
@@ -378,4 +390,4 @@ POST /orders/{id}/advance (201) explicitly confirms actual receipt. Never call i
 
 The response is an EventResponse with event_type advance, order_id, amount and the linked system draft ID. Refresh GET /summary for cash. A confirmed receipt increases cash once. Reusing a key for a different action, exceeding unpaid value or paying a pending order returns 409. Future receipts and nonpositive amounts return 422. Generic draft confirmation cannot post advances, acceptance or linked settlement. Use POST /events/{id}/reverse for mistaken advances.
 
-**Proposed retrieval only** — GET /orders/{id}/decision would expose the internal reassess operation without double-counting the same order. No such route is registered. A second POST /orders/check creates another candidate and must not be used to refresh an accepted order. The current profile is available internally through get_profile and in the decision inputs.
+**Phase 7B** exposes GET /orders/{id}/decision. It excludes the order's own commitment and never changes the saved snapshot. A second POST /orders/check creates another candidate and must not be used to refresh an accepted order. The current profile is available internally through get_profile and in the decision inputs.

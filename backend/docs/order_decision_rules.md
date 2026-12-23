@@ -27,7 +27,7 @@ All quantities use the active product's unit. All currency examples use INR. A p
 3. For each of these quantities multiply by batch material cost, divide by batch quantity, then round upwards to the next paisa. Zero production costs zero even without a profile. This assumes proportionally divisible batches. No labour, transport, overhead, waste, fixed setup cost or whole-batch minimum is included.
 4. Reserve the estimated material funding for existing backlog before quoting the new order. Shortfall equals max(0, new material estimate + backlog reserve − available cash). The reserve is a planning figure, not a posted expense. If funding inputs are missing, show unknown. No material requirement needs no new funding when opening cash is unknown.
 5. Projected revenue equals quantity × unit selling price rounded half up to paisa. This sets the receipt ceiling. It is neither an immediate cash inflow nor a profit calculation.
-6. Calendar days equal the delivery date minus today's date in India (UTC+05:30), floored at zero. Today is excluded, delivery day included. Assume equal daily capacity including weekends. A same-day order requires stock on hand. A past deadline is infeasible. New check requests also reject expired deadlines with 422.
+6. Subtract today's date from the delivery date in the order's saved timezone, floored at zero. Legacy orders use Asia/Kolkata. Exclude today and include delivery day, including weekends. Same-day orders require stock on hand. Expired deadlines are infeasible and new checks reject them with 422. Date-only deadlines run through the last local microsecond. Exact deadlines retain their instant. See [time and decimals](time_and_decimals.md).
 7. Reserve stock for accepted demand and check cumulative production against each deadline in earliest-deadline order. A new order must fit by its own deadline and leave enough capacity to meet later commitments. Overdue and unrelated product commitments require review. The single-product MVP cannot guarantee shared resources across products.
 
 ## How to read decisions
@@ -47,6 +47,10 @@ The last two values preserve the Phase 3 names for not_feasible and insufficient
 - When credit is outstanding, collection is a possibility, never an assumed receipt.
 - maximum_affordable_quantity is the largest supported part of this request, bounded by requested quantity, available stock, free production capacity and budget. Round down to 0.001 product units. When cash or capacity for additional units is unknown, use only supported stock. Suppress the quantity for unreliable inventory or blocked existing schedules.
 - minimum_production_days is the ceiling of combined backlog and additional production divided by daily capacity. A longer deadline does not cure an already missed commitment. Recheck before offering any alternative.
+
+## Phase 7B read-only reassessment
+
+GET /api/v1/orders/{id}/decision uses the same live inputs as acceptance. It does not create a candidate or replace the saved snapshot. For pending orders it excludes all pending demand. For accepted orders it excludes this order from existing demand and assesses its quantity exactly once. Other accepted orders still consume resources. Unreversed advances already contribute to ledger cash. The advance total limits the unpaid value and never adds cash again. A changed pending decision still requires a new reviewed check before acceptance. Closed orders return 409. See the [handover](integration_handover.md).
 
 ## Transactions and limits
 

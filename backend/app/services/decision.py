@@ -1,18 +1,19 @@
 ﻿"""Pure order calculations. The caller supplies the clock and immutable business inputs."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, localcontext
 from uuid import UUID
 
+from app.core.temporal import DEFAULT_ZONE, zone_for
 from app.schemas.operations import DecisionInputs, OrderFeasibility
 
-IST = timezone(timedelta(hours=5, minutes=30))
 ZERO = Decimal("0")
 PAISA = Decimal("0.01")
 UNIT = Decimal("0.001")
 
 
-def production_days(now: datetime, deadline: datetime) -> int:
-    return max(0, (deadline.astimezone(IST).date() - now.astimezone(IST).date()).days)
+def production_days(now: datetime, deadline: datetime, timezone_name: str = DEFAULT_ZONE) -> int:
+    zone = zone_for(timezone_name)
+    return max(0, (deadline.astimezone(zone).date() - now.astimezone(zone).date()).days)
 
 
 def order_value(terms) -> Decimal:
@@ -47,7 +48,8 @@ def assess(order_id: UUID, inputs: DecisionInputs, now: datetime) -> OrderFeasib
 def _calculate(order_id, inputs, now):
     terms, profile = inputs.terms, inputs.profile
     capacity = profile.daily_capacity if profile else None
-    days = production_days(now, terms.deadline)
+    zone = inputs.deadline_context.timezone if inputs.deadline_context else DEFAULT_ZONE
+    days = production_days(now, terms.deadline, zone)
     expired = terms.deadline <= now
     committed = sum((item.quantity for item in inputs.commitments), ZERO)
     stock = max(ZERO, inputs.inventory - committed)
@@ -80,7 +82,7 @@ def _calculate(order_id, inputs, now):
         if item.deadline <= now:
             warn("overdue_commitment", "Resolve overdue accepted orders.")
         if capacity is not None:
-            limit = capacity * production_days(now, item.deadline)
+            limit = capacity * production_days(now, item.deadline, item.deadline_timezone)
             if cumulative > inputs.inventory + limit:
                 blocked = True
             if item.deadline >= terms.deadline:

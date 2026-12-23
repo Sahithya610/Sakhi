@@ -72,7 +72,7 @@ def movements(events: list[EventResponse], candidate: EventFields | None = None)
             if target.id in reversed_ids:
                 raise LedgerError(409, "already_reversed", "Event already reversed")
             reversed_ids.add(target.id)
-        yield event.occurred_at, (target or event).product_id, delta
+        yield event, (target or event).product_id, delta
 
 
 def balances(

@@ -10,22 +10,40 @@ from app.schemas.events import EventResponse
 from app.schemas.operations import (
     AdvanceCreate, CostProfilePut, CostProfileResponse, OrderAccept, OrderCheck,
     OrderFeasibility, OrderResponse, ReconciliationConfirm, ReconciliationCreate,
-    ReconciliationResponse,
+    ReconciliationExplanations, ReconciliationResponse,
 )
 
 router = APIRouter(tags=["Stock and orders"], responses=RESPONSES)
 
 
+def reviews(service):
+    ledger = authorized(service)
+    return ReconciliationService(ledger.db, ledger.owner_id)
+
+
 @router.post("/reconciliations", response_model=ReconciliationResponse, status_code=201)
 def reconcile(service: Access, body: ReconciliationCreate):
-    ledger = authorized(service)
-    return ReconciliationService(ledger.db, ledger.owner_id).observe(body)
+    return reviews(service).observe(body)
+
+
+@router.get("/reconciliations/{id}", response_model=ReconciliationResponse)
+def get_reconciliation(service: Access, id: UUID):
+    return reviews(service).get_review(id)
+
+
+@router.put("/reconciliations/{id}/explanations", response_model=ReconciliationResponse)
+def update_explanations(service: Access, id: UUID, body: ReconciliationExplanations):
+    return reviews(service).propose(id, body.draft_ids)
+
+
+@router.post("/reconciliations/{id}/cancel", response_model=ReconciliationResponse)
+def cancel_reconciliation(service: Access, id: UUID):
+    return reviews(service).cancel(id)
 
 
 @router.post("/reconciliations/{id}/confirm", response_model=ReconciliationResponse)
 def confirm_reconciliation(service: Access, id: UUID, body: ReconciliationConfirm):
-    ledger = authorized(service)
-    return ReconciliationService(ledger.db, ledger.owner_id).confirm_review(id, body)
+    return reviews(service).confirm_review(id, body)
 
 
 def orders(service):
@@ -41,6 +59,11 @@ def put_cost_profile(service: Access, body: CostProfilePut):
 @router.post("/orders/check", response_model=OrderFeasibility)
 def check_order(service: Access, body: OrderCheck):
     return orders(service).check(body)
+
+
+@router.get("/orders/{id}/decision", response_model=OrderFeasibility)
+def order_decision(service: Access, id: UUID):
+    return orders(service).reassess(id)
 
 
 @router.post("/orders/{id}/accept", response_model=OrderResponse)

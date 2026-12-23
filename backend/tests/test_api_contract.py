@@ -9,6 +9,12 @@ ID = str(uuid4())
 WHEN = "2026-01-01T00:00:00Z"
 ACTION = {"idempotency_key": "example", "occurred_at": WHEN}
 CASES = [
+    ("GET", "/products", None, 200),
+    ("POST", "/drafts/{id}/cancel", None, 200),
+    ("GET", "/orders/{id}/decision", None, 200),
+    ("GET", "/reconciliations/{id}", None, 200),
+    ("PUT", "/reconciliations/{id}/explanations", {"draft_ids": []}, 200),
+    ("POST", "/reconciliations/{id}/cancel", None, 200),
     ("PUT", "/businesses/me/opening-cash", {"opening_cash": "0.00"}, 200),
     ("POST", "/businesses", {"name": "Shop"}, 201),
     ("GET", "/businesses/me", None, 200),

@@ -2,6 +2,10 @@
 
 A physical count records what the owner saw. Only confirmed business events move stock. All quantities use the product's existing unit and Decimal precision of up to three places. Sales use a total with at most two decimal places.
 
+## Count boundaries
+
+Physical counts still require an offset-aware observed_at. For date-only movements compare the count's local date in the activity's saved zone. Include earlier days and exclude later days. A same-day comparison returns 409 ambiguous_activity_time. Obtain a precise activity time or use a count outside that day. See [time and decimals](time_and_decimals.md).
+
 ## Lifecycle
 
 1. Record a nonnegative physical count with the owned active product and a timezone-aware timestamp no later than now. The service reads the product's confirmed movements through the observation instant, including reversals. An observation and pending review are saved together. No movement is created.
@@ -57,4 +61,6 @@ The original observation provides business, product, count and timestamp. Expect
 
 ## Integration limits
 
-See [API examples](api_contract.md#phase-5-reconciliation). Only the two agreed POST routes are wired. Production authentication is still absent. ReconciliationService.get_review, propose and cancel are internal operations pending HTTP contract approval. No extraction, automatic adjustments or order decisions are included. Creation is not idempotent. Save the returned review ID. Existing per-column quantity limits also apply to the snapshot and signed gap.
+See the [Phase 7B examples](integration_handover.md). Authenticated clients can retrieve a review, replace the complete draft list and cancel pending reviews. Cancellation frees all its reserved drafts. Retrying cancellation returns the saved cancelled review, including its historical proposal snapshot. Confirmed reviews cannot be cancelled. Reading a review returns its saved state, while confirmation always checks current stock.
+
+Supply a distinct idempotency_key for each physical count. Under the existing business lock the backend checks creation metadata in review_context. Equal count, instant, product, note and draft set return the current review without another observation. Times are compared in UTC and quantities at three decimal places. A changed request with the same business-scoped key returns 409. Omitting the key preserves the original create-each-time contract. Creation and confirmation keys are independent. This relies on serialized service writers and does not add a database uniqueness constraint.

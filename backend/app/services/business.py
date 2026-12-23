@@ -97,6 +97,15 @@ class BusinessService:
         return ProductResponse.model_validate(self._active(self._business().id), from_attributes=True)
 
     @transactional
+    def list_products(self) -> list[ProductResponse]:
+        business = self._business()
+        products = self.db.scalars(
+            select(Product).filter_by(business_id=business.id)
+            .order_by(Product.is_active.desc(), Product.name, Product.id)
+        )
+        return [ProductResponse.model_validate(row, from_attributes=True) for row in products]
+
+    @transactional
     def save_utterance(self, body: UtteranceCreate):
         business = self._business(lock=True)
         row = self._insert(Utterance(business_id=business.id, **body.model_dump()))

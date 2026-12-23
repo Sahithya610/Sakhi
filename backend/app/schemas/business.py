@@ -4,7 +4,9 @@ from uuid import UUID
 
 from pydantic import Field
 
-from app.schemas.common import Contract, Entity, Instant, Money, Name, Reading, exact_number
+from app.schemas.common import (
+    Contract, Entity, Instant, Money, MoneyFormat, Name, QuantityFormat, Reading, exact_number,
+)
 
 
 class UserCreate(Contract):
@@ -62,8 +64,8 @@ class UtteranceResponse(UtteranceCreate, Entity):
 
 
 # Aggregates may exceed a single NUMERIC(18, scale) column.
-CashTotal = Annotated[Decimal, Field(decimal_places=2), exact_number(2)]
-StockTotal = Annotated[Decimal, Field(decimal_places=3), exact_number(3)]
+CashTotal = Annotated[Decimal, Field(decimal_places=2), exact_number(2), MoneyFormat]
+StockTotal = Annotated[Decimal, Field(decimal_places=3), exact_number(3), QuantityFormat]
 
 
 class BusinessSummary(Contract):

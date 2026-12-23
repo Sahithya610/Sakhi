@@ -25,6 +25,11 @@ def initialize_cash(service: Access, body: OpeningCashConfirm):
     return authorized(service).initialize_cash(body)
 
 
+@router.get("/products", response_model=list[ProductResponse])
+def list_products(service: Access):
+    return authorized(service).list_products()
+
+
 @router.post("/products", response_model=ProductResponse, status_code=201)
 def create_product(service: Access, body: ProductCreate):
     return authorized(service).register_product(body)

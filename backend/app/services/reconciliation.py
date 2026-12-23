@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import ValidationError
 from sqlalchemy import select
 
+from app.core.temporal import DEFAULT_ZONE, zone_for
 from app.models import BusinessEvent, EventDraft, Product, Reconciliation, StockObservation
 from app.schemas.events import DraftFields, EventFields
 from app.schemas.operations import (
@@ -40,12 +41,25 @@ def explanation_totals(discrepancy: Decimal, fields: list[DraftFields]):
     return explained, discrepancy - explained
 
 
+def before_count(when, zone, observed_at):
+    if observed_at is None:
+        return True
+    if isinstance(when, datetime):
+        return when <= observed_at
+    count_date = observed_at.astimezone(zone_for(zone)).date()
+    if when == count_date:
+        raise LedgerError(409, "ambiguous_activity_time",
+                          "A date alone cannot establish the order of activity and count")
+    return when < count_date
+
+
 def stock_snapshot(events, product_id, observed_at):
     """Count stock movements as an append-only version, including offsetting changes."""
     count = 0
     expected = Decimal(0)
-    for when, product, delta in movements(events):
-        if product == product_id and delta.inventory and (observed_at is None or when <= observed_at):
+    for event, product, delta in movements(events):
+        zone = event.activity_context.timezone if event.activity_context else DEFAULT_ZONE
+        if product == product_id and delta.inventory and before_count(event.occurred_at, zone, observed_at):
             count += 1
             expected += delta.inventory
     return expected, count
@@ -90,7 +104,10 @@ class ReconciliationService(LedgerService):
             self._references(row.business_id, item)
             if item.product_id is not None and item.product_id != observation.product_id:
                 raise LedgerError(422, "wrong_product", "Explanation must match the counted product")
-            if item.occurred_at and item.occurred_at > observation.observed_at:
+            context = draft.provenance.get("activity_context") or {}
+            if item.occurred_at and not before_count(
+                item.occurred_at, context.get("timezone", DEFAULT_ZONE), observation.observed_at
+            ):
                 raise LedgerError(422, "late_event", "Explanation occurred after the count")
             if item.reverses_id or item.order_id or item.related_event_id:
                 raise LedgerError(422, "invalid_link", "Linked transactions need separate review")
@@ -102,7 +119,8 @@ class ReconciliationService(LedgerService):
             if remaining:
                 raise LedgerError(409, "unresolved", "Explain the entire stock gap first")
             prior = row.review_context["proposals"]
-            if prior and prior != snapshots:
+            if prior and ({key: DraftFields.model_validate(value) for key, value in prior.items()} !=
+                          {key: DraftFields.model_validate(value) for key, value in snapshots.items()}):
                 raise LedgerError(409, "changed_proposal", "Review the changed explanations")
         else:
             self._release(row)
@@ -138,6 +156,24 @@ class ReconciliationService(LedgerService):
     def observe(self, body: ReconciliationCreate):
         business = self._business(lock=True)
         data = body.observation
+        # Scope creation keys separately from confirmation keys. The common
+        # business lock makes the lookup and both inserts a single operation.
+        creation = body.model_dump(mode="json")
+        creation["draft_ids"].sort()
+        creation["observation"]["quantity"] = format(data.quantity, ".3f")
+        creation["observation"]["observed_at"] = data.observed_at.astimezone(UTC).isoformat()
+        if body.idempotency_key is not None:
+            existing = self.db.scalar(select(Reconciliation).where(
+                Reconciliation.business_id == business.id,
+                Reconciliation.review_context.contains({
+                    "creation": {"idempotency_key": body.idempotency_key}
+                }),
+            ))
+            if existing is not None:
+                if existing.review_context["creation"] != creation:
+                    raise LedgerError(409, "key_conflict", "Count key already used for another request")
+                observation = self._owned(StockObservation, business.id, existing.observation_id)
+                return self._result(existing, observation)
         product = self._owned(Product, business.id, data.product_id)
         if not product.is_active:
             raise LedgerError(409, "inactive_product", "Count the active product")
@@ -148,7 +184,8 @@ class ReconciliationService(LedgerService):
         observation = self._insert(StockObservation(business_id=business.id, **data.model_dump()))
         row = self._insert(Reconciliation(
             business_id=business.id, observation_id=observation.id, discrepancy=gap,
-            explanation=body.explanation, review_context={"version": version, "proposals": {}},
+            explanation=body.explanation,
+            review_context={"version": version, "proposals": {}, "creation": creation},
         ))
         self._review(row, observation, body.draft_ids)
         return self._result(row, observation)
@@ -167,6 +204,8 @@ class ReconciliationService(LedgerService):
     @transactional
     def cancel(self, row_id: UUID):
         row, observation = self._load(row_id)
+        if row.status == "cancelled":
+            return self._result(row, observation)
         self._check_pending(row)
         self._release(row)
         row.status = "cancelled"

@@ -1,8 +1,12 @@
 ﻿from uuid import UUID
 
+from datetime import UTC, datetime
+
 from sqlalchemy import select
 
+from app.core.temporal import DEFAULT_ZONE, device_zone, upper_bound, zone_for
 from app.models import BusinessEvent, EventDraft
+from app.schemas.common import time_context
 from app.schemas.business import BusinessSummary
 from app.schemas.events import DraftConfirm, DraftFields, EventFields, EventResponse, ReversalCreate
 from app.services.business import transactional
@@ -10,8 +14,23 @@ from app.services.drafts import DraftService
 from app.services.ledger import LedgerError, balances
 
 
-def response(row):
-    return EventResponse.model_validate(row, from_attributes=True)
+def response(row, draft):
+    # The indexed timestamp is only an upper bound for calendar dates.
+    context = draft.provenance.get("activity_context") or {
+        "precision": "legacy", "timezone": DEFAULT_ZONE,
+    }
+    fields = {name: getattr(row, name) for name in EventFields.model_fields}
+    fields["occurred_at"] = context.get("original") or row.occurred_at.astimezone(UTC)
+    return EventResponse(
+        id=row.id, created_at=row.created_at, business_id=row.business_id, draft_id=row.draft_id,
+        reconciliation_id=row.reconciliation_id, activity_context=context, **fields,
+    )
+
+
+def action_context(body):
+    if body.occurred_at is None:
+        return {"precision": "system", "timezone": "UTC", "original": None}
+    return time_context(body.occurred_at, device_zone.get()).model_dump(mode="json")
 
 
 def confirmed(value):
@@ -26,14 +45,20 @@ def available_cash(business, totals):
 
 class LedgerService(DraftService):
     def _events(self, business_id):
-        query = select(BusinessEvent).filter_by(business_id=business_id).order_by(
+        query = select(BusinessEvent, EventDraft).join(
+            EventDraft, EventDraft.id == BusinessEvent.draft_id
+        ).where(BusinessEvent.business_id == business_id).order_by(
             BusinessEvent.occurred_at, BusinessEvent.id
         )
-        return [response(row) for row in self.db.scalars(query)]
+        return [response(row, draft) for row, draft in self.db.execute(query)]
 
     @transactional
     def events(self):
-        return self._events(self._business().id)
+        events = self._events(self._business().id)
+        # Do not interleave a day-only activity with clock times using its SQL bound.
+        timed = [item for item in events if isinstance(item.occurred_at, datetime)]
+        days = [item for item in events if not isinstance(item.occurred_at, datetime)]
+        return timed + sorted(days, key=lambda item: (item.occurred_at, item.id))
 
     @transactional
     def summary(self):
@@ -48,7 +73,17 @@ class LedgerService(DraftService):
             outstanding_receivables=confirmed(totals.receivables),
         )
 
-    def _retry(self, business_id, key, fields, draft_id=None, *, source_name="authorized_reversal", action=None):
+    def _action_time(self, business_id, body):
+        if body.occurred_at is not None:
+            return body.occurred_at
+        # Under the business lock, reuse the original server clock on a retry.
+        prior_time = self.db.scalar(select(BusinessEvent.occurred_at).filter_by(
+            business_id=business_id, idempotency_key=body.idempotency_key
+        ))
+        return prior_time or datetime.now(UTC)
+
+    def _retry(self, business_id, key, fields, draft_id=None, *, source_name="authorized_reversal",
+               action=None, automatic=False):
         prior = self.db.scalar(select(BusinessEvent).filter_by(
             business_id=business_id, idempotency_key=key
         ))
@@ -56,14 +91,17 @@ class LedgerService(DraftService):
             return None
         same_action = (prior.draft_id == draft_id and prior.event_type != "reversal"
                        and prior.reconciliation_id is None)
+        source = self._owned(EventDraft, business_id, prior.draft_id)
         if draft_id is None:
-            source = self._owned(EventDraft, business_id, prior.draft_id)
             same_action = source.provenance.get("source") == source_name
+            precision = (source.provenance.get("activity_context") or {}).get("precision")
+            same_action = same_action and (precision == "system") == automatic
             if action is not None:
                 same_action = same_action and source.provenance.get("action") == action
-        if not same_action or EventFields.model_validate(prior, from_attributes=True) != fields:
+        event = response(prior, source)
+        if not same_action or event.model_dump(include=set(EventFields.model_fields)) != fields.model_dump():
             raise LedgerError(409, "key_conflict", "Key already used for a different request")
-        return response(prior)
+        return event
 
     def _post(self, draft, key, fields, *, reconciliation_id=None):
         business_id = draft.business_id
@@ -83,13 +121,21 @@ class LedgerService(DraftService):
         elif product_id is not None and product_id != self._active(business_id).id:
             raise LedgerError(409, "inactive_product", "Product is not active")
 
+        context = draft.provenance.get("activity_context") or {}
+        zone = context.get("timezone", DEFAULT_ZONE)
+        if not isinstance(fields.occurred_at, datetime):
+            if context.get("precision") != "date":
+                raise LedgerError(409, "missing_time_context", "Review the activity date first")
+            if fields.occurred_at > datetime.now(zone_for(zone)).date():
+                raise LedgerError(422, "future_activity", "Activity date cannot be in the future")
         balances(self._events(business_id), product_id, fields)
         row = self._insert(BusinessEvent(
             business_id=business_id, draft_id=draft.id, idempotency_key=key,
             reconciliation_id=reconciliation_id,
-            **fields.model_dump(),
+            occurred_at=upper_bound(fields.occurred_at, zone),
+            **fields.model_dump(exclude={"occurred_at"}),
         ))
-        event = response(row)
+        event = response(row, draft)
         draft.status = "confirmed"
         draft.provenance = {
             **draft.provenance, "confirmed_by": str(self.owner_id),
@@ -124,9 +170,9 @@ class LedgerService(DraftService):
     @transactional
     def reverse(self, event_id: UUID, body: ReversalCreate):
         business = self._business(lock=True)
-        fields = EventFields(event_type="reversal", occurred_at=body.occurred_at,
+        fields = EventFields(event_type="reversal", occurred_at=self._action_time(business.id, body),
                              reverses_id=event_id)
-        prior = self._retry(business.id, body.idempotency_key, fields)
+        prior = self._retry(business.id, body.idempotency_key, fields, automatic=body.occurred_at is None)
         if prior:
             return prior
         self._owned(BusinessEvent, business.id, event_id, lock=True)
@@ -135,6 +181,7 @@ class LedgerService(DraftService):
             payload={"fields": fields.model_dump(mode="json"), "corrections": [],
                      "missing_fields": []},
             provenance={"source": "authorized_reversal", "authorized_by": str(self.owner_id),
+                        "activity_context": action_context(body),
                         "review": {}},
         ))
         return self._post(draft, body.idempotency_key, fields)

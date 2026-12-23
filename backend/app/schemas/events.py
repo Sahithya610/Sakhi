@@ -3,7 +3,9 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from app.schemas.common import Action, Contract, Entity, Instant, Money, Note, Quantity
+from app.schemas.common import (
+    Action, ActivityTime, Contract, Entity, ImmediateAction, Money, Name, Note, Quantity, TimeContext,
+)
 
 EventType = Literal[
     "production", "opening_stock", "cash_sale", "credit_sale", "gift", "damage",
@@ -18,7 +20,7 @@ FieldName = Literal[
 
 class DraftFields(Contract):
     event_type: EventType | None = None
-    occurred_at: Instant | None = None
+    occurred_at: ActivityTime | None = None
     product_id: UUID | None = None
     quantity: Quantity | None = None
     amount: Money | None = None
@@ -57,6 +59,8 @@ class DraftIssues(Contract):
 class ExtractedDraft(DraftIssues):
     fields: DraftFields
     provenance: dict[FieldName, ExtractionSource]
+    # Evidence only. A product mention must never implicitly select a UUID.
+    product_name: Name | None = None
 
     @model_validator(mode="after")
     def check_sources(self) -> Self:
@@ -76,8 +80,10 @@ class ExtractionResult(Contract):
 
 
 class DraftResponse(DraftIssues, Entity):
+    activity_context: TimeContext | None = None
     business_id: UUID
     utterance_id: UUID | None
+    extracted_product_name: Name | None = None
     status: DraftStatus
     fields: DraftFields
     provenance: dict[FieldName, ReviewedSource]
@@ -86,7 +92,7 @@ class DraftResponse(DraftIssues, Entity):
 
 class EventFields(DraftFields):
     event_type: EventType
-    occurred_at: Instant
+    occurred_at: ActivityTime
 
     @model_validator(mode="after")
     def require_event_fields(self) -> Self:
@@ -107,11 +113,12 @@ class DraftConfirm(Action):
     fields: EventFields
 
 
-class ReversalCreate(Action):
-    occurred_at: Instant
+class ReversalCreate(ImmediateAction):
+    pass
 
 
 class EventResponse(EventFields, Entity):
+    activity_context: TimeContext | None = None
     business_id: UUID
     draft_id: UUID
     reconciliation_id: UUID | None

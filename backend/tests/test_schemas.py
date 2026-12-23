@@ -53,7 +53,7 @@ def test_decimal_limits_and_serialization():
     assert OrderCheck(**TERMS).model_dump(mode="json")["unit_selling_price"] == "12.50"
 
 
-@pytest.mark.parametrize("deadline", ["2099-02-30T00:00:00Z", "2099-01-01", "2000-01-01T00:00:00Z",
+@pytest.mark.parametrize("deadline", ["2099-02-30T00:00:00Z", "2099-01-32", "2000-01-01T00:00:00Z",
                                      "2099-01-01T00:00:00", 9999999999])
 def test_deadlines(deadline):
     with pytest.raises(ValidationError):
@@ -116,7 +116,7 @@ def test_response_states():
     zero = {"state": "confirmed", "value": "0"}
     summary = BusinessSummary(product_id=ID, recorded_inventory=unknown, available_cash=zero,
                               outstanding_receivables={"state": "estimated", "value": "20.50"})
-    assert summary.model_dump(mode="json")["available_cash"]["value"] == "0"
+    assert summary.model_dump(mode="json")["available_cash"]["value"] == "0.00"
     assert summary.recorded_inventory.value is None
     with pytest.raises(ValidationError):
         BusinessSummary(product_id=ID, recorded_inventory=unknown, available_cash=zero,

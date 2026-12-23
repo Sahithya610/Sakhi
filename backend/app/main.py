@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException
 from app.api import auth, business, events, operations
 from app.api.common import ERRORS
 from app.core.config import Settings
+from app.core.temporal import DEFAULT_ZONE, device_zone, zone_for
 from app.schemas.common import Health, Root
 from app.services.ledger import LedgerError
 
@@ -31,22 +32,39 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.state.settings = settings
+
+
+@app.middleware("http")
+async def private_responses(request: Request, call_next):
+    names = request.headers.getlist("X-Timezone")
+    try:
+        if len(names) > 1:
+            raise ValueError("Duplicate timezone")
+        zone = zone_for(names[0] if names else DEFAULT_ZONE)
+    except ValueError:
+        return error_response(422, headers={"Cache-Control": "no-store"}, details=[{
+            "location": ["header", "X-Timezone"], "code": "invalid_timezone",
+            "message": "Supply one valid IANA timezone",
+        }])
+    token = device_zone.set(zone.key)
+    try:
+        response = await call_next(request)
+    finally:
+        device_zone.reset(token)
+    if request.url.path.startswith(settings.api_prefix + "/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+# CORS wraps validation failures as well as successful requests.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[str(origin).rstrip("/") for origin in settings.cors_origins],
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_credentials=True,
-    allow_headers=["Content-Type", "Authorization", settings.csrf_header],
+    allow_headers=["Content-Type", "Authorization", "X-Timezone", settings.csrf_header],
     expose_headers=["X-Error-Code"],
 )
-
-
-@app.middleware("http")
-async def private_responses(request: Request, call_next):
-    response = await call_next(request)
-    if request.url.path.startswith(settings.api_prefix + "/"):
-        response.headers["Cache-Control"] = "no-store"
-    return response
 
 
 def error_response(status: int, headers=None, details=None) -> JSONResponse:

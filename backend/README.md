@@ -2,6 +2,35 @@
 
 The FastAPI liveness endpoints run without PostgreSQL. Phase 2 adds the PostgreSQL schema and synchronous session infrastructure.
 
+## Phase 7B.1 time and decimal contracts
+
+See [time and decimals](docs/time_and_decimals.md) for browser and extraction examples. Refresh the existing virtual environment from requirements.txt. Python zoneinfo uses the host timezone database when available and the pinned tzdata package as a fallback on Windows and minimal Linux installations. No schema change is required.
+
+From backend in PowerShell, check zone availability and run the suite with the existing isolated test database configured.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -c "from zoneinfo import ZoneInfo; print(ZoneInfo('Asia/Kolkata'), ZoneInfo('America/New_York'))"
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+## Phase 7B backend integration
+
+Read the [integration handover](docs/integration_handover.md) and [API contract](docs/api_contract.md). Product lookup, draft cancellation, order reassessment and reconciliation review routes are available behind the existing session boundary. Extraction is an internal Python call tested with validated fixtures. No AI SDK, database migration or additional package is needed. The Alembic head remains d92be46c710a.
+
+From backend/ run the contract tests and then the isolated integration and regression suites manually. The integration tests use the existing guarded sakhi_test schema fixture and simulated OTP login.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/test_integration_contracts.py tests/test_api_contract.py
+$env:TEST_DB_NAME = 'sakhi_test'
+try {
+    .\.venv\Scripts\python.exe -m pytest -v -rs tests/test_integration_postgres.py
+    .\.venv\Scripts\python.exe -m pytest -q -rs
+} finally {
+    Remove-Item Env:TEST_DB_NAME
+}
+```
+
 ## Phase 7A mobile authentication
 
 Use [the private OTP demonstration and frontend guide](docs/authentication.md) for login, registration, onboarding, session cookies and CSRF. **SMS and WhatsApp delivery is simulated.** Verification, session storage and owner-scoped authorization use PostgreSQL. No real messaging provider is installed. Normal Uvicorn intentionally leaves OTP delivery disabled. The dedicated local launcher is the only interactive demonstration path.

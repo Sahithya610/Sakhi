@@ -26,6 +26,10 @@ Use exact Decimal quantities in the product unit and total amounts in the busine
 
 Production materials require separate expense events. Advance cash is not completed sale revenue. Repayment settles receivables without another sale. Phase 6 caps actual advances at unpaid order value and blocks order-linked settlement pending an allocation workflow. There is no revenue calculation here.
 
+## Activity precision
+
+Keep unknown historical times unset until review. A confirmed calendar day retains its date and captured zone in draft provenance. The indexed event instant for that date is an upper bound only. Read the [time contract](time_and_decimals.md) before using it for ordering. Immediate acceptance, advance and reversal requests may omit occurred_at to record server time.
+
 ## From input to confirmation
 
 1. Store an utterance. No extraction runs and the initial draft list is empty.

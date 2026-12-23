@@ -5,10 +5,12 @@ from uuid import UUID
 
 from pydantic import Field, StrictBool, field_validator
 
+from app.core.temporal import DEFAULT_ZONE, device_zone, upper_bound
 from app.schemas.business import CashTotal, StockTotal
 
 from app.schemas.common import (
-    Action, Contract, Entity, Instant, Money, Note, Quantity, Reading,
+    Action, ActivityTime, Contract, Entity, ImmediateAction, Instant, Key, Money, Note, Quantity, Reading,
+    TimeContext,
     SignedQuantity, Stock,
 )
 
@@ -34,6 +36,11 @@ class ReconciliationCreate(Contract):
     observation: StockObservationCreate
     draft_ids: list[UUID] = Field(default_factory=list)
     explanation: Note | None = None
+    idempotency_key: Key | None = None
+
+
+class ReconciliationExplanations(Contract):
+    draft_ids: list[UUID]
 
 
 class ReconciliationConfirm(Action):
@@ -75,10 +82,12 @@ class OrderTerms(Contract):
 
 
 class OrderCheck(OrderTerms):
+    deadline: ActivityTime
+
     @field_validator("deadline")
     @classmethod
-    def future_deadline(cls, value: datetime) -> datetime:
-        if value <= datetime.now(UTC):
+    def future_deadline(cls, value):
+        if upper_bound(value, device_zone.get()) <= datetime.now(UTC):
             raise ValueError("Deadline must be in the future")
         return value
 
@@ -87,10 +96,12 @@ class Commitment(Contract):
     order_id: UUID
     quantity: Quantity
     deadline: Instant
+    deadline_timezone: str = DEFAULT_ZONE
 
 
 class DecisionInputs(Contract):
     terms: OrderTerms
+    deadline_context: TimeContext | None = None
     inventory: StockTotal
     cash: CashTotal | None
     receivables: CashTotal
@@ -126,13 +137,11 @@ class OrderFeasibility(Contract):
     alternatives: list[Note]
 
 
-class OrderAccept(Action):
+class OrderAccept(ImmediateAction):
     acknowledge_conditions: StrictBool = False
-    occurred_at: Instant
 
 
-class AdvanceCreate(Action):
-    occurred_at: Instant
+class AdvanceCreate(ImmediateAction):
     amount: Money = Field(gt=0)
 
 

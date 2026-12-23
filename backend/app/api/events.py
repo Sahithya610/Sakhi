@@ -21,6 +21,11 @@ def correct_draft(service: Access, id: UUID, body: DraftUpdate):
     return authorized(service).correct(id, body)
 
 
+@router.post("/drafts/{id}/cancel", response_model=DraftResponse)
+def cancel_draft(service: Access, id: UUID):
+    return authorized(service).reject(id)
+
+
 @router.post("/drafts/{id}/confirm", response_model=EventResponse, status_code=201)
 def confirm_draft(service: Access, id: UUID, body: DraftConfirm):
     return authorized(service).confirm(id, body)
