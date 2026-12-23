@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 280" fill="none">
+  <defs>
+    <path id="leaf" d="M0 0Q-38-17-27-56Q10-36 0 0" fill="#67816a"/>
+    <g id="sprig">
+      <path d="M0 0Q-73-46-53-140M-38-46L-19-100M-48-73L-85-98" stroke="#34463D" stroke-width="2"/>
+      <use href="#leaf" x="-53" y="-134"/>
+      <use href="#leaf" transform="translate(-54 -105) rotate(69) scale(.78)"/>
+      <use href="#leaf" transform="translate(-26 -81) rotate(60) scale(.62)"/>
+      <use href="#leaf" transform="translate(-23 -29) rotate(-45)"/>
+      <use href="#leaf" transform="translate(-68 -86) rotate(-29) scale(.65)"/>
+    </g>
+    <g id="flower">
+      <path id="petal" d="M0 0C-49-45 13-58 0 0" fill="#c76850"/>
+      <use href="#petal" transform="rotate(60)"/>
+      <use href="#petal" transform="rotate(120)"/>
+      <use href="#petal" transform="rotate(180)"/>
+      <use href="#petal" transform="rotate(240)"/>
+      <use href="#petal" transform="rotate(300)"/>
+      <circle r="10" fill="#f5e8bf"/>
+      <circle r="4" fill="#34463d"/>
+    </g>
+  </defs>
+  <circle cx="200" cy="140" r="116" fill="#fff9f3" opacity=".55"/>
+  <circle cx="200" cy="140" r="101" stroke="#c76850" stroke-dasharray="1 8" stroke-width="3" stroke-linecap="round"/>
+  <use href="#sprig" transform="translate(148 240) rotate(-12)"/>
+  <use href="#sprig" transform="translate(246 235) scale(-1 1) rotate(-19)"/>
+  <use href="#flower" transform="translate(81 162) scale(.88)"/>
+  <use href="#flower" transform="translate(314 85) scale(.72)"/>
+  <use href="#flower" transform="translate(283 222) scale(.57)"/>
+  <path d="M114 22q1 17 14 18-13 1-14 18-1-17-14-18 13-1 14-18M365 123q1 14 11 15-10 1-11 15-1-14-11-15 10-1 11-15" fill="#a34430"/>
+</svg>
