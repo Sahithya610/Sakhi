@@ -2,7 +2,7 @@ import { House, MessagesSquare, ArrowLeftRight, Signpost, Store } from 'lucide-r
 
 export const features = [
   { name: 'Understand', icon: MessagesSquare, color: 'bg-accent', description: 'Turn everyday words into clarity.' },
-  { name: 'Reconcile', icon: ArrowLeftRight, color: 'bg-support', description: 'Bring your payments together.' },
+  { name: 'Reconcile', icon: ArrowLeftRight, color: 'bg-support', description: 'Find and fix differences in your business records.' },
   { name: 'Decide', icon: Signpost, color: 'bg-highlight', description: 'Take your next step confidently.' },
 ]
 
