@@ -14,8 +14,8 @@ def test_multiturn_clarification_confirmation_and_execution_gate():
     manager = ConversationManager()
     c = start_sale(manager)
     assert c.state is ConversationState.AWAITING_CLARIFICATION
-    assert c.clarification_field == "amount"
-    c = manager.merge_clarification("founder-a", "session-a", "amount", 150)
+    assert c.clarification_field == "total_amount"
+    c = manager.merge_clarification("founder-a", "session-a", "total_amount", 150)
     assert c.state is ConversationState.AWAITING_CONFIRMATION
     with pytest.raises(ValueError, match="confirmation"):
         manager.begin_execution("founder-a", "session-a")
@@ -27,7 +27,7 @@ def test_multiturn_clarification_confirmation_and_execution_gate():
 def test_correction_invalidates_confirmation():
     manager = ConversationManager()
     c = start_sale(manager)
-    manager.merge_clarification("founder-a", "session-a", "amount", 150)
+    manager.merge_clarification("founder-a", "session-a", "total_amount", 150)
     manager.confirm("founder-a", "session-a")
     c = manager.correct("founder-a", "session-a", "quantity", 12)
     assert c.state is ConversationState.AWAITING_CONFIRMATION
@@ -69,12 +69,12 @@ def test_isolates_founder_and_session():
 def test_recoverable_failure_preserves_pending_but_confirmation_is_cleared():
     manager = ConversationManager()
     start_sale(manager)
-    manager.merge_clarification("founder-a", "session-a", "amount", 150)
+    manager.merge_clarification("founder-a", "session-a", "total_amount", 150)
     manager.confirm("founder-a", "session-a")
     manager.begin_execution("founder-a", "session-a")
     failed = manager.fail("founder-a", "session-a")
     assert failed.state is ConversationState.FAILED
-    assert failed.pending_event.amount == 150
+    assert failed.pending_event.total_amount == 150
     assert not failed.explicitly_confirmed
     resumed = manager.resume("founder-a", "session-a")
     assert resumed.state is ConversationState.AWAITING_CONFIRMATION

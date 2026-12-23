@@ -34,11 +34,26 @@ class FakeLLM:
     ("Can I accept an order for 30 jars?", ExtractionResult(
         intent=Intent.ORDER_FEASIBILITY, language=Language.ENGLISH, target_quantity=30,
         item="jars", missing_information=["available inventory", "production capacity"])),
+    ("मैंने अचार के पाँच जार हर जार 200 रुपये में बेचे", ExtractionResult(
+        intent=Intent.SALE, language=Language.HINDI, quantity=5, unit_price=200,
+        item="अचार के जार", missing_information=["total_amount"])),
+    ("மாம்பழத்திற்கு முந்நூறு ரூபாய் செலவிட்டேன்", ExtractionResult(
+        intent=Intent.EXPENSE, language=Language.TAMIL, amount=300, item="மாம்பழம்")),
+    ("आज 20 जार बनाए", ExtractionResult(
+        intent=Intent.PRODUCTION, language=Language.HINDI, quantity=20, item="जार")),
+    ("என்னிடம் எத்தனை ஊறுகாய் ஜாடிகள் உள்ளன?", ExtractionResult(
+        intent=Intent.INVENTORY_QUERY, language=Language.TAMIL, item="ஊறுகாய் ஜாடிகள்")),
+    ("కస్టమర్‌కు 500 రూపాయలు ఉధారంగా ఇచ్చాను", ExtractionResult(
+        intent=Intent.UDHAAR, language=Language.TELUGU, amount=500)),
+    ("ग्राहक ने 500 रुपये का भुगतान किया", ExtractionResult(
+        intent=Intent.PARTIAL_PAYMENT, language=Language.HINDI, paid_amount=500,
+        missing_information=["amount"])),
 ])
 def test_multilingual_and_business_examples(message, result):
     fake = FakeLLM(result)
     extracted = EntityExtractor(fake).extract(message)
-    assert extracted == result
+    assert extracted.model_copy(update={"original_utterance": None}) == result
+    assert extracted.original_utterance == message
     assert len(fake.calls) == 1
     assert fake.calls[0]["response_schema"] is ExtractionResult
     assert "<user_message>" in fake.calls[0]["prompt"]

@@ -14,7 +14,7 @@ from app.genai.clarification import clarify
 from app.genai.validators import validate_extraction
 from app.genai.output_schemas import ExtractionResult
 from evaluation.baseline import PlainLLMBaseline
-from evaluation.metrics import aggregate, score_case
+from evaluation.metrics import aggregate, aggregate_by_language, score_case
 
 
 def _prediction(result) -> dict[str, Any]:
@@ -42,10 +42,11 @@ def run_live(dataset_path: Path, report_path: Path, client: LLMClient,
             latency = (time.perf_counter() - start) * 1000
             row = score_case(case["expected"], prediction)
             row.update(case_id=case["id"], latency_ms=latency,
+                       language=case.get("expected", {}).get("language", "unknown"),
                        estimated_tokens=max(1, (len(case["text"]) + len(json.dumps(prediction))) // 4),
                        prediction=prediction)
             rows.append(row)
-        results[name] = {"summary": aggregate(rows), "cases": rows}
+        results[name] = {"summary": aggregate(rows), "per_language": aggregate_by_language(rows), "cases": rows}
     report = {"dataset_type": dataset.get("dataset_type"), "model": client.settings.gemini_model,
               "temperature": client.settings.llm_temperature,
               "methodology": "Same dataset order and configured LLMClient/model for both. Baseline performs one plain structured extraction; Sakhi applies its extraction prompt plus deterministic validation and clarification. No real backend calls.",

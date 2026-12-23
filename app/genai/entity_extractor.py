@@ -9,11 +9,14 @@ class EntityExtractor:
     def __init__(self, llm_client: LLMClient):
         self.llm_client = llm_client
 
-    def extract(self, message: str) -> ExtractionResult:
+    def extract(self, message: str, *, preferred_language: str | None = None) -> ExtractionResult:
         if not isinstance(message, str) or not message.strip():
             raise ValueError("message must be a non-empty string")
-        return self.llm_client.generate_structured_response(
-            prompt=extraction_prompt(message),
+        result = self.llm_client.generate_structured_response(
+            prompt=extraction_prompt(message, preferred_language),
             response_schema=ExtractionResult,
             system_instruction=SAKHI_EXTRACTION_SYSTEM_INSTRUCTION,
         )
+        # The exact source is authoritative for provenance. Structured output
+        # may quote fields, but it must not rewrite this transcript.
+        return result.model_copy(update={"original_utterance": message})

@@ -52,3 +52,12 @@ def test_gemini_schema_is_object_with_no_union_constructs():
     # translates it for Gemini rather than passing this JSON Schema verbatim.
     assert "anyOf" in str(schema)
     assert ExtractionResult.model_config["extra"] == "forbid"
+
+
+def test_sale_unit_price_is_distinct_from_total_and_never_filled_automatically():
+    result = ExtractionResult(intent=Intent.SALE, item="pickle jars", quantity=10, unit_price=150)
+    assert result.unit_price == 150
+    assert result.total_amount is None and result.amount is None
+    ambiguous = ExtractionResult(intent=Intent.SALE, item="jars", quantity=10,
+                                 stated_price=150, price_basis="unknown")
+    assert ambiguous.total_amount is None and ambiguous.unit_price is None

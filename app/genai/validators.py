@@ -27,7 +27,7 @@ class ValidationResult(BaseModel):
 
 # These are extraction completeness requirements, not persistence contracts.
 REQUIRED_FIELDS: dict[Intent, tuple[str, ...]] = {
-    Intent.SALE: ("item", "quantity", "amount"),
+    Intent.SALE: ("item", "quantity"),
     Intent.EXPENSE: ("item", "amount"),
     Intent.PRODUCTION: ("item", "quantity"),
     Intent.STOCK: ("item",),
@@ -49,6 +49,12 @@ def validate_extraction(extraction: ExtractionResult) -> ValidationResult:
                                 clarification_key="intent")
     missing = [name for name in REQUIRED_FIELDS.get(extraction.intent, ())
                if getattr(extraction, name) is None or getattr(extraction, name) == ""]
+    if extraction.intent == Intent.SALE and extraction.stated_price is not None and extraction.price_basis.value == "unknown":
+        missing.append("price_basis")
+    if extraction.intent == Intent.SALE and extraction.stated_price is None and extraction.total_amount is None and extraction.amount is None:
+        # The provisional backend event requires an explicit total amount. A
+        # unit price alone cannot be promoted to a total by GenAI.
+        missing.append("total_amount")
     # Extraction-provided missing markers can include semantic details such as
     # sale unit price versus total price, which this generic model cannot infer.
     missing.extend(name for name in extraction.missing_information if name not in missing)

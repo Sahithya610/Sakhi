@@ -30,3 +30,12 @@ def aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
     summary["token_usage_note"] = "Character-based estimate (prompt and response chars / 4); not provider usage metadata."
     summary["estimated_api_cost"] = None
     return summary
+
+
+def aggregate_by_language(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Report the same metrics per expected input language, without pooling."""
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        language = str(row.get("language") or row.get("expected", {}).get("language") or "unknown")
+        grouped.setdefault(language, []).append(row)
+    return {language: aggregate(group) for language, group in sorted(grouped.items())}

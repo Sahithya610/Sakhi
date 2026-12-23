@@ -9,6 +9,15 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 class Language(str, Enum):
     TELUGU = "te"
     ENGLISH = "en"
+    HINDI = "hi"
+    TAMIL = "ta"
+    KANNADA = "kn"
+    MALAYALAM = "ml"
+    MARATHI = "mr"
+    BENGALI = "bn"
+    GUJARATI = "gu"
+    ODIA = "or"
+    PUNJABI = "pa"
     CODE_MIXED = "code_mixed"
     UNKNOWN = "unknown"
 
@@ -33,6 +42,12 @@ class Intent(str, Enum):
     AMBIGUOUS = "ambiguous"
 
 
+class PriceBasis(str, Enum):
+    UNIT = "unit"
+    TOTAL = "total"
+    UNKNOWN = "unknown"
+
+
 class ExtractionResult(BaseModel):
     """Possibly incomplete understanding of a user message; never executable."""
 
@@ -40,11 +55,23 @@ class ExtractionResult(BaseModel):
 
     intent: Intent
     language: Language = Language.UNKNOWN
+    # Filled by EntityExtractor from the exact input. Never ask an LLM to
+    # reconstruct the transcript. Evidence quotes below preserve field source.
+    original_utterance: Optional[str] = None
+    field_provenance: dict[str, str] = Field(default_factory=dict)
     # Keep the original wording so downstream clarification can preserve context.
     date_reference: Optional[str] = None
     item: Optional[str] = None
     quantity: Optional[float] = Field(default=None, ge=0)
     unit: Optional[str] = None
+    # For sales, keep a stated per-unit price separate from an explicit total.
+    # Extraction must not derive one from the other.
+    unit_price: Optional[float] = Field(default=None, ge=0)
+    total_amount: Optional[float] = Field(default=None, ge=0)
+    stated_price: Optional[float] = Field(default=None, ge=0)
+    price_basis: PriceBasis = PriceBasis.UNKNOWN
+    # General/legacy event amount. A sale may use this only for an explicitly
+    # stated total; unit prices belong in unit_price.
     amount: Optional[float] = Field(default=None, ge=0)
     paid_amount: Optional[float] = Field(default=None, ge=0)
     remaining_amount: Optional[float] = Field(default=None, ge=0)
@@ -66,6 +93,11 @@ class ExtractionResult(BaseModel):
                            Intent.SUPPLIER_CREDIT, Intent.RETURN}:
             if self.amount is not None and self.amount <= 0:
                 raise ValueError("transaction amount must be greater than zero")
+        if self.intent == Intent.SALE:
+            for name in ("unit_price", "total_amount"):
+                value = getattr(self, name)
+                if value is not None and value <= 0:
+                    raise ValueError(f"{name} must be greater than zero")
         if self.intent in {Intent.SALE, Intent.PRODUCTION, Intent.RETURN}:
             if self.quantity is not None and self.quantity <= 0:
                 raise ValueError("event quantity must be greater than zero")

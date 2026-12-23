@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from evaluation.benchmark import run_live, validate_heldout_voice_manifest
-from evaluation.metrics import aggregate, score_case
+from evaluation.metrics import aggregate, aggregate_by_language, score_case
 
 
 def test_synthetic_dataset_covers_requested_categories_and_no_holdout_audio():
@@ -23,6 +23,23 @@ def test_metrics_are_computed_from_actual_predictions():
     assert scores["financial_value_consistency"] == 1
     assert scores["unauthorized_write_rate"] == 0
     assert aggregate([{**scores, "latency_ms": 12, "estimated_tokens": 20}])["case_count"] == 1
+
+
+def test_multilingual_examples_are_labelled_synthetic_and_metrics_group_by_language():
+    data = json.loads(Path("evaluation/dataset.json").read_text(encoding="utf-8"))
+    assert all(case.get("validation_status") == "synthetic_not_native_validated"
+               for case in data["cases"] if case["id"].endswith("synthetic") or "transliterated" in case["id"])
+    rows = [
+        {"language":"te", "intent_accuracy":1, "entity_accuracy":1, "missing_field_accuracy":1,
+         "clarification_correctness":1, "financial_value_consistency":1, "unauthorized_write_rate":0,
+         "latency_ms":8, "estimated_tokens":3},
+        {"language":"ta", "intent_accuracy":0, "entity_accuracy":0, "missing_field_accuracy":1,
+         "clarification_correctness":1, "financial_value_consistency":0, "unauthorized_write_rate":0,
+         "latency_ms":10, "estimated_tokens":4},
+    ]
+    report = aggregate_by_language(rows)
+    assert report["te"]["case_count"] == 1 and report["ta"]["case_count"] == 1
+    assert report["te"]["intent_accuracy"] == 1 and report["ta"]["intent_accuracy"] == 0
 
 
 class FakeClient:
