@@ -1,0 +1,18 @@
+import Sidebar from './Sidebar'
+import Header from './Header'
+import MobileNavigation from './MobileNavigation'
+
+export default function AppLayout({ page, navigate, mainRef, children }) {
+  return (
+    <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <Sidebar page={page} navigate={navigate} />
+      <div className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-8 xl:px-12">
+        <Header />
+        <main tabIndex={-1} ref={mainRef} aria-label={page} className="outline-none">
+          {children}
+        </main>
+      </div>
+      <MobileNavigation page={page} navigate={navigate} />
+    </div>
+  )
+}

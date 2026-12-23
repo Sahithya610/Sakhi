@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+.hero-art {
+  position: relative;
+  isolation: isolate;
+  /* Exclude the transparent space below the table from the grid height. */
+  aspect-ratio: 420 / 390;
+}
+
+.hero-art::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 12% -5% 2% -4%;
+  border-radius: 47% 53% 39% 61% / 65% 56% 44% 35%;
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--color-accent));
+}
+
+.hero-art img {
+  position: absolute;
+  inset: 0;
+  /* The coins end at 91% and the table edge is at 94% of the GIF. */
+  mask-image: linear-gradient(to bottom, black 91%, transparent 94%);
+}
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(5px); }
+}
+
+@media (width < 64rem) {
+  html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+}
+
+@theme {
+  --color-primary: #C76850;
+  --color-ink: #34463D;
+  --color-canvas: #FFF9F3;
+  --color-support: #DCEBDD;
+  --color-accent: #F8DED3;
+  --color-highlight: #F5E8BF;
+  --color-action: #A34430;
+  --color-action-hover: #843421;
+
+  --font-sans: "DM Sans", "Noto Sans Telugu", "Noto Sans Devanagari", "Nirmala UI", system-ui, sans-serif;
+  --font-heading: "Manrope", var(--font-sans);
+  --radius-panel: 1.5rem;
+  --shadow-panel: 0 8px 24px rgb(52 70 61 / 0.06);
+}
+
+@layer base {
+  body {
+    @apply bg-canvas font-sans text-ink;
+  }
+
+  h1, h2, h3 {
+    @apply font-heading font-bold;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 4px;
+  }
+}
