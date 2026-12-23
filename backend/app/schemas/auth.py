@@ -1,0 +1,68 @@
+﻿import re
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+import phonenumbers as phones
+from pydantic import AfterValidator, Field, SecretStr, field_validator
+
+from app.schemas.common import Contract, Instant
+
+
+def as_utc(value: datetime) -> datetime:
+    return value.astimezone(UTC)
+
+
+# Instant first validates timezone awareness. PostgreSQL may return a local offset.
+AuthInstant = Annotated[Instant, AfterValidator(as_utc)]
+
+
+class OtpRequest(Contract):
+    phone_number: str = Field(max_length=32, repr=False)
+
+    @field_validator("phone_number")
+    @classmethod
+    def normalize(cls, value: str) -> str:
+        compact = re.sub(r"[ ()-]", "", value.strip())
+        if not re.fullmatch(r"(?:\+91|0)?[6-9][0-9]{9}", compact):
+            raise ValueError("Enter an Indian mobile number")
+        try:
+            number = phones.parse(compact, "IN")
+        except phones.NumberParseException:
+            raise ValueError("Invalid phone number") from None
+        if not phones.is_valid_number_for_region(number, "IN") or phones.number_type(number) not in {
+            phones.PhoneNumberType.MOBILE, phones.PhoneNumberType.FIXED_LINE_OR_MOBILE,
+        }:
+            raise ValueError("Invalid mobile number")
+        return phones.format_number(number, phones.PhoneNumberFormat.E164)
+
+
+class OtpVerify(Contract):
+    challenge_id: UUID
+    otp: SecretStr = Field(repr=False)
+
+    @field_validator("otp")
+    @classmethod
+    def digits(cls, value: SecretStr):
+        if not re.fullmatch(r"[0-9]{6,8}", value.get_secret_value()):
+            raise ValueError("Expected a numeric code")
+        return value
+
+
+class ChallengeResponse(Contract):
+    challenge_id: UUID
+    expires_at: AuthInstant
+    resend_at: AuthInstant
+    delivery: Literal["simulated"]
+    sms_sent: bool
+    whatsapp_sent: bool
+
+
+class AuthIdentity(Contract):
+    user_id: UUID
+    display_name: str
+    phone_number: str
+    phone_verified_at: AuthInstant
+    onboarding_required: bool
+    csrf_token: str = Field(repr=False)
+    expires_at: AuthInstant
