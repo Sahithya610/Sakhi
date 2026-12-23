@@ -7,6 +7,8 @@ from typing import Protocol
 
 import httpx
 
+from app.genai.language_registry import LANGUAGES, canonical_language
+
 
 @dataclass(frozen=True)
 class SpeechAudio:
@@ -27,16 +29,23 @@ class SarvamTextToSpeech:
     ENDPOINT = "https://api.sarvam.ai/text-to-speech"
 
     def __init__(self, api_key: str | None = None, client: httpx.Client | None = None,
-                 *, speaker_te: str = "shubh", speaker_en: str = "simran"):
+                 *, speaker_te: str = "shubh", speaker_en: str = "ishita", speakers: dict[str, str] | None = None):
         self.api_key = api_key if api_key is not None else os.getenv("SARVAM_API_KEY", "")
         self.client = client or httpx.Client(timeout=30)
-        self.speakers = {"te-IN": speaker_te, "en-IN": speaker_en}
+        self.speakers = {spec.tts_code: spec.tts_speaker for spec in LANGUAGES.values()}
+        self.speakers.update({"te-IN": speaker_te, "en-IN": speaker_en})
+        if speakers:
+            self.speakers.update(speakers)
 
     def synthesize(self, text: str, *, language: str) -> SpeechAudio:
         if not isinstance(text, str) or not text.strip() or len(text) > 2500:
             raise ValueError("text must contain between 1 and 2500 characters")
+        canonical = canonical_language(language)
+        if canonical not in LANGUAGES:
+            raise ValueError("unsupported Sarvam Bulbul v3 language")
+        language = LANGUAGES[canonical].tts_code
         if language not in self.speakers:
-            raise ValueError("language must be te-IN or en-IN")
+            raise ValueError("no speaker is configured for this language")
         if not self.api_key:
             raise SpeechSynthesisError("Speech service is not configured")
         try:

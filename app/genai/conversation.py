@@ -26,11 +26,13 @@ class ConversationState(str, Enum):
 class Conversation:
     founder_id: str
     session_id: str
+    preferred_language: str | None = None
     state: ConversationState = ConversationState.IDLE
     pending_event: ExtractionResult | None = None
     clarification_field: str | None = None
     clarification_question: str | None = None
     confirmation_fingerprint: str | None = None
+    spoken_readback_fingerprint: str | None = None
     error: str | None = None
 
     @property
@@ -80,6 +82,7 @@ class ConversationManager:
             raise ValueError(f"Cannot start extraction from {c.state.value}")
         c.state, c.pending_event, c.error = ConversationState.EXTRACTING, None, None
         c.confirmation_fingerprint = None
+        c.spoken_readback_fingerprint = None
         return c
 
     def submit_extraction(self, founder_id: str, session_id: str,
@@ -92,7 +95,7 @@ class ConversationManager:
 
     def _validate(self, c: Conversation) -> None:
         c.state = ConversationState.VALIDATING
-        result = clarify(c.pending_event)  # type: ignore[arg-type]
+        result = clarify(c.pending_event, c.preferred_language)  # type: ignore[arg-type]
         c.confirmation_fingerprint = None
         if result.validation.status != ValidationStatus.READY:
             c.state = ConversationState.AWAITING_CLARIFICATION
@@ -102,13 +105,15 @@ class ConversationManager:
             c.clarification_field = c.clarification_question = None
 
     def merge_clarification(self, founder_id: str, session_id: str,
-                            field_name: str, value: object) -> Conversation:
+                            field_name: str, value: object, *, provenance: str | None = None) -> Conversation:
         c = self.get(founder_id, session_id)
         self._require(c, ConversationState.AWAITING_CLARIFICATION)
         if not c.pending_event or field_name != c.clarification_field:
             raise ValueError("Answer does not match the pending clarification")
         data = c.pending_event.model_dump()
         data[field_name] = value
+        if provenance:
+            data.setdefault("field_provenance", {})[field_name] = provenance
         data["missing_information"] = [x for x in data["missing_information"] if x != field_name]
         data["ambiguities"] = [] if field_name.startswith("ambiguous_") or field_name == "intent" else data["ambiguities"]
         updated = ExtractionResult.model_validate(data)
@@ -117,7 +122,7 @@ class ConversationManager:
         return c
 
     def correct(self, founder_id: str, session_id: str, field_name: str,
-                value: object) -> Conversation:
+                value: object, *, provenance: str | None = None) -> Conversation:
         c = self.get(founder_id, session_id)
         if c.state not in {ConversationState.AWAITING_CLARIFICATION,
                            ConversationState.AWAITING_CONFIRMATION} or c.pending_event is None:
@@ -126,6 +131,8 @@ class ConversationManager:
             raise ValueError("Field cannot be corrected here")
         data = c.pending_event.model_dump()
         data[field_name] = value
+        if provenance:
+            data.setdefault("field_provenance", {})[field_name] = provenance
         data["missing_information"] = [x for x in data["missing_information"] if x != field_name]
         updated = ExtractionResult.model_validate(data)
         self._replace_event(c, updated)
@@ -137,6 +144,20 @@ class ConversationManager:
         self._require(c, ConversationState.AWAITING_CONFIRMATION)
         c.confirmation_fingerprint = _fingerprint(c.pending_event)  # explicit, session-scoped approval
         return c
+
+    def mark_spoken_readback(self, founder_id: str, session_id: str) -> Conversation:
+        """Record that the exact pending read-back was successfully synthesized."""
+        c = self.get(founder_id, session_id)
+        self._require(c, ConversationState.AWAITING_CONFIRMATION)
+        if not c.pending_event:
+            raise ValueError("No pending event to read back")
+        c.spoken_readback_fingerprint = _fingerprint(c.pending_event)
+        return c
+
+    def spoken_readback_is_current(self, founder_id: str, session_id: str) -> bool:
+        c = self.get(founder_id, session_id)
+        return bool(c.pending_event and c.state == ConversationState.AWAITING_CONFIRMATION
+                    and c.spoken_readback_fingerprint == _fingerprint(c.pending_event))
 
     def begin_execution(self, founder_id: str, session_id: str) -> Conversation:
         c = self.get(founder_id, session_id)
@@ -200,4 +221,5 @@ class ConversationManager:
     def _replace_event(c: Conversation, updated: ExtractionResult) -> None:
         if _fingerprint(updated) != _fingerprint(c.pending_event):
             c.confirmation_fingerprint = None
+            c.spoken_readback_fingerprint = None
         c.pending_event = updated

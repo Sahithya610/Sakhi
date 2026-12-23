@@ -23,11 +23,21 @@ def test_read_back_uses_backend_totals_and_response_confirms_once():
     service = ConfirmationService(manager, totals=TotalsDouble())
     message = service.read_back("f1", "s1")
     assert "10 pickle jars" in message
-    assert "1500 rupees" in message and "1000 rupees" in message and "500 rupees" in message
+    assert "1500" in message and "1000" in message and "500" in message
     assert service.respond("f1", "s1", "yes").outcome == "confirmed"
     service.claim_execution_once("f1", "s1")
     with pytest.raises(ValueError):
         service.respond("f1", "s1", "yes")
+
+
+def test_readback_says_unit_price_without_claiming_total():
+    manager = ConversationManager()
+    manager.begin_extraction("f", "s")
+    manager.submit_extraction("f", "s", ExtractionResult(
+        intent=Intent.SALE, item="pickle jars", quantity=10, unit_price=150))
+    with pytest.raises(ValueError, match="validated pending event"):
+        ConfirmationService(manager).read_back("f", "s")
+    assert manager.get("f", "s").state.value == "awaiting_clarification"
 
 
 def test_ambiguous_or_injection_confirmation_does_not_authorize():

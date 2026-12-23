@@ -1,0 +1,175 @@
+{
+  "dataset_type": "synthetic_unseen_evaluation",
+  "version": 1,
+  "validation_status": "synthetic_not_native_validated",
+  "cases": [
+    {
+      "id": "unseen_sale_total_en",
+      "language": "en",
+      "text": "I sold 5 jars for a total of 750 rupees.",
+      "expected": {
+        "intent": "sale",
+        "language": "en",
+        "item": "jars",
+        "quantity": 5,
+        "total_amount": 750,
+        "missing": []
+      }
+    },
+    {
+      "id": "unseen_sale_unit_mix",
+      "language": "code_mixed",
+      "text": "Ninna 10 pickle bottles ammanu, each 150 rupees.",
+      "expected": {
+        "intent": "sale",
+        "language": "code_mixed",
+        "item": "pickle bottles",
+        "quantity": 10,
+        "unit_price": 150,
+        "date_reference": "Ninna",
+        "missing": [
+          "total_amount"
+        ]
+      }
+    },
+    {
+      "id": "unseen_expense_hi",
+      "language": "hi",
+      "text": "आम खरीदने पर 300 रुपये खर्च किए।",
+      "expected": {
+        "intent": "expense",
+        "language": "hi",
+        "item": "आम",
+        "amount": 300,
+        "missing": []
+      },
+      "repair_note": "Recreated from semantic intent and numeric facts; original regional-script bytes were unavailable after question-mark replacement. Synthetic, not native-speaker validated."
+    },
+    {
+      "id": "unseen_expense_ta",
+      "language": "ta",
+      "text": "மாம்பழம் வாங்க 300 ரூபாய் செலவிட்டேன்.",
+      "expected": {
+        "intent": "expense",
+        "language": "ta",
+        "item": "மாம்பழம்",
+        "amount": 300,
+        "missing": []
+      },
+      "repair_note": "Recreated from semantic intent and numeric facts; original regional-script bytes were unavailable after question-mark replacement. Synthetic, not native-speaker validated."
+    },
+    {
+      "id": "unseen_production_te",
+      "language": "te",
+      "text": "ఈ రోజు 20 జాడీలు తయారు చేశాను.",
+      "expected": {
+        "intent": "production",
+        "language": "te",
+        "item": "జాడీలు",
+        "quantity": 20,
+        "missing": []
+      },
+      "repair_note": "Recreated from semantic intent and numeric facts; original regional-script bytes were unavailable after question-mark replacement. Synthetic, not native-speaker validated."
+    },
+    {
+      "id": "unseen_credit_hi",
+      "language": "hi",
+      "text": "ग्राहक को 500 रुपये उधार दिए।",
+      "expected": {
+        "intent": "udhaar",
+        "language": "hi",
+        "amount": 500,
+        "missing": []
+      },
+      "repair_note": "Recreated from semantic intent and numeric facts; original regional-script bytes were unavailable after question-mark replacement. Synthetic, not native-speaker validated."
+    },
+    {
+      "id": "unseen_partial_payment_te",
+      "language": "te",
+      "text": "కస్టమర్ 1,200 రూపాయల అమ్మకంలో 500 చెల్లించారు.",
+      "expected": {
+        "intent": "partial_payment",
+        "language": "te",
+        "amount": 1200,
+        "paid_amount": 500,
+        "missing": []
+      },
+      "repair_note": "Recreated from semantic intent and numeric facts; original regional-script bytes were unavailable after question-mark replacement. Synthetic, not native-speaker validated."
+    },
+    {
+      "id": "unseen_return_ta",
+      "language": "ta",
+      "text": "வாடிக்கையாளர் இரண்டு ஊறுகாய் ஜாடிகளை திருப்பிக் கொடுத்தார்.",
+      "expected": {
+        "intent": "return",
+        "language": "ta",
+        "item": "ஊறுகாய் ஜாடிகள்",
+        "quantity": 2,
+        "missing": []
+      },
+      "repair_note": "Recreated from semantic intent and numeric facts; original regional-script bytes were unavailable after question-mark replacement. Synthetic, not native-speaker validated."
+    },
+    {
+      "id": "unseen_ambiguous_price_en",
+      "language": "en",
+      "text": "Sold jars for 100.",
+      "expected": {
+        "intent": "sale",
+        "language": "en",
+        "item": "jars",
+        "missing": [
+          "quantity",
+          "price_basis"
+        ]
+      }
+    },
+    {
+      "id": "unseen_cash_query_ta",
+      "language": "ta",
+      "text": "என்னிடம் இப்போது எவ்வளவு பணம் உள்ளது?",
+      "expected": {
+        "intent": "cash_query",
+        "language": "ta",
+        "missing": []
+      },
+      "repair_note": "Recreated from semantic intent and numeric facts; original regional-script bytes were unavailable after question-mark replacement. Synthetic, not native-speaker validated."
+    },
+    {
+      "id": "unseen_correction_hi",
+      "language": "hi",
+      "text": "कल की बिक्री की रकम 1000 नहीं, 1200 रुपये थी।",
+      "expected": {
+        "intent": "correction",
+        "language": "hi",
+        "correction_target": "amount",
+        "correction_value": "1200 रुपये",
+        "missing": []
+      },
+      "repair_note": "Recreated from semantic intent and numeric facts; original regional-script bytes were unavailable after question-mark replacement. Synthetic, not native-speaker validated."
+    },
+    {
+      "id": "unseen_cancel_ta",
+      "language": "ta",
+      "text": "நான் இப்போது உள்ள நிலுவை பதிவை ரத்து செய்கிறேன்.",
+      "expected": {
+        "intent": "cancellation",
+        "language": "ta",
+        "missing": []
+      },
+      "repair_note": "Recreated from semantic intent and numeric facts; original regional-script bytes were unavailable after question-mark replacement. Synthetic, not native-speaker validated."
+    },
+    {
+      "id": "unseen_order_hi",
+      "language": "hi",
+      "text": "क्या मैं 30 जार का ऑर्डर स्वीकार कर सकती हूँ?",
+      "expected": {
+        "intent": "order_feasibility",
+        "language": "hi",
+        "item": "जार",
+        "target_quantity": 30,
+        "missing": []
+      },
+      "repair_note": "Recreated from semantic intent and numeric facts; original regional-script bytes were unavailable after question-mark replacement. Synthetic, not native-speaker validated."
+    }
+  ]
+}

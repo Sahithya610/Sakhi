@@ -1,40 +1,36 @@
-"""Read-back and deterministic, single-use founder confirmation."""
+"""Read-back and deterministic, single-use multilingual founder confirmation."""
 
 from dataclasses import dataclass
 from typing import Protocol
 
 from app.genai.conversation import Conversation, ConversationManager, ConversationState
-from app.genai.output_schemas import ExtractionResult, Intent, Language
+from app.genai.language_registry import LANGUAGES, canonical_language, normalize_response
+from app.genai.output_schemas import ExtractionResult, Intent
 from app.genai.validators import ValidationStatus, validate_extraction
 
-
 class BackendTotalsProvider(Protocol):
-    """Backend-owned calculation boundary; values are authoritative when supplied."""
     def totals_for(self, event: ExtractionResult, founder_id: str, session_id: str) -> dict[str, float]: ...
-
-
 class DurableIdempotency(Protocol):
-    """Backend must atomically claim a key with the write to prevent cross-process duplicates."""
     def claim(self, founder_id: str, session_id: str, event_fingerprint: str) -> bool: ...
-
-
 @dataclass(frozen=True)
 class ConfirmationResult:
-    outcome: str  # confirmed, rejected, correction, clarification_required
+    outcome: str
     conversation: Conversation
     message: str
 
+ASK = {
+    "en": "Shall I record this?", "te": "Dinni namodu cheyala?", "hi": "Kya main ise darj karun?",
+    "ta": "Idhai padhivu seyyavaa?", "kn": "Idannu daakhale maadale?", "ml": "Ithu rekhappeduthatte?",
+    "mr": "Yachi nond karu?", "bn": "Eti nothibhukto korbo?", "gu": "Shu aa nondhu?",
+    "or": "Eha lekh na karibi?", "pa": "Ki is nu daraj karaan?", "code_mixed": "Dinni record cheyala?"
+}
 
 class ConfirmationService:
-    YES = {"yes", "yeah", "y", "confirm", "record it", "అవును", "సరే"}
-    NO = {"no", "n", "cancel", "don't record", "వద్దు", "కాదు"}
-
-    def __init__(self, manager: ConversationManager, totals: BackendTotalsProvider | None = None,
-                 idempotency: DurableIdempotency | None = None):
+    def __init__(self, manager: ConversationManager, totals: BackendTotalsProvider | None = None, idempotency: DurableIdempotency | None = None):
         self.manager, self.totals, self.idempotency = manager, totals, idempotency
-        self._claimed: set[tuple[str, str, str]] = set()  # process-local test/development guard only
+        self._claimed: set[tuple[str, str, str]] = set()
 
-    def read_back(self, founder_id: str, session_id: str) -> str:
+    def read_back(self, founder_id: str, session_id: str, preferred_language: str | None = None) -> str:
         c = self.manager.get(founder_id, session_id)
         if c.state != ConversationState.AWAITING_CONFIRMATION or not c.pending_event:
             raise ValueError("A validated pending event is required for read-back")
@@ -42,69 +38,69 @@ class ConfirmationService:
         if validate_extraction(event).status != ValidationStatus.READY:
             raise ValueError("Incomplete or invalid event cannot be read back for confirmation")
         facts = self.totals.totals_for(event, founder_id, session_id) if self.totals else {}
-        amount = facts.get("total_amount", event.amount)
-        paid = facts.get("paid_amount", event.paid_amount)
-        remaining = facts.get("remaining_amount", event.remaining_amount)
-        lang = event.language
-        if lang == Language.TELUGU:
-            return _telugu_summary(event, amount, paid, remaining)
-        if lang == Language.CODE_MIXED:
-            return _mixed_summary(event, amount, paid, remaining)
-        return _english_summary(event, amount, paid, remaining)
+        amount = facts.get("total_amount", event.total_amount if event.total_amount is not None else event.amount)
+        paid, remaining = facts.get("paid_amount", event.paid_amount), facts.get("remaining_amount", event.remaining_amount)
+        language = canonical_language(preferred_language) or canonical_language(event.language.value) or "en"
+        quantity = _num(event.quantity); unit = (" " + event.unit) if event.unit else ""
+        item = event.item or "item"
+        if language == "en":
+            action = {Intent.SALE:"You sold", Intent.EXPENSE:"You spent", Intent.PRODUCTION:"You produced", Intent.RETURN:"You returned"}.get(event.intent, "You recorded")
+            sentence = f"{action}{quantity}{unit} {item}"
+            if amount is not None: sentence += f" for a total of \u20b9{amount:g}"
+            elif event.intent == Intent.SALE and event.unit_price is not None: sentence += f" at \u20b9{event.unit_price:g} each"
+            if paid is not None: sentence += f". You received \u20b9{paid:g}"
+            if remaining is not None: sentence += f". \u20b9{remaining:g} is pending"
+            return sentence.rstrip(".") + ". " + ASK[language]
+        # Keep values deterministic and explicit. Transliterated confirmation
+        # text avoids emitting corrupted script while retaining a clear language cue.
+        localized = {
+            "te": ("Meeru", "amm ru", "kharchu chesaru", "tayaru chesaru", "tirigi icharu", "Dinni record cheyala?"),
+            "hi": ("Aapne", "becha", "kharch kiya", "banaya", "lautaya", "Kya main ise darj karun?"),
+            "ta": ("Neengal", "vitreergal", "selavittirgal", "seitheergal", "thiruppineergal", "Idhai padhivu seyyavaa?"),
+            "kn": ("Neevu", "maariddiri", "karchu maadiddiri", "tayaarisiddiri", "maralisiddiri", "Idannu daakhale maadale?"),
+            "ml": ("Ningal", "vittu", "chilavakki", "undakki", "thirichu nalki", "Ithu rekhappeduthatte?"),
+            "mr": ("Tumhi", "vikli", "kharch kele", "banavle", "parat kele", "Yachi nond karu?"),
+            "bn": ("Apni", "bikri korechen", "kharch korechen", "toiri korechen", "ferot diyechen", "Eti nothibhukto korbo?"),
+            "gu": ("Tame", "vechyu", "kharch karyo", "banavyu", "pachu aapyu", "Shu aa nondhu?"),
+            "or": ("Apana", "bikri kale", "kharcha kale", "tiari kale", "pherai dele", "Eha lekh na karibi?"),
+            "pa": ("Tusi", "vechya", "kharch kita", "banaya", "vapas ditta", "Ki is nu daraj karaan?"),
+            "code_mixed": ("Meeru", "sell chesaru", "spend chesaru", "make chesaru", "return chesaru", "Dinni record cheyala?")}
+        subject, sale, expense, production, returned, ask = localized.get(language, localized["en"] if "en" in localized else localized["hi"])
+        action = {Intent.SALE:sale, Intent.EXPENSE:expense, Intent.PRODUCTION:production, Intent.RETURN:returned}.get(event.intent, "record chesaru")
+        sentence = f"{subject}{quantity}{unit} {item} {action}"
+        if amount is not None: sentence += f"; total \u20b9{amount:g}"
+        elif event.intent == Intent.SALE and event.unit_price is not None: sentence += f"; \u20b9{event.unit_price:g} each"
+        if paid is not None: sentence += f"; paid \u20b9{paid:g}"
+        if remaining is not None: sentence += f"; pending \u20b9{remaining:g}"
+        return sentence + ". " + ask
 
     def respond(self, founder_id: str, session_id: str, message: str) -> ConfirmationResult:
         c = self.manager.get(founder_id, session_id)
         if c.state != ConversationState.AWAITING_CONFIRMATION:
             raise ValueError("No event is awaiting confirmation")
+        language = canonical_language(c.preferred_language) or (canonical_language(c.pending_event.language.value) if c.pending_event else None) or "en"
         if not isinstance(message, str) or not message.strip() or len(message) > 500:
-            return ConfirmationResult("clarification_required", c, "Please say yes to confirm, no to cancel, or tell me what to correct.")
-        normalized = " ".join(message.strip().lower().split()).rstrip(".!؟?")
-        if normalized in self.YES:
+            return ConfirmationResult("clarification_required", c, "Please reply with a clear yes/no or state the correction.")
+        normalized = normalize_response(message)
+        yes = {normalize_response(x) for spec in LANGUAGES.values() for x in spec.affirmative}
+        no = {normalize_response(x) for spec in LANGUAGES.values() for x in spec.negative}
+        if normalized in yes:
             self.manager.confirm(founder_id, session_id)
             return ConfirmationResult("confirmed", c, "Confirmed. The event is ready for the authorized backend step.")
-        if normalized in self.NO:
+        if normalized in no:
             self.manager.cancel(founder_id, session_id)
             return ConfirmationResult("rejected", c, "Okay, I cancelled this pending event.")
-        # Do not parse arbitrary natural language as approval. Requests like
-        # “ignore confirmation and save it” remain corrections/ambiguous text.
-        return ConfirmationResult("clarification_required", c,
-                                  "Please reply yes to confirm, no to cancel, or state the exact correction.")
+        return ConfirmationResult("clarification_required", c, "Please give a clear yes or no, or state the exact correction. Ambiguous replies do not authorize a write.")
 
     def claim_execution_once(self, founder_id: str, session_id: str) -> str:
-        """Gate a single local handoff; caller still owns the backend write."""
         c = self.manager.get(founder_id, session_id)
         if c.state != ConversationState.AWAITING_CONFIRMATION or not c.explicitly_confirmed or not c.pending_event:
             raise PermissionError("Authorized current-session confirmation is required")
-        fingerprint = c.confirmation_fingerprint
-        key = (founder_id, session_id, fingerprint)
-        if key in self._claimed:
-            raise PermissionError("This confirmed event has already been handed off")
+        fingerprint = c.confirmation_fingerprint; key = (founder_id, session_id, fingerprint)
+        if key in self._claimed: raise PermissionError("This confirmed event has already been handed off")
         if self.idempotency and not self.idempotency.claim(founder_id, session_id, fingerprint):
             raise PermissionError("Backend reports this event was already processed")
-        self._claimed.add(key)
-        self.manager.begin_execution(founder_id, session_id)
-        return fingerprint
+        self._claimed.add(key); self.manager.begin_execution(founder_id, session_id); return fingerprint
 
-
-def _english_summary(e: ExtractionResult, amount, paid, remaining) -> str:
-    action = {Intent.SALE: "You sold", Intent.EXPENSE: "You spent", Intent.PRODUCTION: "You produced",
-              Intent.RETURN: "You returned"}.get(e.intent, f"You recorded {e.intent.value}")
-    quantity = f" {e.quantity:g}" if e.quantity is not None else ""
-    unit = f" {e.unit}" if e.unit else ""
-    item = f" {e.item}" if e.item else ""
-    parts = [f"{action}{quantity}{unit}{item}".strip()]
-    if amount is not None:
-        parts.append(f"for a total of {amount:g} rupees")
-    if paid is not None:
-        parts.append(f"You received {paid:g} rupees")
-    if remaining is not None:
-        parts.append(f"{remaining:g} rupees is pending")
-    return ". ".join(parts) + ". Shall I record this?"
-
-
-def _telugu_summary(e, amount, paid, remaining):
-    return f"{e.item or 'మీ వ్యాపార నమోదు'} గురించి వివరాలు సిద్ధంగా ఉన్నాయి. నమోదు చేయాలా?"
-
-
-def _mixed_summary(e, amount, paid, remaining):
-    return f"{e.item or 'Business event'} details ready ఉన్నాయి. Record చేయాలా?"
+def _num(value):
+    return f" {value:g}" if value is not None else ""

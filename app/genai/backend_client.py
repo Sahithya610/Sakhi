@@ -1,7 +1,4 @@
-"""Backend adapter requiring explicit agreed endpoint mappings.
-
-No production paths are defined here because the repository contains no API contract.
-"""
+"""Backend adapter requiring explicitly configured, provisional contract mappings."""
 
 from dataclasses import dataclass
 from typing import Any, Mapping, Protocol
@@ -30,7 +27,12 @@ class BackendOperations(Protocol):
 
 
 class HttpxBackendClient:
-    """HTTPX adapter for caller-supplied, contract-approved routes only."""
+    """Trusted backend adapter; ownership must derive from verified bearer auth.
+
+    founder_id only scopes local GenAI state and is never sent as an ownership claim.
+    Endpoint mappings remain provisional and caller supplied. See the Phase 12B
+    contract decision list before configuring routes against origin/backend.
+    """
 
     def __init__(self, base_url: str, contracts: Mapping[str, EndpointContract],
                  client: httpx.Client | None = None, timeout_seconds: float = 10):
@@ -55,8 +57,9 @@ class HttpxBackendClient:
         method = contract.method.upper()
         if method != "GET" and contract.idempotent_writes and not idempotency_key:
             raise BackendError("Idempotent write contract requires an idempotency key")
-        headers = {"Authorization": f"Bearer {access.access_token}",
-                   "X-Founder-Id": access.founder_id}
+        # Ownership must come from backend token verification. Never let this
+        # client select the owner's account with a founder-id header.
+        headers = {"Authorization": f"Bearer {access.access_token}"}
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
         url = urljoin(self.base_url, contract.path)

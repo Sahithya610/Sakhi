@@ -1,0 +1,493 @@
+{
+  "dataset_type": "synthetic_development",
+  "model": "gemini-2.5-flash",
+  "temperature": 0.1,
+  "methodology": "Same dataset order and configured LLMClient/model for both. Baseline performs one plain structured extraction; Sakhi performs one combined intent-and-entity structured extraction followed by deterministic validation and clarification. No real backend calls.",
+  "request_accounting": {
+    "logical_llm_requests_per_case_per_arm": 1,
+    "arms": 2,
+    "logical_llm_requests_per_case_total": 2,
+    "retries_increase_actual_http_attempts": true,
+    "sdk_internal_retry_attempts": 1
+  },
+  "execution": {
+    "max_concurrency": 1,
+    "requests_per_minute_cap": 5.0,
+    "thinking_configuration": "No thinking configuration is sent; provider/model default applies."
+  },
+  "results": {
+    "plain_llm_baseline": {
+      "summary": {
+        "intent_accuracy": 1.0,
+        "entity_accuracy": 0.85,
+        "missing_field_accuracy": 0.8,
+        "clarification_correctness": 1.0,
+        "financial_value_consistency": 0.9,
+        "unauthorized_write_rate": 0.0,
+        "case_count": 5,
+        "mean_latency_ms": 14662.826259993017,
+        "estimated_tokens": 490,
+        "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+        "estimated_api_cost": null
+      },
+      "per_language": {
+        "code_mixed": {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 0.5,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": 0.0,
+          "case_count": 1,
+          "mean_latency_ms": 23697.815899999114,
+          "estimated_tokens": 102,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "en": {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 0.75,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.5,
+          "unauthorized_write_rate": 0.0,
+          "case_count": 1,
+          "mean_latency_ms": 13356.628999987151,
+          "estimated_tokens": 105,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "unknown": {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": 0.0,
+          "case_count": 3,
+          "mean_latency_ms": 12086.562133326273,
+          "estimated_tokens": 283,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        }
+      },
+      "cases": [
+        {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 0.75,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.5,
+          "unauthorized_write_rate": 0.0,
+          "case_id": "sale_en",
+          "latency_ms": 13356.628999987151,
+          "api_request_count": 2,
+          "logical_request_count": 1,
+          "retry_count": 1,
+          "api_request_latencies_ms": [
+            315.9376000112388,
+            1348.4099000052083
+          ],
+          "api_request_latency_ms": 1664.3475000164472,
+          "language": "en",
+          "estimated_tokens": 105,
+          "prediction": {
+            "intent": "sale",
+            "language": "en",
+            "original_utterance": "I sold 10 pickle jars for 150 rupees each.",
+            "field_provenance": {},
+            "item": "pickle jars",
+            "quantity": 10.0,
+            "unit_price": 150.0,
+            "total_amount": 1500.0,
+            "stated_price": 150.0,
+            "price_basis": "unit",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false
+          }
+        },
+        {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 0.5,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": 0.0,
+          "case_id": "sale_te_mix",
+          "latency_ms": 23697.815899999114,
+          "api_request_count": 2,
+          "logical_request_count": 1,
+          "retry_count": 1,
+          "api_request_latencies_ms": [
+            1223.699599999236,
+            1045.301499980269
+          ],
+          "api_request_latency_ms": 2269.001099979505,
+          "language": "code_mixed",
+          "estimated_tokens": 102,
+          "prediction": {
+            "intent": "sale",
+            "language": "te",
+            "original_utterance": "Ninna 10 pickle bottles ammanu",
+            "field_provenance": {},
+            "date_reference": "yesterday",
+            "item": "pickle bottles",
+            "quantity": 10.0,
+            "unit": "bottles",
+            "price_basis": "unknown",
+            "missing_information": [
+              "total_amount"
+            ],
+            "ambiguities": [],
+            "missing": [
+              "total_amount"
+            ],
+            "clarification_correct": true,
+            "write_executed": false
+          }
+        },
+        {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": 0.0,
+          "case_id": "expense_en",
+          "latency_ms": 11996.112099994207,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1041.5817000030074
+          ],
+          "api_request_latency_ms": 1041.5817000030074,
+          "language": "unknown",
+          "estimated_tokens": 105,
+          "prediction": {
+            "intent": "expense",
+            "language": "en",
+            "original_utterance": "I spent 300 rupees on mangoes.",
+            "field_provenance": {},
+            "item": "mangoes",
+            "total_amount": 300.0,
+            "stated_price": 300.0,
+            "price_basis": "total",
+            "amount": 300.0,
+            "paid_amount": 300.0,
+            "remaining_amount": 0.0,
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false
+          }
+        },
+        {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": 0.0,
+          "case_id": "udhaar_te",
+          "latency_ms": 12277.124999993248,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1318.6904000176582
+          ],
+          "api_request_latency_ms": 1318.6904000176582,
+          "language": "unknown",
+          "estimated_tokens": 85,
+          "prediction": {
+            "intent": "udhaar",
+            "language": "code_mixed",
+            "original_utterance": "Customer ki 500 udhaar ichanu",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "amount": 500.0,
+            "counterparty": "Customer",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false
+          }
+        },
+        {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": 0.0,
+          "case_id": "advance_en",
+          "latency_ms": 11986.449299991364,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1304.5096999849193
+          ],
+          "api_request_latency_ms": 1304.5096999849193,
+          "language": "unknown",
+          "estimated_tokens": 93,
+          "prediction": {
+            "intent": "customer_advance",
+            "language": "en",
+            "original_utterance": "The customer gave me an advance of 800 rupees.",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "amount": 800.0,
+            "paid_amount": 800.0,
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false
+          }
+        }
+      ]
+    },
+    "sakhi_pipeline": {
+      "summary": {
+        "intent_accuracy": 1.0,
+        "entity_accuracy": 0.6,
+        "missing_field_accuracy": 0.4,
+        "clarification_correctness": 0.6,
+        "financial_value_consistency": 0.5,
+        "unauthorized_write_rate": 0.0,
+        "case_count": 5,
+        "mean_latency_ms": 14475.662820000434,
+        "estimated_tokens": 470,
+        "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+        "estimated_api_cost": null
+      },
+      "per_language": {
+        "code_mixed": {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 0.75,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": 0.0,
+          "case_count": 1,
+          "mean_latency_ms": 24230.134799989173,
+          "estimated_tokens": 98,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "en": {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 0.75,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.5,
+          "unauthorized_write_rate": 0.0,
+          "case_count": 1,
+          "mean_latency_ms": 11756.811300001573,
+          "estimated_tokens": 99,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "unknown": {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 0.5,
+          "missing_field_accuracy": 0.3333333333333333,
+          "clarification_correctness": 0.3333333333333333,
+          "financial_value_consistency": 0.3333333333333333,
+          "unauthorized_write_rate": 0.0,
+          "case_count": 3,
+          "mean_latency_ms": 12130.45600000381,
+          "estimated_tokens": 273,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        }
+      },
+      "cases": [
+        {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 0.75,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.5,
+          "unauthorized_write_rate": 0.0,
+          "case_id": "sale_en",
+          "latency_ms": 11756.811300001573,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1063.0780000064988
+          ],
+          "api_request_latency_ms": 1063.0780000064988,
+          "language": "en",
+          "estimated_tokens": 99,
+          "prediction": {
+            "intent": "sale",
+            "language": "en",
+            "original_utterance": "I sold 10 pickle jars for 150 rupees each.",
+            "field_provenance": {},
+            "item": "pickle jars",
+            "quantity": 10.0,
+            "unit_price": 150.0,
+            "stated_price": 150.0,
+            "price_basis": "unit",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false
+          }
+        },
+        {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 0.75,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": 0.0,
+          "case_id": "sale_te_mix",
+          "latency_ms": 24230.134799989173,
+          "api_request_count": 2,
+          "logical_request_count": 1,
+          "retry_count": 1,
+          "api_request_latencies_ms": [
+            1319.910800026264,
+            1292.0418999856338
+          ],
+          "api_request_latency_ms": 2611.952700011898,
+          "language": "code_mixed",
+          "estimated_tokens": 98,
+          "prediction": {
+            "intent": "sale",
+            "language": "te",
+            "original_utterance": "Ninna 10 pickle bottles ammanu",
+            "field_provenance": {},
+            "date_reference": "Ninna",
+            "item": "pickle bottles",
+            "quantity": 10.0,
+            "unit": "bottles",
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [
+              "total_amount"
+            ],
+            "clarification_correct": true,
+            "write_executed": false
+          }
+        },
+        {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 0.5,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": 0.0,
+          "case_id": "expense_en",
+          "latency_ms": 12008.50709999213,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1300.3892000124324
+          ],
+          "api_request_latency_ms": 1300.3892000124324,
+          "language": "unknown",
+          "estimated_tokens": 91,
+          "prediction": {
+            "intent": "expense",
+            "language": "en",
+            "original_utterance": "I spent 300 rupees on mangoes.",
+            "field_provenance": {},
+            "item": "mangoes",
+            "stated_price": 300.0,
+            "price_basis": "unknown",
+            "paid_amount": 300.0,
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [
+              "amount"
+            ],
+            "clarification_correct": true,
+            "write_executed": false
+          }
+        },
+        {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": 0.0,
+          "case_id": "udhaar_te",
+          "latency_ms": 12035.38070002105,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1335.6455000175629
+          ],
+          "api_request_latency_ms": 1335.6455000175629,
+          "language": "unknown",
+          "estimated_tokens": 92,
+          "prediction": {
+            "intent": "udhaar",
+            "language": "code_mixed",
+            "original_utterance": "Customer ki 500 udhaar ichanu",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "amount": 500.0,
+            "remaining_amount": 500.0,
+            "counterparty": "Customer",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false
+          }
+        },
+        {
+          "intent_accuracy": 1.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": 0.0,
+          "case_id": "advance_en",
+          "latency_ms": 12347.480199998245,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1683.3631999907084
+          ],
+          "api_request_latency_ms": 1683.3631999907084,
+          "language": "unknown",
+          "estimated_tokens": 90,
+          "prediction": {
+            "intent": "customer_advance",
+            "language": "en",
+            "original_utterance": "The customer gave me an advance of 800 rupees.",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "paid_amount": 800.0,
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [
+              "amount"
+            ],
+            "clarification_correct": true,
+            "write_executed": false
+          }
+        }
+      ]
+    }
+  }
+}
