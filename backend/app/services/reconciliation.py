@@ -1,0 +1,204 @@
+﻿"""Inventory review uses the same owner lock and transaction as ordinary ledger posts."""
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import ValidationError
+from sqlalchemy import select
+
+from app.models import BusinessEvent, EventDraft, Product, Reconciliation, StockObservation
+from app.schemas.events import DraftFields, EventFields
+from app.schemas.operations import (
+    ReconciliationConfirm, ReconciliationCreate, ReconciliationResponse, StockObservationResponse,
+)
+from app.services.business import transactional
+from app.services.ledger import LedgerError, inventory_effect, movements
+from app.services.transactions import LedgerService, confirmed
+
+SALES = {"cash_sale", "credit_sale"}
+ALLOWED = SALES | {"gift", "damage", "production"}
+
+
+def explanation_totals(discrepancy: Decimal, fields: list[DraftFields]):
+    """Known quantities can be previewed before required financial details arrive."""
+    explained = Decimal(0)
+    for item in fields:
+        kind = item.event_type
+        if kind is not None and kind not in ALLOWED:
+            raise LedgerError(422, "invalid_explanation", "Unsupported stock explanation")
+        if kind is not None and kind not in SALES and item.amount is not None:
+            raise LedgerError(422, "unexpected_amount", "Only sales take an amount")
+        if kind is None:
+            continue
+        direction = inventory_effect(kind, Decimal(1))
+        if direction * discrepancy <= 0:
+            raise LedgerError(422, "wrong_direction", "Explanation conflicts with the stock gap")
+        if item.quantity is not None:
+            explained += inventory_effect(kind, item.quantity)
+            if abs(explained) > abs(discrepancy):
+                raise LedgerError(422, "overshoot", "Explanations exceed the stock gap")
+    return explained, discrepancy - explained
+
+
+def stock_snapshot(events, product_id, observed_at):
+    """Count stock movements as an append-only version, including offsetting changes."""
+    count = 0
+    expected = Decimal(0)
+    for when, product, delta in movements(events):
+        if product == product_id and delta.inventory and (observed_at is None or when <= observed_at):
+            count += 1
+            expected += delta.inventory
+    return expected, count
+
+
+class ReconciliationService(LedgerService):
+    def _load(self, row_id):
+        business = self._business(lock=True)
+        row = self._owned(Reconciliation, business.id, row_id, lock=True)
+        if row.review_context is None:
+            raise LedgerError(409, "legacy_review", "Record a new count for this legacy review")
+        observation = self._owned(StockObservation, business.id, row.observation_id)
+        return row, observation
+
+    def _check_pending(self, row):
+        if row.status != "pending":
+            raise LedgerError(409, "review_closed", "Reconciliation is already closed")
+
+    def _release(self, row):
+        for key in row.review_context["proposals"]:
+            draft = self._owned(EventDraft, row.business_id, UUID(key), lock=True)
+            provenance = dict(draft.provenance)
+            if provenance.pop("pending_reconciliation", None) == str(row.id):
+                draft.provenance = provenance
+
+    def _review(self, row, observation, ids, *, final=False):
+        if len(set(ids)) != len(ids):
+            raise LedgerError(422, "duplicate_draft", "Each draft may appear only once")
+        drafts = []
+        snapshots = {}
+        fields = []
+        for key in sorted(ids):
+            draft = self._pending(row.business_id, key)
+            reserved = draft.provenance.get("pending_reconciliation")
+            if reserved and reserved != str(row.id):
+                raise LedgerError(409, "reserved_draft", "Draft belongs to another review")
+            try:
+                model = EventFields if final else DraftFields
+                item = model.model_validate(draft.payload["fields"])
+            except ValidationError as exc:
+                raise LedgerError(422, "incomplete_draft", "Complete each explanation first") from exc
+            self._references(row.business_id, item)
+            if item.product_id is not None and item.product_id != observation.product_id:
+                raise LedgerError(422, "wrong_product", "Explanation must match the counted product")
+            if item.occurred_at and item.occurred_at > observation.observed_at:
+                raise LedgerError(422, "late_event", "Explanation occurred after the count")
+            if item.reverses_id or item.order_id or item.related_event_id:
+                raise LedgerError(422, "invalid_link", "Linked transactions need separate review")
+            snapshots[str(key)] = item.model_dump(mode="json")
+            drafts.append(draft)
+            fields.append(item)
+        _, remaining = explanation_totals(row.discrepancy, fields)
+        if final:
+            if remaining:
+                raise LedgerError(409, "unresolved", "Explain the entire stock gap first")
+            prior = row.review_context["proposals"]
+            if prior and prior != snapshots:
+                raise LedgerError(409, "changed_proposal", "Review the changed explanations")
+        else:
+            self._release(row)
+            for draft in drafts:
+                draft.provenance = {**draft.provenance, "pending_reconciliation": str(row.id)}
+        row.review_context = {**row.review_context, "proposals": snapshots}
+        return list(zip(drafts, fields))
+
+    def _result(self, row, observation):
+        proposals = row.review_context["proposals"]
+        keys = sorted(proposals)
+        fields = [DraftFields.model_validate(proposals[key]) for key in keys]
+        explained, remaining = explanation_totals(row.discrepancy, fields)
+        labels = [item.event_type or "incomplete" for item in fields]
+        if row.explanation:
+            labels.insert(0, row.explanation)
+        events = self.db.scalars(select(BusinessEvent.id).filter_by(
+            business_id=row.business_id, reconciliation_id=row.id
+        ).order_by(BusinessEvent.draft_id)).all()
+        state = "estimated" if keys and row.status != "confirmed" else "confirmed"
+        return ReconciliationResponse(
+            id=row.id, created_at=row.created_at,
+            observation=StockObservationResponse.model_validate(observation, from_attributes=True),
+            expected_stock=confirmed(observation.quantity - row.discrepancy),
+            discrepancy=confirmed(row.discrepancy), proposed_explanations=labels,
+            explained_discrepancy={"state": state, "value": explained},
+            unresolved_discrepancy={"state": state, "value": remaining},
+            confirmation_status=row.status, confirmed_at=row.confirmed_at,
+            draft_ids=keys, event_ids=events,
+        )
+
+    @transactional
+    def observe(self, body: ReconciliationCreate):
+        business = self._business(lock=True)
+        data = body.observation
+        product = self._owned(Product, business.id, data.product_id)
+        if not product.is_active:
+            raise LedgerError(409, "inactive_product", "Count the active product")
+        expected, version = stock_snapshot(self._events(business.id), product.id, data.observed_at)
+        gap = data.quantity - expected
+        if max(abs(gap), abs(expected)) >= Decimal("1e15"):
+            raise LedgerError(422, "stock_range", "Stock exceeds reconciliation precision")
+        observation = self._insert(StockObservation(business_id=business.id, **data.model_dump()))
+        row = self._insert(Reconciliation(
+            business_id=business.id, observation_id=observation.id, discrepancy=gap,
+            explanation=body.explanation, review_context={"version": version, "proposals": {}},
+        ))
+        self._review(row, observation, body.draft_ids)
+        return self._result(row, observation)
+
+    @transactional
+    def get_review(self, row_id: UUID):
+        return self._result(*self._load(row_id))
+
+    @transactional
+    def propose(self, row_id: UUID, draft_ids: list[UUID]):
+        row, observation = self._load(row_id)
+        self._check_pending(row)
+        self._review(row, observation, draft_ids)
+        return self._result(row, observation)
+
+    @transactional
+    def cancel(self, row_id: UUID):
+        row, observation = self._load(row_id)
+        self._check_pending(row)
+        self._release(row)
+        row.status = "cancelled"
+        return self._result(row, observation)
+
+    @transactional
+    def confirm_review(self, row_id: UUID, body: ReconciliationConfirm):
+        row, observation = self._load(row_id)
+        request = body.model_dump(mode="json")
+        request["draft_ids"].sort()
+        if row.status == "confirmed" and row.review_context.get("request") == request:
+            return self._result(row, observation)
+        self._check_pending(row)
+        if self.db.scalar(select(Reconciliation.id).filter_by(
+            business_id=row.business_id, confirmation_key=body.idempotency_key
+        )):
+            raise LedgerError(409, "key_conflict", "Confirmation key already used")
+        product = self._owned(Product, row.business_id, observation.product_id)
+        history = self._events(row.business_id)
+        expected = observation.quantity - row.discrepancy
+        current, version = stock_snapshot(history, product.id, None)
+        if not product.is_active or current != expected or version != row.review_context["version"]:
+            raise LedgerError(409, "stale_reconciliation", "Stock changed. Review a new count")
+        batch = self._review(row, observation, body.draft_ids, final=True)
+        for draft, fields in batch:
+            provenance = dict(draft.provenance)
+            provenance.pop("pending_reconciliation", None)
+            draft.provenance = {**provenance, "reconciliation_id": str(row.id)}
+            self._post(draft, f"reconcile:{row.id}:{draft.id}", fields, reconciliation_id=row.id)
+        row.status = "confirmed"
+        row.confirmed_at = datetime.now(UTC)
+        row.confirmation_key = body.idempotency_key
+        row.review_context = {**row.review_context, "request": request,
+                              "confirmed_by": str(self.owner_id)}
+        return self._result(row, observation)
