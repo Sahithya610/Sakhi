@@ -1,5 +1,79 @@
 @import "tailwindcss";
 
+.voice-orb::before {
+  content: "";
+  position: absolute;
+  inset: -15px;
+  border-radius: inherit;
+  border: 7px solid color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+
+.voice-orb[data-mode="muted"]::before,
+.voice-orb[data-mode="error"]::before {
+  border-color: var(--color-support);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .voice-orb[data-mode="ready"]::before,
+  .voice-orb[data-mode="listening"]::before {
+    animation: breathe 3.6s ease-in-out infinite;
+  }
+
+  .voice-orb[data-mode="listening"]::before { animation-duration: 1.6s; }
+}
+
+@keyframes breathe {
+  50% { transform: scale(1.065); opacity: .6; }
+}
+
+.conversation-log button:disabled {
+  cursor: wait;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .speech-bar { animation: speech-wave 850ms ease-in-out infinite alternate; }
+
+  .conversation-log button,
+  .conversation-log + form button {
+    transition: transform 160ms ease, background-color 180ms ease, border-color 180ms ease;
+  }
+
+  .conversation-log button:enabled:hover { transform: translateY(-1px); }
+  .conversation-log button:enabled:active,
+  .conversation-log + form button:enabled:active { transform: scale(.98); }
+
+  .demo-card { animation: card-in 240ms ease-out; }
+  .demo-card :is(form, dl) { animation: detail-in 180ms ease-out; }
+  .demo-summary { animation: detail-in 220ms 520ms backwards; }
+  .demo-card [data-reveal="true"] .grid > div { animation: card-in 200ms 70ms backwards; }
+  .demo-card [data-reveal="true"] .grid > div:nth-child(2) { animation-delay: 130ms; }
+  .demo-card [data-reveal="true"] .grid > div:nth-child(3) { animation-delay: 190ms; }
+}
+
+@keyframes speech-wave {
+  from { transform: scaleY(.42); }
+  to { transform: scaleY(1); }
+}
+
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(5px); }
+}
+
+@keyframes detail-in {
+  from { opacity: 0; }
+}
+
+.conversation-log {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-ink) 32%, transparent) transparent;
+}
+
+.conversation-log::-webkit-scrollbar { width: 6px; }
+.conversation-log::-webkit-scrollbar-thumb {
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--color-ink) 32%, transparent);
+}
+
 .hero-art {
   position: relative;
   isolation: isolate;

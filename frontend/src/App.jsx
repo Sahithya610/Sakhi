@@ -7,6 +7,7 @@ import { navigation } from './constants/navigation'
 
 export default function App() {
   const [{ page, entry }, setView] = useState({ page: 'Home' })
+  const [locale, setLocale] = useState('en-IN')
   const main = useRef(null)
 
   function navigate(name, entry) {
@@ -17,12 +18,12 @@ export default function App() {
 
   function renderPage() {
     if (page === 'Home') return <Home navigate={navigate} />
-    if (page === 'Understand') return <Understand entry={entry} />
+    if (page === 'Understand') return <Understand entry={entry} locale={locale} onHome={() => navigate('Home')} />
     return <Placeholder item={navigation.find(item => item.name === page)} navigate={navigate} />
   }
 
   return (
-    <AppLayout page={page} navigate={navigate} mainRef={main}>
+    <AppLayout page={page} navigate={navigate} mainRef={main} locale={locale} onLocaleChange={setLocale}>
       {renderPage()}
     </AppLayout>
   )
