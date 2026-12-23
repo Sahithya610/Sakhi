@@ -59,7 +59,8 @@ def test_session_cleanup(monkeypatch):
 
 def test_metadata():
     tables = Base.metadata.tables
-    assert len(tables) == 10
+    assert len(tables) == 13
+    assert {"otp_challenges", "auth_sessions", "auth_rate_buckets"} <= set(tables)
     for table in tables.values():
         assert table.c.id.primary_key and isinstance(table.c.id.type, sa.Uuid)
         assert table.c.created_at.type.timezone

@@ -17,7 +17,14 @@ def scoped_fk(column: str, table: str) -> ForeignKeyConstraint:
 class User(Base):
     __tablename__ = "users"
 
+    __table_args__ = (
+        CheckConstraint("(phone_number IS NULL) = (phone_verified_at IS NULL)", name="phone_verified"),
+        CheckConstraint("phone_number ~ '^[+]91[6-9][0-9]{9}$'", name="indian_mobile"),
+    )
+
     display_name: Mapped[str]
+    phone_number: Mapped[str | None] = mapped_column(unique=True)
+    phone_verified_at: Mapped[datetime | None]
 
 
 class Business(Base):

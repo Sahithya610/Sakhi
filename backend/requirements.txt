@@ -33,3 +33,4 @@ MarkupSafe==3.0.4
 psycopg[binary]==3.3.10
 SQLAlchemy==2.1.10
 tzdata==2026.6; sys_platform == "win32"
+phonenumbers==9.0.17

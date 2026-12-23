@@ -76,4 +76,4 @@ def test_identity_headers_are_ignored():
         result = client.get(settings.api_prefix + "/summary", headers={
             "X-User-Id": str(uuid4()), "X-Business-Id": str(BUSINESS),
         })
-        assert result.status_code == 501
+        assert result.status_code == 401

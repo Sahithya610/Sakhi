@@ -37,5 +37,6 @@ def reverse_event(service: Access, id: UUID, body: ReversalCreate):
 
 
 @router.get("/records", response_model=BusinessRecords)
-def records():
+def records(service: Access):
+    authorized(service)
     unavailable()

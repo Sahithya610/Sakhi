@@ -41,5 +41,6 @@ def summary(service: Access):
 
 
 @router.delete("/users/me", status_code=204, response_model=None)
-def delete_me():
+def delete_me(service: Access):
+    authorized(service)
     unavailable()

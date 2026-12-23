@@ -1,16 +1,20 @@
-﻿# Sakhi Phase 6 · provisional integration guide
+﻿# Sakhi Phase 7A · provisional integration guide
 
-For Persons B, C and D. All examples use illustrative identifiers and values. The ledger is implemented behind a trusted server identity boundary. Production authentication is pending. See [ledger rules](ledger_rules.md).
+For Persons B, C and D. All examples use illustrative identifiers and values. The ledger is implemented behind a trusted server identity boundary. Local OTP authentication is implemented. Live messaging remains disabled. See [ledger rules](ledger_rules.md).
 
 ## HTTP surface
 
 Use the configured prefix (default `/api/v1`) for every row. Root `GET /` returns name and version. Both `GET /health` and the prefixed health route return 200 with `{"status":"ok"}`. See `/docs` and `/openapi.json` for schema details. IDs are UUIDs.
 
-Without a verified identity, valid business requests still return 501. Success responses for deferred routes remain provisional. Invalid request models and path IDs return 422 first.
+Without a verified session, valid business requests return 401. Success responses for deferred routes remain provisional. Invalid request models and path IDs return 422 first.
 
 | Method and path | JSON request | Success |
 | --- | --- | --- |
 | GET /health | none | 200 Health |
+| POST /auth/request-otp | OtpRequest · phone_number | 200 ChallengeResponse |
+| POST /auth/verify-otp | OtpVerify · challenge_id, otp | 200 AuthIdentity and HttpOnly cookie |
+| GET /auth/me | Session cookie | 200 AuthIdentity |
+| POST /auth/logout | Session cookie, CSRF header | 204 empty |
 | POST /businesses | BusinessCreate · name | 201 BusinessResponse |
 | GET /businesses/me | none | 200 BusinessResponse |
 | PUT /businesses/me/opening-cash | OpeningCashConfirm · opening_cash | 200 BusinessResponse |
@@ -31,6 +35,38 @@ Without a verified identity, valid business requests still return 501. Success r
 | GET /records | none | 200 BusinessRecords containing events and drafts |
 | DELETE /users/me | none | 204 empty |
 
+## Phase 7A authentication
+
+[Authentication guide and manual PowerShell demonstration](authentication.md). Registration and login share one flow. Local SMS and WhatsApp delivery is simulated. Actual verification, session creation, revocation and authorization use the database. Only the private local launcher activates the simulator. No real messages are sent.
+
+POST /auth/request-otp from an allowed origin
+
+```json
+{"phone_number":"+919876543210"}
+```
+
+Example response
+
+```json
+{"challenge_id":"00000000-0000-4000-8000-000000000031","expires_at":"2026-12-23T10:05:00Z","resend_at":"2026-12-23T10:01:00Z","delivery":"simulated","sms_sent":true,"whatsapp_sent":true}
+```
+
+POST /auth/verify-otp from the same trusted frontend. Replace the placeholder with the six-digit string from the private simulator.
+
+```json
+{"challenge_id":"00000000-0000-4000-8000-000000000031","otp":"<six digits>"}
+```
+
+Example verification and GET /auth/me response
+
+```json
+{"user_id":"00000000-0000-4000-8000-000000000032","display_name":"Sakhi user","phone_number":"+919876543210","phone_verified_at":"2026-12-23T10:01:00Z","onboarding_required":true,"csrf_token":"<session-bound value>","expires_at":"2027-01-22T10:01:00Z"}
+```
+
+Use credentials: "include" on fetch calls. Keep the CSRF token in memory. Restore it through GET /auth/me. Include X-CSRF-Token and the configured Origin on protected writes, including POST /auth/logout. The browser sets Origin. Never send the session token in JSON or store it in localStorage. Logout returns 204 and expires the cookie. New users create a business, product and optional opening baseline. Returning users access /businesses/me.
+
+A malformed request or channel selector returns 422. Invalid, expired or replayed codes return 400 invalid_otp. Missing or inactive sessions return 401. CSRF and origin failures return 403. Throttling returns 429. Disabled auth or failed delivery returns 503. The normal response never includes a code. Responses use Cache-Control: no-store.
+
 ## Phase 4 route availability
 
 With a verified server identity, these operations use the database-backed ledger services.
@@ -41,7 +77,7 @@ With a verified server identity, these operations use the database-backed ledger
 - GET /events lists confirmed entries ordered by occurrence time then UUID. POST /events/{id}/reverse creates an authorized system draft and compensating entry. Submit reversals only through this endpoint.
 - GET /summary requires an active product. net_cash_movement is a confirmed signed decimal reading. available_cash stays unknown until the owner confirms the opening balance.
 
-Records and account deletion still return 501 even with identity. No production identity provider is configured. Test dependency overrides are the only authenticated context supplied in Phase 4.
+Records and account deletion still return 501 even with identity. Use Phase 7A cookie authentication for implemented routes.
 
 A missing or foreign resource returns 404. Closed or stale drafts, key conflicts, insufficient_stock, excess_repayment and already_reversed return 409. Invalid input and direct draft reversal attempts return 422. Domain errors include a specific code in the body and X-Error-Code. The generic unknown-route 404 retains the legacy body.
 
@@ -182,7 +218,7 @@ Read error.status, error.message and error.code. The X-Error-Code response heade
 
 ## Phase 5 reconciliation
 
-Both routes require the existing trusted owner dependency. With no configured identity provider, valid public requests return 501. The following illustrative requests and responses assume a verified owner and the Phase 5 migration. The existing fields are preserved. Creation accepts optional draft_ids. Responses add explained_discrepancy, draft_ids and confirmed_at. The confirmation_status enum now includes cancelled.
+Both routes require the existing trusted owner dependency. A missing session returns 401. The following illustrative requests and responses assume a verified owner and the Phase 5 migration. The existing fields are preserved. Creation accepts optional draft_ids. Responses add explained_discrepancy, draft_ids and confirmed_at. The confirmation_status enum now includes cancelled.
 
 ### Record a count
 
@@ -262,7 +298,7 @@ Refresh /summary after success. A retry with the same key, draft set and note re
 
 ## Phase 6 order decisions
 
-All paths below use /api/v1. The trusted owner dependency is unchanged. Valid requests still receive 501 without a verified identity provider. These examples illustrate the authenticated workflow. No client identity header is accepted.
+All paths below use /api/v1. The trusted owner dependency is unchanged. Valid business requests require a verified session. These examples illustrate the authenticated workflow. No client identity header is accepted.
 
 ### Initialize the business and cost assumptions
 

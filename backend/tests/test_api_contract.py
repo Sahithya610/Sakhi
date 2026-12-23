@@ -51,14 +51,16 @@ def test_contract(client, method, path, body, status):
     if body is not None:
         assert operation["requestBody"]["required"]
     response = client.request(method, url.format(id=ID), json=body)
-    assert response.status_code == 501
-    assert response.json()["error"]["code"] == "not_implemented"
-    assert response.headers["X-Error-Code"] == "not_implemented"
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+    assert response.headers["X-Error-Code"] == "unauthorized"
 
 
 def test_health_and_routes(client):
     paths = client.get("/openapi.json").json()["paths"]
-    assert set(paths) == {"/", "/health", settings.api_prefix + "/health"} | {
+    auth_paths = {settings.api_prefix + "/auth/" + action
+                  for action in ["request-otp", "verify-otp", "me", "logout"]}
+    assert set(paths) == auth_paths | {"/", "/health", settings.api_prefix + "/health"} | {
         settings.api_prefix + path for _, path, _, _ in CASES
     }
     for path in ["/health", settings.api_prefix + "/health"]:

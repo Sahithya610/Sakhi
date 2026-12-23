@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from app.api import business, events, operations
+from app.api import auth, business, events, operations
 from app.api.common import ERRORS
 from app.core.config import Settings
 from app.schemas.common import Health, Root
@@ -30,13 +30,23 @@ app = FastAPI(
     debug=False,  # Never expose tracebacks in HTTP responses
     lifespan=lifespan,
 )
+app.state.settings = settings
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[str(origin).rstrip("/") for origin in settings.cors_origins],
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_credentials=True,
+    allow_headers=["Content-Type", "Authorization", settings.csrf_header],
     expose_headers=["X-Error-Code"],
 )
+
+
+@app.middleware("http")
+async def private_responses(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith(settings.api_prefix + "/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def error_response(status: int, headers=None, details=None) -> JSONResponse:
@@ -91,7 +101,7 @@ async def validation_error(request: Request, exc: RequestValidationError):
 @app.exception_handler(Exception)
 async def server_error(request: Request, exc: Exception):
     logger.error("Unhandled application error")
-    return error_response(500)
+    return error_response(500, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/", response_model=Root)
@@ -108,6 +118,7 @@ async def health():
     return {"status": "ok"}
 
 
+router.include_router(auth.router)
 router.include_router(business.router)
 router.include_router(events.router)
 router.include_router(operations.router)

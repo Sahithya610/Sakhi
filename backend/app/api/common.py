@@ -12,8 +12,10 @@ ERRORS = {
     405: ("method_not_allowed", "Method Not Allowed"),
     409: ("conflict", "State conflict or duplicate request"),
     422: ("validation_error", "Invalid request"),
+    429: ("rate_limited", "Please wait before trying again"),
+    503: ("auth_unavailable", "Authentication unavailable"),
     500: ("internal_error", "Internal server error"),
-    501: ("not_implemented", "Business services and authorization are not implemented"),
+    501: ("not_implemented", "This operation is not implemented"),
 }
 
 RESPONSES = {

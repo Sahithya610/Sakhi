@@ -2,6 +2,33 @@
 
 The FastAPI liveness endpoints run without PostgreSQL. Phase 2 adds the PostgreSQL schema and synchronous session infrastructure.
 
+## Phase 7A mobile authentication
+
+Use [the private OTP demonstration and frontend guide](docs/authentication.md) for login, registration, onboarding, session cookies and CSRF. **SMS and WhatsApp delivery is simulated.** Verification, session storage and owner-scoped authorization use PostgreSQL. No real messaging provider is installed. Normal Uvicorn intentionally leaves OTP delivery disabled. The dedicated local launcher is the only interactive demonstration path.
+
+Run these commands manually from backend/ using the existing Python 3.13 environment. Review the database target and backup before the online upgrade. A downgrade removes phone bindings and authentication state.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m alembic heads
+.\.venv\Scripts\python.exe -m alembic upgrade c83f62ab10d4:d92be46c710a --sql
+.\.venv\Scripts\python.exe -m alembic downgrade d92be46c710a:c83f62ab10d4 --sql
+.\.venv\Scripts\python.exe -m alembic current
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m alembic check
+.\.venv\Scripts\python.exe -m pytest -v tests/test_auth.py
+$env:TEST_DB_NAME = 'sakhi_test'
+try {
+    .\.venv\Scripts\python.exe -m pytest -v -rs tests/test_auth_postgres.py
+    .\.venv\Scripts\python.exe -m pytest -q -rs
+} finally {
+    Remove-Item Env:TEST_DB_NAME
+}
+```
+
+The auth tests enable simulation in-process and inject only isolated test sessions. No paid credentials or demo server are needed. Use the auth guide's two-terminal workflow to exercise real cookies without showing secrets in Swagger.
+
 ## Windows PowerShell
 
 From the repository root, use the existing Python 3.13 environment. On a fresh checkout, the first conditional creates it.
@@ -84,7 +111,7 @@ Check the configured application database before applying the initial migration.
 .\.venv\Scripts\python.exe -m alembic check
 ```
 
-Expect c83f62ab10d4 at head and no pending model changes. The optional command `python -m alembic downgrade base` using the activated environment removes all ten application tables and their data. Use only on a disposable database after confirming the target. TEST_DB_NAME does not redirect the Alembic CLI.
+Expect d92be46c710a at head and no pending model changes. The optional command `python -m alembic downgrade base` using the activated environment removes all application tables and their data. Use only on a disposable database after confirming the target. TEST_DB_NAME does not redirect the Alembic CLI.
 
 ## Model responsibilities and assumptions for review
 
@@ -133,7 +160,7 @@ Without explicit opt-in, PostgreSQL tests skip. The fixture checks the exact dat
 
 ## Phase 6 order decisions
 
-See [order decision rules](docs/order_decision_rules.md) and [API examples](docs/api_contract.md#phase-6-order-decisions). Opening cash is a one-time balance before all ledger movements. Enter it only after owner review. Pending checks do not reserve resources. Acceptance creates a commitment. An advance records actual received money. Authentication is still pending, so valid public business requests return 501.
+See [order decision rules](docs/order_decision_rules.md) and [API examples](docs/api_contract.md#phase-6-order-decisions). Opening cash is a one-time balance before all ledger movements. Enter it only after owner review. Pending checks do not reserve resources. Acceptance creates a commitment. An advance records actual received money. Phase 7A requires a verified session for business requests.
 
 Revision c83f62ab10d4 follows b714d9e36c52. Existing opening cash stays unknown. Existing cost profiles are treated as estimates. From backend/ review the SQL and confirm the configured development target before manually applying the upgrade. Downgrade discards opening confirmation and profile confidence data.
 
@@ -161,7 +188,7 @@ try {
 
 ## Phase 5 reconciliation
 
-Read the [reconciliation rules](docs/reconciliation_rules.md) and [API examples](docs/api_contract.md#phase-5-reconciliation). Physical observations never overwrite stock. The owner must confirm the entire explanation batch. Verified authentication is still pending, so both protected POST endpoints return 501 without an identity provider.
+Read the [reconciliation rules](docs/reconciliation_rules.md) and [API examples](docs/api_contract.md#phase-5-reconciliation). Physical observations never overwrite stock. The owner must confirm the entire explanation batch. Both protected POST endpoints require a session and CSRF header.
 
 Revision b714d9e36c52 extends reconciliations with review metadata and lifecycle constraints. From backend/ preview the change before applying it manually to the intended development database. The Alembic CLI uses DB_NAME. The original migration is unchanged.
 
@@ -189,13 +216,13 @@ try {
 
 ## Phase 4 ledger
 
-Read [ledger rules](docs/ledger_rules.md) for event directions, locking, draft review and opening cash assumptions. LedgerService takes a fresh SQLAlchemy session and trusted owner UUID. Do not accept client identity headers. The public API still returns 501 for valid protected requests until authentication exists. No new migration or package is needed.
+Read [ledger rules](docs/ledger_rules.md) for event directions, locking, draft review and opening cash assumptions. LedgerService takes a fresh SQLAlchemy session and trusted owner UUID. Do not accept client identity headers. Protected requests without a session return 401.
 
 From backend/ run ledger unit tests and the offline regression suite.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q tests/test_ledger.py
-.\.venv\Scripts\python.exe -m pytest -q --ignore=tests/test_postgres.py --ignore=tests/test_ledger_postgres.py --ignore=tests/test_reconciliation_postgres.py --ignore=tests/test_orders_postgres.py
+.\.venv\Scripts\python.exe -m pytest -q --ignore=tests/test_postgres.py --ignore=tests/test_ledger_postgres.py --ignore=tests/test_reconciliation_postgres.py --ignore=tests/test_orders_postgres.py --ignore=tests/test_auth_postgres.py
 ```
 
 For the existing dedicated sakhi_test database, concurrency tests require schema creation permission. They commit changes only in a generated temporary schema and remove that schema on teardown. Other integration tests use rollback-only isolation.
@@ -214,13 +241,13 @@ try {
 
 See [the provisional integration guide](docs/api_contract.md) for request examples, response types, ownership boundaries and open team decisions. Use /docs for interactive schema inspection and /openapi.json for tooling.
 
-The root and both health checks remain live. Business endpoints validate requests, then return HTTP 501 until verified authentication is available. Invalid request bodies or path identifiers return HTTP 422. No Phase 3 schema migration or additional package is required.
+The root and both health checks remain live. Valid business requests without a session return HTTP 401. Invalid request bodies or path identifiers return HTTP 422. No Phase 3 schema migration or additional package is required.
 
 From backend/ run the new contract tests without PostgreSQL, then optionally the entire offline suite.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q tests/test_schemas.py tests/test_api_contract.py
-.\.venv\Scripts\python.exe -m pytest -q --ignore=tests/test_postgres.py --ignore=tests/test_ledger_postgres.py --ignore=tests/test_reconciliation_postgres.py --ignore=tests/test_orders_postgres.py
+.\.venv\Scripts\python.exe -m pytest -q --ignore=tests/test_postgres.py --ignore=tests/test_ledger_postgres.py --ignore=tests/test_reconciliation_postgres.py --ignore=tests/test_orders_postgres.py --ignore=tests/test_auth_postgres.py
 ```
 
 For all tests including PostgreSQL, follow the dedicated sakhi_test instructions above and run `python -m pytest -q -rs` with the virtual environment active and TEST_DB_NAME set.
