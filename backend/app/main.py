@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from app.api import auth, business, events, operations, speech
+from app.api import auth, business, conversation, events, operations, speech
 from app.api.common import ERRORS
 from app.core.config import Settings
 from app.core.temporal import DEFAULT_ZONE, device_zone, zone_for
@@ -100,7 +100,7 @@ async def http_error(request: Request, exc: HTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
-    if request.url.path.endswith("/speech/tts"):
+    if request.url.path.endswith(("/speech/tts", "/understand")):
         # Even extra-field names may contain private text.
         return error_response(422)
     messages = {
@@ -145,6 +145,7 @@ async def health():
 
 router.include_router(auth.router)
 router.include_router(business.router)
+router.include_router(conversation.router)
 router.include_router(events.router)
 router.include_router(operations.router)
 router.include_router(speech.router)

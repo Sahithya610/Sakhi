@@ -11,6 +11,7 @@ from app.schemas.business import BusinessSummary
 from app.schemas.events import DraftConfirm, DraftFields, EventFields, EventResponse, ReversalCreate
 from app.services.business import transactional
 from app.services.drafts import DraftService
+from app.services.extraction import check_posting
 from app.services.ledger import LedgerError, balances
 from app.services.records import build_records
 
@@ -123,6 +124,7 @@ class LedgerService(DraftService):
         return event
 
     def _post(self, draft, key, fields, *, reconciliation_id=None):
+        check_posting(draft, fields)
         business_id = draft.business_id
         self._references(business_id, fields)
         product_id = fields.product_id
