@@ -2,6 +2,31 @@
 
 All HTTP paths use /api/v1. Examples are independent, with illustrative UUIDs. Use decimal strings and timezone-aware ISO timestamps. Equivalent offsets and decimal padding can vary. GET requests have no body. Protected mutations require the verified session cookie, trusted Origin and X-CSRF-Token. Send cookies with credentials set to include. See [authentication](authentication.md).
 
+## Phase 7F integration audit
+
+**Person B.** Use Python 3.13 and the backend virtual environment from backend/. Install requirements.txt as described in the README. The project root also has an app package. Running from the root, inserting it ahead of backend on PYTHONPATH or importing both trees as app can resolve the wrong module or duplicate model registrations. Keep backend imports under app.* and give the future Gemini adapter a distinct package name. Keep keys and verified context outside model input.
+
+**Person C.** Use the [two-terminal private demo](authentication.md) and the same host spelling for both origins. Fetch with credentials included. Restore GET /auth/me and store csrf_token in memory. Pass the current CSRF header on every mutation including STT/TTS. Never use user_id as authority. See [speech contracts and FormData](speech_integration.md). The transcript is editable evidence. Only submit reviewed text for persistence after a separate founder action.
+
+1. POST /speech/stt accepts a short multipart file and optional language hint. POST /speech/tts accepts text and te-IN or en-IN. Neither creates business rows.
+2. POST /utterances persists original_text (1–4000 characters) and optional language. It returns 201 with draft_ids empty. There is no public extraction, Gemini orchestration or combined voice-to-ledger endpoint. Person B's separate adapter has not been wired here. The backend integration must return the resulting draft IDs to Person C through a future agreed orchestration contract.
+3. Capture the trusted utterance ID, verified owner, intake instant and IANA zone before extraction. Validate ExtractionResult and submit it as shown below using a fresh owner-scoped service. Matching retries of an existing batch reuse the drafts. Changed batches conflict. An empty batch creates no draft rows.
+4. Resolve GET /products entries by active status and matched name or explicit founder choice. Use the UUID. No public single-active-product lookup exists. Ledger sales require total amount. DraftFields has no unit price and does not multiply quantity by price. Ask for a confirmed total when absent. OrderCheck separately accepts unit_selling_price for a projection, which never posts sales.
+5. GET and PATCH /drafts/{id} review and correct. POST /drafts/{id}/cancel rejects. POST /drafts/{id}/confirm requires the complete reviewed fields and idempotency_key. No transcript or extraction auto-confirms. Keep keys stable across retries of the same action. POST /utterances itself has no idempotency key.
+6. Use POST /reconciliations for an exact observation, PUT /reconciliations/{id}/explanations for proposals and POST /reconciliations/{id}/confirm for the complete batch. Cancel via POST /reconciliations/{id}/cancel. GET /orders/{id}/decision reassesses without acceptance or additional reservation. Acceptance and advances remain separate mutations.
+7. GET /records provides paged confirmed activity and separate current balances. DELETE /users/me requires a session younger than five minutes and explicit confirmation. See [privacy and examples](business_records_and_privacy.md).
+8. Use decimal strings, two money places and up to three quantity places. Preserve unknowns. Send X-Timezone or accept Asia/Kolkata. Preserve YYYY-MM-DD where supported and offsets for exact instants. Require exact observed_at for counts. Never invent an hour for a historical day. See [time and decimals](time_and_decimals.md).
+
+Example reviewed input and HTTP 201 output for POST /utterances
+
+```json
+{"original_text":"నేను 12 jars అమ్మాను.","language":"te-IN"}
+```
+
+```json
+{"id":"22222222-2222-4222-8222-222222222222","business_id":"11111111-1111-4111-8111-111111111111","created_at":"2026-12-23T10:00:00Z","original_text":"నేను 12 jars అమ్మాను.","language":"te-IN","draft_ids":[]}
+```
+
 ## Phase 7B.1 integration changes
 
 Persons B and C should follow [time and decimals](time_and_decimals.md) for timezone capture, delayed submission, date precision and canonical response formatting. Earlier examples show Phase 7B payloads. Allow the additional time context fields and compare decimal values numerically.
@@ -20,7 +45,7 @@ from app.schemas.events import ExtractionResult
 # ledger is the request's authorized LedgerService, or a service constructed
 # from a verified server-side job context and a fresh session.
 validated = ExtractionResult.model_validate(raw_adapter_result)
-reviews = ledger.submit_extraction(source_utterance_id, validated)
+reviews = ledger.submit_extraction(source_utterance_id, validated, timezone_name=captured_zone)
 draft_ids = [review.id for review in reviews]
 ```
 
@@ -566,6 +591,12 @@ POST /reconciliations/00000000-0000-4000-8000-000000000005/cancel with no body r
 
 Pending reservations are released. The historical explanation snapshot remains visible. Repeated cancellation returns the same cancelled state. Confirmed reviews return 409. See [reconciliation rules](reconciliation_rules.md).
 
-## 8. Deferred work
+## Person C · optional speech
 
-GET /records and DELETE /users/me remain authenticated Phase 8 placeholders returning 501. SHG endorsement is outside this MVP. Live SMS and WhatsApp delivery, production identity rollout and Person B's actual extraction adapter are separate work.
+The approved Aarti persona is aarti_hi_customer at pace 1.05. Keep the existing browser speech option. For deliberate playback send only short approved text and language_code. Use te-IN for Telugu with English words. Cancel superseded playback, avoid duplicate billable requests and never speak credentials or full records. The provider key and voice configuration stay on the server. See [playback, consent and error handling](speech_integration.md).
+
+## 8. Person C · records and privacy
+
+Follow [the Phase 8 examples](business_records_and_privacy.md). Print the self-reported designation, period and timezone. Separate current balances from period activity and paginate before printing transaction details. Never cache a private report on a shared device. Require a deliberate warning and confirmation before deletion. After reauthentication check that the user ID still matches and obtain new confirmation. Clear all local identity and business state after 204.
+
+SHG endorsement is outside this MVP. Live SMS and WhatsApp delivery, production identity rollout and Person B's actual extraction adapter are separate work.

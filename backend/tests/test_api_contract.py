@@ -37,6 +37,8 @@ CASES = [
     ("POST", "/orders/{id}/accept", ACTION, 200),
     ("POST", "/orders/{id}/advance", {**ACTION, "amount": "2.50"}, 201),
     ("GET", "/records", None, 200),
+    ("POST", "/speech/tts", {"text": "Hello", "language_code": "en-IN"}, 200),
+    ("POST", "/speech/stt", None, 200),
     ("DELETE", "/users/me", None, 204),
 ]
 

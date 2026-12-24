@@ -2,6 +2,37 @@
 
 The FastAPI liveness endpoints run without PostgreSQL. Phase 2 adds the PostgreSQL schema and synchronous session infrastructure.
 
+## Phase 7F transcription and Phase 7E speech
+
+POST /api/v1/speech/stt returns a reviewable transcript without writing business data. POST /api/v1/speech/tts streams MP3 using aarti_hi_customer at pace 1.05. Both require a verified session, trusted Origin and CSRF. Each is disabled by default and uses the same private Sarvam key when enabled. Never populate the example key. No migration is required.
+
+From backend, install the new parser before importing the app. Use this directory for all Python commands to avoid collision with the separate root app package.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pytest -q tests/test_transcription.py tests/test_speech.py tests/test_api_contract.py
+```
+
+See [speech setup and verification](docs/speech_integration.md) and [Person B and C handover](docs/integration_handover.md). The team reported 289 tests passing before Phase 7F and successful live TTS playback including financial pronunciation. STT tests, live transcription and remaining Phase 8 manual checks await verification.
+
+## Phase 8 business records and privacy
+
+See [the API examples and deletion policy](docs/business_records_and_privacy.md). GET /api/v1/records returns private self-reported activity and current recorded balances. DELETE /api/v1/users/me permanently removes the authenticated account after explicit confirmation. Use synthetic accounts only for demonstrations. No dependency or schema changes are required. The migration head remains d92be46c710a.
+
+Run manually from backend in PowerShell. Integration tests require the existing dedicated sakhi_test database and create isolated temporary schemas.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/test_phase8_contract.py tests/test_api_contract.py
+$previous = $env:TEST_DB_NAME
+try {
+    $env:TEST_DB_NAME = 'sakhi_test'
+    .\.venv\Scripts\python.exe -m pytest -v -rs tests/test_records_postgres.py tests/test_deletion_postgres.py
+    .\.venv\Scripts\python.exe -m pytest -q -rs
+} finally {
+    $env:TEST_DB_NAME = $previous
+}
+```
+
 ## Phase 7B.1 time and decimal contracts
 
 See [time and decimals](docs/time_and_decimals.md) for browser and extraction examples. Refresh the existing virtual environment from requirements.txt. Python zoneinfo uses the host timezone database when available and the pinned tzdata package as a fallback on Windows and minimal Linux installations. No schema change is required.

@@ -1,10 +1,13 @@
-﻿from typing import Annotated, Literal, Self, get_args
+﻿from datetime import date
+from typing import Annotated, Literal, Self, get_args
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
+from app.schemas.business import CashTotal, StockTotal
 from app.schemas.common import (
-    Action, ActivityTime, Contract, Entity, ImmediateAction, Money, Name, Note, Quantity, TimeContext,
+    Action, ActivityTime, Contract, Entity, ImmediateAction, Instant, Money, Name, Note, Quantity,
+    Reading, TimeContext,
 )
 
 EventType = Literal[
@@ -124,6 +127,66 @@ class EventResponse(EventFields, Entity):
     reconciliation_id: UUID | None
 
 
+class RecordQuery(Contract):
+    start_date: date | None = None
+    end_date: date | None = None
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=50, ge=1, le=100)
+
+    @field_validator("start_date", "end_date", mode="before")
+    @classmethod
+    def calendar_date(cls, value):
+        if isinstance(value, str) and date.fromisoformat(value).isoformat() != value:
+            raise ValueError("Expected YYYY-MM-DD")
+        return value
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if self.start_date and self.end_date and self.start_date > self.end_date:
+            raise ValueError("Invalid date range")
+        return self
+
+
+class PeriodActivity(Contract):
+    cash_sales: CashTotal
+    credit_sales: CashTotal
+    repayments: CashTotal
+    expenses: CashTotal
+    advances: CashTotal
+    net_cash_movement: CashTotal
+    orders_accepted: int
+
+
+class ProductRecord(Contract):
+    product_id: UUID
+    name: Name
+    unit: Name
+    period_production: StockTotal
+    current_recorded_inventory: Reading[StockTotal]
+
+
+class CurrentRecords(Contract):
+    available_cash: Reading[CashTotal]
+    outstanding_receivables: Reading[CashTotal]
+    accepted_orders: int
+    pending_checks: int
+    fulfilled_orders: int
+    cancelled_orders: int
+
+
 class BusinessRecords(Contract):
+    designation: Literal["Self-reported business records"] = "Self-reported business records"
+    business_id: UUID
+    business_name: Name
+    generated_at: Instant
+    timezone: str
+    start_date: date | None
+    end_date: date | None
+    confirmed_activity: PeriodActivity
+    current: CurrentRecords
+    products: list[ProductRecord]
+    total_events: int
+    offset: int
+    limit: int
     events: list[EventResponse]
     drafts: list[DraftResponse]

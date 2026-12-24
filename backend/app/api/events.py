@@ -1,11 +1,12 @@
-﻿from uuid import UUID
+﻿from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from app.api.access import Access, authorized
-from app.api.common import RESPONSES, unavailable
+from app.api.common import RESPONSES
 from app.schemas.events import (
-    BusinessRecords, DraftConfirm, DraftResponse, DraftUpdate, EventResponse, ReversalCreate,
+    BusinessRecords, DraftConfirm, DraftResponse, DraftUpdate, EventResponse, RecordQuery, ReversalCreate,
 )
 
 router = APIRouter(tags=["Drafts and events"], responses=RESPONSES)
@@ -42,6 +43,5 @@ def reverse_event(service: Access, id: UUID, body: ReversalCreate):
 
 
 @router.get("/records", response_model=BusinessRecords)
-def records(service: Access):
-    authorized(service)
-    unavailable()
+def records(service: Access, query: Annotated[RecordQuery, Query()]):
+    return authorized(service).records(query)

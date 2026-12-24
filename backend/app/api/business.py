@@ -1,7 +1,9 @@
-﻿from fastapi import APIRouter
+﻿from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from app.api.access import Access, authorized
-from app.api.common import RESPONSES, unavailable
+from app.api.access import Access, Database, authorized, cookie_name, runtime, session_token, verify_csrf
+from app.api.common import RESPONSES
+from app.schemas.auth import DeleteAccount
+from app.services.auth import AuthService
 from app.schemas.business import (
     BusinessCreate, BusinessResponse, BusinessSummary, OpeningCashConfirm, ProductCreate, ProductResponse,
     UtteranceCreate, UtteranceResponse,
@@ -45,7 +47,23 @@ def summary(service: Access):
     return authorized(service).summary()
 
 
+def deletion_context(request: Request, database: Database):
+    active = runtime(request)
+    token = session_token(request)
+    if not active or not token:
+        raise HTTPException(401)
+    with database() as db:
+        auth = AuthService(db, *active)
+        auth.identity(token)
+        verify_csrf(request, auth, token)
+        yield auth, token
+
+
 @router.delete("/users/me", status_code=204, response_model=None)
-def delete_me(service: Access):
-    authorized(service)
-    unavailable()
+def delete_me(body: DeleteAccount, context=Depends(deletion_context)):
+    auth, token = context
+    auth.delete_account(token)
+    response = Response(status_code=204)
+    response.delete_cookie(cookie_name(auth.config), path="/", secure=auth.config.cookie_secure,
+                           httponly=True, samesite=auth.config.cookie_samesite)
+    return response
