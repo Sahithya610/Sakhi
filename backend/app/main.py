@@ -7,12 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from app.api import auth, business, events, operations
+from app.api import auth, business, events, operations, speech
 from app.api.common import ERRORS
 from app.core.config import Settings
 from app.core.temporal import DEFAULT_ZONE, device_zone, zone_for
 from app.schemas.common import Health, Root
 from app.services.ledger import LedgerError
+from app.services.speech import speech_pool
+from app.services.transcription import transcription_pool
 
 settings = Settings()
 logger = logging.getLogger("uvicorn.error.sakhi")
@@ -21,7 +23,9 @@ logger = logging.getLogger("uvicorn.error.sakhi")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting Sakhi in %s", settings.environment)
-    yield
+    async with (speech_pool(app.state.settings) as pool,
+                transcription_pool(app.state.settings) as stt):
+        yield {"speech": pool, "transcription": stt}
     logger.info("Stopping Sakhi")
 
 
@@ -63,7 +67,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_credentials=True,
     allow_headers=["Content-Type", "Authorization", "X-Timezone", settings.csrf_header],
-    expose_headers=["X-Error-Code"],
+    expose_headers=["X-Error-Code", "Retry-After"],
 )
 
 
@@ -96,6 +100,9 @@ async def http_error(request: Request, exc: HTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
+    if request.url.path.endswith("/speech/tts"):
+        # Even extra-field names may contain private text.
+        return error_response(422)
     messages = {
         "missing": "Required field",
         "extra_forbidden": "Unexpected field",
@@ -140,4 +147,6 @@ router.include_router(auth.router)
 router.include_router(business.router)
 router.include_router(events.router)
 router.include_router(operations.router)
+router.include_router(speech.router)
+router.include_router(speech.stt_router)
 app.include_router(router, prefix=settings.api_prefix)

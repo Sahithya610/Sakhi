@@ -58,6 +58,10 @@ class ChallengeResponse(Contract):
     whatsapp_sent: bool
 
 
+class DeleteAccount(Contract):
+    confirmation: Literal["DELETE MY ACCOUNT"]
+
+
 class AuthIdentity(Contract):
     user_id: UUID
     display_name: str
