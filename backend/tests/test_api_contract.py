@@ -21,6 +21,7 @@ CASES = [
     ("POST", "/products", {"name": "Box", "unit": "piece"}, 201),
     ("POST", "/utterances", {"original_text": "5 boxes అమ్మాను"}, 201),
     ("GET", "/drafts/{id}", None, 200),
+    ("POST", "/utterances/{id}/understand", {}, 200),
     ("PATCH", "/drafts/{id}", {"quantity": "1.5"}, 200),
     ("POST", "/drafts/{id}/confirm", {"idempotency_key": "example", "fields": {
         "event_type": "expense", "amount": "5.25", "occurred_at": WHEN}}, 201),

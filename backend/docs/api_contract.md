@@ -43,6 +43,7 @@ Without a verified session, valid business requests return 401. Success response
 | POST /products | ProductCreate · name, unit | 201 ProductResponse |
 | GET /products | none | 200 array of ProductResponse, possibly empty |
 | POST /utterances | UtteranceCreate · original_text, optional language | 201 UtteranceResponse including draft_ids |
+| POST /utterances/{id}/understand | {} or pending_draft_id | 200 [Understanding](conversation.md) with reviews and action proposals |
 | GET /drafts/{id} | none | 200 DraftResponse |
 | PATCH /drafts/{id} | DraftUpdate · changed fields only | 200 DraftResponse |
 | POST /drafts/{id}/confirm | DraftConfirm · idempotency_key, fields | 201 EventResponse |
@@ -100,7 +101,7 @@ A malformed request or channel selector returns 422. Invalid, expired or replaye
 With a verified server identity, these operations use the database-backed ledger services.
 
 - POST /businesses, GET /businesses/me and POST /products enforce owner scope and the active-product rule.
-- POST /utterances stores original text and returns an empty draft_ids list. ExtractionResult enters through the internal save_drafts method only.
+- POST /utterances stores original text and returns an empty draft_ids list. Request understanding separately. Only the backend supplies extraction facts.
 - GET and PATCH /drafts/{id} load and correct stored drafts. POST /drafts/{id}/confirm requires a complete matching snapshot. A changed field needs PATCH first.
 - GET /events lists confirmed entries ordered by occurrence time then UUID. POST /events/{id}/reverse creates an authorized system draft and compensating entry. Submit reversals only through this endpoint.
 - GET /summary requires an active product. net_cash_movement is a confirmed signed decimal reading. available_cash stays unknown until the owner confirms the opening balance.

@@ -2,6 +2,14 @@
 
 The FastAPI liveness endpoints run without PostgreSQL. Phase 2 adds the PostgreSQL schema and synchronous session infrastructure.
 
+## Phase 9D authenticated conversation
+
+Save the utterance, then call [understand](docs/conversation.md) with its ID. New extractions return 503 until a provider is wired internally. The tests inject a mock. Understanding never confirms a draft.
+
+## Phase 9C internal extraction adapter
+
+See [the adapter contract and manual tests](docs/extraction_adapter.md) for provider-neutral batch submission, clarification and financial safeguards. The adapter creates pending drafts only. Separate operation proposals require their own workflows. No new endpoint, migration, provider or dependency is required.
+
 ## Phase 7F transcription and Phase 7E speech
 
 POST /api/v1/speech/stt returns a reviewable transcript without writing business data. POST /api/v1/speech/tts streams MP3 using aarti_hi_customer at pace 1.05. Both require a verified session, trusted Origin and CSRF. Each is disabled by default and uses the same private Sarvam key when enabled. Never populate the example key. No migration is required.

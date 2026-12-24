@@ -1,0 +1,69 @@
+"""Authenticated, two-step utterance understanding. No public extraction input."""
+from typing import Annotated
+from uuid import UUID
+
+from anyio import to_thread
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.routing import APIRoute
+
+from app.api.access import Database, runtime, session_token, trusted_owner
+from app.api.common import RESPONSES
+from app.core.temporal import device_zone
+from app.schemas.common import ErrorResponse
+from app.services.auth import AuthService
+from app.services.conversation import (
+    ConversationService, ExtractionProvider, Understanding, UnderstandRequest, extract,
+)
+
+
+class ConversationRoute(APIRoute):
+    async def handle(self, scope, receive, send):
+        remaining = 1024
+
+        async def limited():
+            nonlocal remaining
+            message = await receive()
+            remaining -= len(message.get("body", b""))
+            if remaining < 0:
+                raise HTTPException(422)
+            return message
+
+        await super().handle(scope, limited, send)
+
+
+router = APIRouter(tags=["Conversation"], route_class=ConversationRoute)
+
+
+def extraction_provider() -> ExtractionProvider | None:
+    return None
+
+
+@router.post("/utterances/{id}/understand", responses={
+    **RESPONSES,
+    502: {"model": ErrorResponse, "description": "Invalid extraction"},
+    503: {"model": ErrorResponse, "description": "Understanding unavailable"},
+    504: {"model": ErrorResponse, "description": "Extraction timed out"},
+})
+async def understand(id: UUID, body: UnderstandRequest, request: Request, database: Database,
+                     owner: Annotated[UUID | None, Depends(trusted_owner)],
+                     provider: Annotated[ExtractionProvider | None, Depends(extraction_provider)]
+                     ) -> Understanding:
+    active, token = runtime(request), session_token(request)
+    if owner is None or not active or not token:
+        raise HTTPException(401)
+    zone = device_zone.get()
+
+    def capture():
+        with database() as db:
+            return ConversationService(db, owner).capture(id, body.pending_draft_id, zone)
+
+    snapshot = await to_thread.run_sync(capture)
+    if isinstance(snapshot, Understanding):
+        return snapshot
+    batch = await extract(provider, snapshot.context)
+
+    def persist():
+        with database() as db:
+            return ConversationService(db, owner).persist(snapshot, batch, AuthService(db, *active), token)
+
+    return await to_thread.run_sync(persist)
