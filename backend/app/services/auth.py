@@ -5,14 +5,17 @@ import hmac
 import secrets
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.models import AuthSession, Business, OtpChallenge, RateBucket, User
+from app.models import (
+    AuthSession, Business, BusinessEvent, CostProfile, EventDraft, Order, OtpChallenge,
+    Product, RateBucket, Reconciliation, StockObservation, User, Utterance,
+)
 from app.schemas.auth import AuthIdentity, ChallengeResponse, OtpRequest, OtpVerify
-from app.services.delivery import Delivery
+from app.services.delivery import Delivery, SimulatedDelivery
 from app.services.ledger import LedgerError
 
 
@@ -47,12 +50,18 @@ class AuthService:
     def csrf(self, token: str) -> str:
         return self.digest("csrf", token).hex()
 
-    def _allow(self, scope: str, value: str, limit: int):
+    def _bucket(self, scope: str, value: str):
         key = self.digest("limit:" + scope, value)
-        self.db.execute(insert(RateBucket).values(
+        statement = insert(RateBucket).values(
             key_hash=key, window_start=datetime.now(UTC), hits=0
-        ).on_conflict_do_nothing(index_elements=["key_hash"]))
-        bucket = self.db.scalar(select(RateBucket).filter_by(key_hash=key).with_for_update())
+        )
+        # A no-op conflict update locks the existing row without resetting its budget.
+        return self.db.scalars(statement.on_conflict_do_update(
+            index_elements=["key_hash"], set_={"key_hash": key}
+        ).returning(RateBucket).execution_options(populate_existing=True)).one()
+
+    def _allow(self, scope: str, value: str, limit: int):
+        bucket = self._bucket(scope, value)
         now = datetime.now(UTC)
         if now >= bucket.window_start + timedelta(seconds=self.config.auth_window_seconds):
             bucket.hits = 0
@@ -65,6 +74,12 @@ class AuthService:
     def request(self, body: OtpRequest, ip: str) -> ChallengeResponse:
         with self.db.begin():
             outcome = self._issue(body.phone_number, ip)
+            # Bounded opportunistic cleanup. Never wait on another request's budget.
+            cutoff = datetime.now(UTC) - timedelta(seconds=self.config.auth_window_seconds)
+            expired = select(RateBucket.id).where(RateBucket.window_start < cutoff).order_by(
+                RateBucket.window_start).limit(32).with_for_update(skip_locked=True)
+            self.db.execute(delete(RateBucket).where(RateBucket.id.in_(expired))
+                            .execution_options(synchronize_session=False))
         if isinstance(outcome, LedgerError):
             raise outcome
         return outcome
@@ -75,6 +90,11 @@ class AuthService:
         if not self._allow("request-ip", ip, cfg.otp_request_ip_limit):
             return throttled()
         if not self._allow("request-phone", phone, cfg.otp_request_phone_limit):
+            return throttled()
+        # A deleted account can still be within the previous OTP resend interval.
+        until = self.db.scalar(select(RateBucket.window_start).filter_by(
+            key_hash=self.digest("limit:deleted-resend", phone)))
+        if until and datetime.now(UTC) < until:
             return throttled()
         latest = self.db.scalar(select(OtpChallenge).filter_by(phone_number=phone)
                                 .order_by(OtpChallenge.created_at.desc()).limit(1).with_for_update())
@@ -154,7 +174,8 @@ class AuthService:
 
     def _session(self, token, *, lock=False):
         query = select(AuthSession).filter_by(token_hash=token_hash(token))
-        session = self.db.scalar(query.with_for_update() if lock else query)
+        session = self.db.scalar(query.with_for_update().execution_options(
+            populate_existing=True) if lock else query)
         if not session or session.revoked_at or session.expires_at <= datetime.now(UTC):
             raise LedgerError(401, "unauthorized", "Authentication required")
         return session
@@ -170,3 +191,49 @@ class AuthService:
     def logout(self, token: str):
         with self.db.begin():
             self._session(token, lock=True).revoked_at = datetime.now(UTC)
+
+    def delete_account(self, token: str):
+        with self.db.begin():
+            owner = self._session(token).user_id
+            phone = self.db.scalar(select(User.phone_number).filter_by(id=owner))
+            if not phone:
+                raise LedgerError(401, "unauthorized", "Authentication required")
+            # Same serialization points as OTP issuance and verification. Take
+            # these before user/session locks, including for concurrent deletes.
+            self._bucket("request-phone", phone)
+            self._bucket("verify-phone", phone)
+            session = self._session(token, lock=True)
+            user = self.db.scalar(select(User).filter_by(id=owner).with_for_update())
+            if not user or not user.phone_verified_at or user.phone_number != phone or session.user_id != owner:
+                raise LedgerError(401, "unauthorized", "Authentication required")
+            ids = self.db.scalars(select(Business.id).filter_by(owner_id=owner)
+                                  .order_by(Business.id).with_for_update()).all()
+            now = datetime.now(UTC)
+            if session.revoked_at or session.expires_at <= now:
+                raise LedgerError(401, "unauthorized", "Authentication required")
+            if not timedelta(0) <= now - session.created_at < timedelta(minutes=5):
+                raise LedgerError(403, "reauthentication_required", "Verify your phone again")
+            if self.db.scalar(select(Business.id).where(
+                Business.opening_cash_confirmed_by == owner, Business.owner_id != owner
+            ).limit(1)):
+                raise LedgerError(409, "account_conflict", "Account requires review")
+
+            challenges = self.db.execute(delete(OtpChallenge).where(
+                OtpChallenge.phone_number == phone
+            ).returning(OtpChallenge.id, OtpChallenge.resend_at)).all()
+            resend = max((row.resend_at for row in challenges), default=now)
+            if resend > now:
+                # Separate keyed marker. Its timestamp is the absolute cooldown end.
+                self._bucket("deleted-resend", phone).window_start = resend
+            if ids:
+                # A single event DELETE also covers self-referencing reversals.
+                for model in (BusinessEvent, Reconciliation, StockObservation, Order,
+                              CostProfile, EventDraft, Utterance, Product):
+                    self.db.execute(delete(model).where(model.business_id.in_(ids)))
+                self.db.execute(delete(Business).where(Business.owner_id == owner))
+            # auth_sessions.user_id cascades, including revoked and other devices.
+            self.db.execute(delete(User).where(User.id == owner))
+        # Only consume process-local simulated codes after the database commit.
+        if isinstance(self.delivery, SimulatedDelivery):
+            for row in challenges:
+                self.delivery.take(row.id)

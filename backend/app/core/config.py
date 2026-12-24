@@ -54,6 +54,40 @@ class Settings(BaseSettings):
             port=self.db_port, database=name,
         )
 
+    tts_provider: Literal["disabled", "sarvam"] = "disabled"
+    sarvam_api_key: SecretStr = Field(default=SecretStr(""), repr=False, exclude=True)
+    sarvam_tts_model: Literal["bulbul:v4-flash"] = "bulbul:v4-flash"
+    sarvam_tts_speaker: str = Field("aarti_hi_customer", max_length=128, pattern=r"^[a-z0-9_]*$")
+    sarvam_tts_pace: float = Field(1.05, ge=0.5, le=2)
+    sarvam_tts_loudness: float = Field(1.0, ge=0.1, le=2.5)
+    sarvam_tts_pitch: float = Field(0.0, ge=-0.5, le=0.5)
+    sarvam_tts_sample_rate: int = Field(24000, ge=8000, le=24000)
+    sarvam_tts_codec: Literal["mp3"] = "mp3"
+    tts_max_chars: int = Field(1000, ge=1, le=3500)
+    tts_connect_seconds: float = Field(3, gt=0, le=15)
+    tts_read_seconds: float = Field(10, gt=0, le=60)
+    tts_total_seconds: float = Field(30, gt=0, le=120)
+    tts_requests_per_minute: int = Field(6, ge=1, le=60)
+    tts_max_streams: int = Field(4, ge=1, le=32)
+
+    stt_provider: Literal["disabled", "sarvam"] = "disabled"
+    sarvam_stt_model: Literal["saaras:v4"] = "saaras:v4"
+    sarvam_stt_mode: Literal["codemix"] = "codemix"
+    stt_max_audio_bytes: int = Field(5242880, ge=1, le=5242880)
+    stt_max_audio_seconds: int = Field(30, ge=1, le=30)
+    stt_connect_seconds: float = Field(3, gt=0, le=15)
+    stt_read_seconds: float = Field(20, gt=0, le=60)
+    stt_total_seconds: float = Field(30, gt=0, le=120)
+    stt_requests_per_minute: int = Field(6, ge=1, le=60)
+    stt_max_streams: int = Field(4, ge=1, le=32)
+
+    @field_validator("sarvam_tts_sample_rate")
+    @classmethod
+    def streaming_rate(cls, rate):
+        if rate not in {8000, 16000, 22050, 24000}:
+            raise ValueError("Unsupported streaming sample rate")
+        return rate
+
     otp_provider: Literal["disabled", "simulated"] = "disabled"
     otp_digest_secret: SecretStr = Field(default=SecretStr(""), repr=False)
     otp_length: int = Field(6, ge=6, le=8)

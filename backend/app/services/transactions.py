@@ -5,18 +5,23 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 
 from app.core.temporal import DEFAULT_ZONE, device_zone, upper_bound, zone_for
-from app.models import BusinessEvent, EventDraft
+from app.models import BusinessEvent, EventDraft, Reconciliation
 from app.schemas.common import time_context
 from app.schemas.business import BusinessSummary
 from app.schemas.events import DraftConfirm, DraftFields, EventFields, EventResponse, ReversalCreate
 from app.services.business import transactional
 from app.services.drafts import DraftService
 from app.services.ledger import LedgerError, balances
+from app.services.records import build_records
 
 
 def response(row, draft):
+    return event_response(row, draft.provenance.get("activity_context"))
+
+
+def event_response(row, context):
     # The indexed timestamp is only an upper bound for calendar dates.
-    context = draft.provenance.get("activity_context") or {
+    context = context or {
         "precision": "legacy", "timezone": DEFAULT_ZONE,
     }
     fields = {name: getattr(row, name) for name in EventFields.model_fields}
@@ -44,13 +49,27 @@ def available_cash(business, totals):
 
 
 class LedgerService(DraftService):
-    def _events(self, business_id):
-        query = select(BusinessEvent, EventDraft).join(
-            EventDraft, EventDraft.id == BusinessEvent.draft_id
+    def _events(self, business_id, *, confirmed_only=False):
+        # Avoid loading extraction evidence and correction history for ledger reads.
+        query = select(BusinessEvent, EventDraft.provenance["activity_context"]).join_from(
+            BusinessEvent, EventDraft, EventDraft.id == BusinessEvent.draft_id
         ).where(BusinessEvent.business_id == business_id).order_by(
             BusinessEvent.occurred_at, BusinessEvent.id
         )
-        return [response(row, draft) for row, draft in self.db.execute(query)]
+        if confirmed_only:
+            query = query.outerjoin(
+                Reconciliation, Reconciliation.id == BusinessEvent.reconciliation_id
+            ).where(
+                EventDraft.status == "confirmed",
+                BusinessEvent.reconciliation_id.is_(None) | (Reconciliation.status == "confirmed"),
+            )
+        return [event_response(row, context) for row, context in self.db.execute(query)]
+
+    @transactional
+    def records(self, query):
+        # Serialize the multi-query report with existing business writers.
+        business = self._business(lock=True)
+        return build_records(self.db, business, self._events(business.id, confirmed_only=True), query)
 
     @transactional
     def events(self):

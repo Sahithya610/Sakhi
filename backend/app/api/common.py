@@ -16,11 +16,13 @@ ERRORS = {
     503: ("auth_unavailable", "Authentication unavailable"),
     500: ("internal_error", "Internal server error"),
     501: ("not_implemented", "This operation is not implemented"),
+    502: ("speech_failed", "Speech synthesis failed"),
+    504: ("speech_timeout", "Speech synthesis timed out"),
 }
 
 RESPONSES = {
     status: {"model": ErrorResponse, "description": message}
-    for status, (_, message) in ERRORS.items() if status != 405
+    for status, (_, message) in ERRORS.items() if status not in {405, 502, 504}
 }
 
 

@@ -8,6 +8,22 @@ See [the Phase 7B handover](integration_handover.md) for complete wire examples,
 
 Send one optional `X-Timezone` IANA name. See [time and decimals](time_and_decimals.md) for accepted date fields, response metadata and canonical decimal strings. Earlier examples with padded quantities illustrate equivalent input values.
 
+## Speech transcription
+
+POST /api/v1/speech/stt requires the session cookie, allowed Origin and CSRF header. Use multipart/form-data with one file and optional language_code (unknown by default, te-IN or en-IN). No extra fields. Maximum 5 MiB and 30 seconds. Use a short mono 16 kHz recording where possible. HTTP 200 application/json with Cache-Control no-store, for example
+
+```json
+{"transcript":"నేను 12 jars అమ్మాను.","language_code":"te-IN","language_probability":0.93}
+```
+
+Probability concerns language detection only and may be null. Unsupported or undetected languages return 422. The response does not create an utterance or draft. See [multipart examples, format checks and errors](speech_integration.md).
+
+## Speech synthesis
+
+Approved REST streaming defaults are bulbul:v4-flash, aarti_hi_customer, pace 1.05, loudness 1.0, pitch 0.0, 24000 Hz and MP3.
+
+POST /api/v1/speech/tts accepts exactly `{"text":"మీ దగ్గర 12 jars ఉన్నాయి.","language_code":"te-IN"}` or another short utterance with te-IN or en-IN. Include credentials, trusted Origin and the session CSRF header. The default text limit is 1,000 characters. HTTP 200 carries a binary audio/mpeg stream with Cache-Control no-store. Structured failures before playback use 401, 403, 422, 429, 502, 503 or 504. See [speech integration](speech_integration.md) for Retry-After, privacy and fallback.
+
 ## HTTP surface
 
 Use the configured prefix (default `/api/v1`) for every row. Root `GET /` returns name and version. Both `GET /health` and the prefixed health route return 200 with `{"status":"ok"}`. See `/docs` and `/openapi.json` for schema details. IDs are UUIDs.
@@ -44,8 +60,8 @@ Without a verified session, valid business requests return 401. Success response
 | GET /orders/{id}/decision | none | 200 OrderFeasibility for the same order |
 | POST /orders/{id}/accept | OrderAccept · idempotency_key, optional occurred_at, optional acknowledge_conditions | 200 OrderResponse |
 | POST /orders/{id}/advance | AdvanceCreate · idempotency_key, optional occurred_at, amount | 201 EventResponse |
-| GET /records | none | 200 BusinessRecords containing events and drafts |
-| DELETE /users/me | none | 204 empty |
+| GET /records | optional start_date, end_date, offset (0), limit (50, max 100) | 200 BusinessRecords with confirmed activity, current balances and paginated events |
+| DELETE /users/me | required JSON {"confirmation":"DELETE MY ACCOUNT"} and session younger than five minutes | 204 empty, session cookie cleared |
 
 ## Phase 7A authentication
 
@@ -89,7 +105,7 @@ With a verified server identity, these operations use the database-backed ledger
 - GET /events lists confirmed entries ordered by occurrence time then UUID. POST /events/{id}/reverse creates an authorized system draft and compensating entry. Submit reversals only through this endpoint.
 - GET /summary requires an active product. net_cash_movement is a confirmed signed decimal reading. available_cash stays unknown until the owner confirms the opening balance.
 
-Records and account deletion still return 501 even with identity. Use Phase 7A cookie authentication for implemented routes.
+See [Phase 8 examples and privacy boundaries](business_records_and_privacy.md). Records use inclusive local calendar dates. Deletion requires a trusted Origin and CSRF. On 403 reauthentication_required, verify the same phone again and ask for a new confirmation.
 
 A missing or foreign resource returns 404. Closed or stale drafts, key conflicts, insufficient_stock, excess_repayment and already_reversed return 409. Invalid input and direct draft reversal attempts return 422. Domain errors include a specific code in the body and X-Error-Code. The generic unknown-route 404 retains the legacy body.
 
@@ -225,7 +241,7 @@ Read error.status, error.message and error.code. The X-Error-Code response heade
 - Service policy allows one business per owner. Multiple existing businesses return 409 until the records are resolved.
 - Review the Phase 7B reconciliation routes and optional count creation key with the frontend team.
 - Every event requires a unique draft. Reversal, order acceptance, advances and reconciliation must use reviewed drafts or an agreed equivalent workflow. Reconciliation uses one confirmation key and derived per-event keys.
-- A check creates a pending order. The most recent cost profile version supplies assumptions. Agree on records pagination.
+- A check creates a pending order. The most recent cost profile version supplies assumptions. Records paginate events by offset and limit.
 - Confirm units, currency, zero-value transactions, repayment links, advance allocation, duplicate resolution, deletion policy and the extraction limits.
 
 ## Phase 5 reconciliation
@@ -314,10 +330,10 @@ All paths below use /api/v1. The trusted owner dependency is unchanged. Valid bu
 
 ### Initialize the business and cost assumptions
 
-PUT /businesses/me/opening-cash (new, 200) explicitly confirms funds before all recorded movements, once. For the golden example this assumes no net cash movement yet. If the ledger already has cash movements, supply the correct historical baseline instead.
+PUT /businesses/me/opening-cash (200) confirms the cash held before all recorded movements, once. The [canonical golden scenario](business_records_and_privacy.md#canonical-sakhi-golden-scenario) starts at ₹0. Cash sales of ₹2,860 less expenses of ₹1,370 bring available cash to ₹1,490 before the advance.
 
 ```json
-{"opening_cash":"1490.00"}
+{"opening_cash":"0.00"}
 ```
 
 The business response adds opening_cash and opening_cash_confirmed_at. Null means uninitialized. Zero is a known balance. Another confirmation returns 409 cash_initialized.
