@@ -16,10 +16,16 @@ def production_days(now: datetime, deadline: datetime, timezone_name: str = DEFA
     return max(0, (deadline.astimezone(zone).date() - now.astimezone(zone).date()).days)
 
 
-def order_value(terms) -> Decimal:
+def line_totals(quantity: Decimal, unit_price: Decimal) -> tuple[Decimal, Decimal]:
+    """Return the exact product and its half-up value in paise."""
     with localcontext() as ctx:
         ctx.prec = 64
-        return (terms.quantity * terms.unit_selling_price).quantize(PAISA, ROUND_HALF_UP)
+        product = quantity * unit_price
+        return product, product.quantize(PAISA, ROUND_HALF_UP)
+
+
+def order_value(terms) -> Decimal:
+    return line_totals(terms.quantity, terms.unit_selling_price)[1]
 
 
 def material_cost(quantity, profile):

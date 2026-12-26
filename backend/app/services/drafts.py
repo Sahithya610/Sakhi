@@ -1,12 +1,16 @@
 ﻿from uuid import UUID
 
+from collections.abc import Callable
+
 from sqlalchemy import select
 
 from app.core.temporal import DEFAULT_ZONE, device_zone, upper_bound, zone_for
 from app.models import BusinessEvent, EventDraft, Order, Product, Utterance
 from app.schemas.common import time_context
 from app.schemas.events import DraftFields, DraftResponse, DraftUpdate, ExtractedDraft, ExtractionResult
+from app.schemas.extraction import ActivityBatch, OperationProposal
 from app.services.business import BusinessService, transactional
+from app.services.extraction import prepare_batch, reviewed_sale
 from app.services.ledger import LedgerError
 
 
@@ -67,15 +71,24 @@ class DraftService(BusinessService):
         return self.submit_extraction(extraction.utterance_id, extraction)
 
     @transactional
-    def submit_extraction(self, utterance_id: UUID, extraction: ExtractionResult, *,
-                          timezone_name: str | None = None) -> list[DraftResponse]:
+    def submit_extraction(self, utterance_id: UUID, extraction: ExtractionResult | ActivityBatch, *,
+                          timezone_name: str | None = None,
+                          reauthorize: Callable[[], None] | None = None) -> list[DraftResponse]:
         """The adapter supplies the original job ID separately from the model output."""
-        extraction = ExtractionResult.model_validate(extraction.model_dump(mode="python"))
+        batch = None
+        if isinstance(extraction, ActivityBatch):
+            if timezone_name is None:
+                raise LedgerError(422, "missing_timezone", "Supply the captured timezone")
+            batch = ActivityBatch.model_validate(extraction.model_dump(exclude_unset=True))
+        else:
+            extraction = ExtractionResult.model_validate(extraction.model_dump(mode="python"))
         zone = zone_for(device_zone.get() if timezone_name is None else timezone_name).key
-        if extraction.utterance_id != utterance_id:
+        if batch is None and extraction.utterance_id != utterance_id:
             raise LedgerError(422, "utterance_mismatch", "Extraction does not match the source utterance")
+        if reauthorize is not None:
+            reauthorize()
         business = self._business(lock=True)
-        self._owned(Utterance, business.id, utterance_id, lock=True)
+        source = self._owned(Utterance, business.id, utterance_id, lock=True)
         # The business and utterance locks serialize concurrent submissions even
         # before any draft exists. Compare the immutable extraction, never edits.
         existing = self.db.scalars(select(EventDraft).filter_by(
@@ -83,6 +96,17 @@ class DraftService(BusinessService):
         )).all()
         if existing:
             existing.sort(key=lambda row: row.provenance.get("batch_position", -1))
+            if batch is not None or "adapter" in existing[0].provenance:
+                # Check the immutable input before resolving products again. An
+                # intervening founder correction or product change cannot rewrite it.
+                saved = existing[0].provenance.get("activity_batch")
+                if (batch is None or saved != batch.model_dump(mode="json", exclude_unset=True)
+                        or len(existing) != sum(not isinstance(a, OperationProposal) for a in batch.activities)
+                        or any(row.provenance.get("batch_position") != index
+                               or row.provenance.get("extraction_timezone") != zone
+                               for index, row in enumerate(existing))):
+                    raise LedgerError(409, "extraction_conflict", "Review the existing drafts for this utterance")
+                return [draft_response(row) for row in existing]
             if len(existing) != len(extraction.drafts) or any(
                 row.provenance.get("batch_position") != index
                 or ExtractedDraft.model_validate(row.provenance["original"]) != draft
@@ -92,6 +116,11 @@ class DraftService(BusinessService):
             ):
                 raise LedgerError(409, "extraction_conflict", "Review the existing drafts for this utterance")
             return [draft_response(row) for row in existing]
+
+        if batch is not None:
+            products = self.db.scalars(select(Product).filter_by(
+                business_id=business.id, is_active=True)).all()
+            extraction, origins = prepare_batch(batch, source, products, zone)
 
         responses = []
         for index, draft in enumerate(extraction.drafts):
@@ -104,9 +133,14 @@ class DraftService(BusinessService):
             sources = data.pop("provenance")
             data["missing_fields"] = list(dict.fromkeys(missing(draft.fields) + draft.missing_fields))
             data["corrections"] = []
+            metadata = {}
+            if batch is not None:
+                metadata["adapter"] = origins[index]
+                if index == 0:
+                    metadata["activity_batch"] = batch.model_dump(mode="json", exclude_unset=True)
             row = self._insert(EventDraft(
                 business_id=business.id, utterance_id=extraction.utterance_id,
-                payload=data, provenance={"source": "extraction", "review": sources,
+                payload=data, provenance={**metadata, "source": "extraction", "review": sources,
                                           "batch_position": index,
                                           "extraction_timezone": zone,
                                           "activity_context": activity_metadata(draft.fields.occurred_at, zone),
@@ -145,6 +179,10 @@ class DraftService(BusinessService):
             }
         reported = row.provenance.get("original", {}).get("missing_fields", [])
         unresolved = [name for name in reported if getattr(fields, name) is None]
+        origin = row.provenance.get("adapter", {})
+        if "calculation" in origin and fields.amount is not None:
+            result = reviewed_sale(origin, fields)
+            row.payload = {**row.payload, "contradictions": result.contradictions}
         row.payload = {
             **row.payload, "fields": fields.model_dump(mode="json"),
             "missing_fields": list(dict.fromkeys(missing(fields) + unresolved)),

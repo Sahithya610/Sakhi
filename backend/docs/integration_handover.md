@@ -9,9 +9,9 @@ All HTTP paths use /api/v1. Examples are independent, with illustrative UUIDs. U
 **Person C.** Use the [two-terminal private demo](authentication.md) and the same host spelling for both origins. Fetch with credentials included. Restore GET /auth/me and store csrf_token in memory. Pass the current CSRF header on every mutation including STT/TTS. Never use user_id as authority. See [speech contracts and FormData](speech_integration.md). The transcript is editable evidence. Only submit reviewed text for persistence after a separate founder action.
 
 1. POST /speech/stt accepts a short multipart file and optional language hint. POST /speech/tts accepts text and te-IN or en-IN. Neither creates business rows.
-2. POST /utterances persists original_text (1–4000 characters) and optional language. It returns 201 with draft_ids empty. There is no public extraction, Gemini orchestration or combined voice-to-ledger endpoint. Person B's separate adapter has not been wired here. The backend integration must return the resulting draft IDs to Person C through a future agreed orchestration contract.
+2. POST /utterances persists original_text (1–4000 characters) and optional language. It returns 201 with draft_ids empty. Call [POST /utterances/{id}/understand](conversation.md) for reviews. A real provider is still required for new extractions.
 3. Capture the trusted utterance ID, verified owner, intake instant and IANA zone before extraction. Validate ExtractionResult and submit it as shown below using a fresh owner-scoped service. Matching retries of an existing batch reuse the drafts. Changed batches conflict. An empty batch creates no draft rows.
-4. Resolve GET /products entries by active status and matched name or explicit founder choice. Use the UUID. No public single-active-product lookup exists. Ledger sales require total amount. DraftFields has no unit price and does not multiply quantity by price. Ask for a confirmed total when absent. OrderCheck separately accepts unit_selling_price for a projection, which never posts sales.
+4. Resolve GET /products entries by active status and matched name or explicit founder choice. Use the UUID. No public single-active-product lookup exists. Ledger sales require total amount. DraftFields has no unit price. Phase 9C can call the [internal Phase 9B sale calculator](financial_calculations.md) before building a pending draft. Only a ready_for_review result provides a proposed amount. OrderCheck separately accepts unit_selling_price for a projection, which never posts sales.
 5. GET and PATCH /drafts/{id} review and correct. POST /drafts/{id}/cancel rejects. POST /drafts/{id}/confirm requires the complete reviewed fields and idempotency_key. No transcript or extraction auto-confirms. Keep keys stable across retries of the same action. POST /utterances itself has no idempotency key.
 6. Use POST /reconciliations for an exact observation, PUT /reconciliations/{id}/explanations for proposals and POST /reconciliations/{id}/confirm for the complete batch. Cancel via POST /reconciliations/{id}/cancel. GET /orders/{id}/decision reassesses without acceptance or additional reservation. Acceptance and advances remain separate mutations.
 7. GET /records provides paged confirmed activity and separate current balances. DELETE /users/me requires a session younger than five minutes and explicit confirmation. See [privacy and examples](business_records_and_privacy.md).
@@ -37,7 +37,9 @@ GET /auth/me supplies user_id and onboarding_required for display and navigation
 
 ## 2. Internal extraction submission
 
-The future adapter runs inside a trusted backend workflow after POST /utterances has committed. That endpoint still returns draft_ids=[] until an adapter is connected. The adapter must keep the source utterance ID and verified founder context independent of model output. Do not hold a database transaction during extraction. No public draft-import route exists.
+Understanding uses [Phase 9C submit_activities](extraction_adapter.md) after POST /utterances has committed. Keep source UUID, captured timezone and verified founder context independent of model output. Do not hold a database transaction during external extraction. No public draft-import route exists.
+
+The following lower-level ExtractionResult example is for already trusted, normalized inputs. Never use it to bypass the adapter's sale checks or product resolution.
 
 ```python
 from app.schemas.events import ExtractionResult
