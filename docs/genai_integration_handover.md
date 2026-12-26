@@ -1,4 +1,4 @@
-# Sakhi GenAI Integration Handover ? Phase 12B
+# Sakhi GenAI Integration Handover ? Phase 12B / Phase 12C.1
 
 **Purpose:** verified handover for the agreed architecture `Frontend -> FastAPI -> GenAI -> Backend draft service -> Founder confirmation -> PostgreSQL`. This is documentation and package migration only. No backend or frontend integration is implemented here.
 
@@ -6,7 +6,7 @@ Terminology: **Implemented** means verified in this checkout. **Proposed** means
 
 ## 1. Repository state and package boundary
 
-At handover preparation time, the current branch was `genai` and `HEAD` was `41bf666d0652442aae5c17a092f5db6037caf596`. The GenAI package rename/import migration and this document are working-tree changes after that commit; no Git write operation was performed. The checkout contains root `sakhi_genai/`, `evaluation/`, `tests/`, `scripts/`, and `frontend/`. It has no `backend/` directory in this working tree, so backend teammate changes, endpoint schemas, and the reported 289 backend tests cannot be independently verified here. The frontend tree was not changed.
+The current branch is `genai`, and the inspected `HEAD` before Phase 12C.1 implementation was `9c69671a9a931c20c27b1417bb3bed44e7aa9f73`. The user-provided context named `6f480f5` as Phase 12B's commit, but this checkout's actual `HEAD` is the longer hash above. Phase 12C.1 files are working-tree changes after that `HEAD`; no Git write operation was performed. The checkout contains root `sakhi_genai/`, `evaluation/`, `tests/`, `scripts/`, and `frontend/`. It has no `backend/` directory in this working tree, so backend teammate changes, endpoint schemas, and the reported 289 backend tests cannot be independently verified here. The frontend tree was not changed.
 
 **Implemented migration:** the former root `app` package was renamed to `sakhi_genai`. GenAI imports now use `sakhi_genai.genai.*`; voice imports use `sakhi_genai.voice.*`. This removes the collision with a backend's `backend/app` package imported as top-level `app`. Keep the backend source root and this package as separately named packages in one interpreter; do not add a compatibility `app` alias that can shadow backend `app`.
 
@@ -50,54 +50,120 @@ Intent detection and entity extraction are combined in one `EntityExtractor.extr
 
 **Declared requirements** (`requirements.txt`, unpinned): `google-genai`, `python-dotenv`, `pydantic`, `pytest`, `httpx`. **Installed in the inspected `.venv` at handover:** google-genai 3.12.0; python-dotenv 1.2.4; pydantic 2.14.4; httpx 0.29.0; pytest 9.2.0. FastAPI was not installed in this environment and is not declared in this repository. Installed versions may differ from backend deployment.
 
-## 3. Proposed server-side extraction boundary (not implemented)
+## 3. Phase 12C.1 internal extraction service (implemented GenAI boundary)
 
-The backend should call an in-process extraction service only after its own authentication dependency verifies the request. Do not pass bearer tokens to Gemini. The extraction service should have no database writes, transaction endpoints, financial calculations, or product-ID invention.
+Import path: `sakhi_genai.genai.extraction_service`.
 
 ```python
-@dataclass(frozen=True)
-class TrustedBusinessContext:  # proposed; backend constructs after authentication
-    founder_id: UUID
-    session_id: str
-    timezone: str
-    preferred_language: str | None
-    active_products: tuple[ActiveProductContext, ...]
-
-@dataclass(frozen=True)
-class ActiveProductContext:  # proposed; data loaded by backend for this founder
-    product_id: UUID
-    display_name: str
-    aliases: tuple[str, ...]
-    unit_name: str | None
-
-@dataclass(frozen=True)
-class ConversationTurnContext:  # proposed; bounded, relevant context only
-    role: Literal["founder", "sakhi"]
-    text: str
-    state: str | None
-
-@dataclass(frozen=True)
-class ExtractionRequest:  # proposed internal service input
-    original_utterance: str
-    language: str | None
-    timezone: str
-    relevant_conversation_context: tuple[ConversationTurnContext, ...]
-
-@dataclass(frozen=True)
-class ExtractionResponse:  # proposed internal service output
-    extraction: ExtractionResult
-    validation: ValidationResult
-    clarification: ClarificationResult | None
-
-async def extract_business_event(
-    context: TrustedBusinessContext,
-    request: ExtractionRequest,
-) -> ExtractionResponse: ...
+def extract_utterance(
+    text: str,
+    context: ExtractionContext,
+    *,
+    extractor: ExtractionProvider,
+) -> ExtractionResponseV1: ...
 ```
 
-The exact function is proposed; the existing synchronous `EntityExtractor.extract()` is implemented as documented above. The model may use active product names/aliases as disambiguation context, but must return founder wording/provenance. A deterministic backend resolver must verify the selected product against the founder's active catalogue and assign `product_id`. The model must never generate UUIDs. Preserve the exact utterance and timezone/date wording; any normalized date contract is still to be agreed.
+This is deliberately synchronous. The existing `LLMClient.generate_structured_response()` calls the synchronous Google GenAI SDK and already performs timeout/retry behavior. Do not call it directly inside an async FastAPI event loop. Backend may expose a normal `def` route, or explicitly dispatch this synchronous call to its thread pool. Do not add an async wrapper that blocks.
 
-For the agreed architecture, backend should create/own the draft and state transitions after extraction. GenAI can return extraction, deterministic validation and a clarification candidate. The backend remains authority for product ownership, draft persistence, final confirmation state, calculations, authorization, transaction execution and PostgreSQL.
+Dependency injection is through `extractor`, which implements `extract(message, *, preferred_language=None) -> ExtractionResult`; production can pass the existing `EntityExtractor` constructed around the app-scoped `LLMClient`. The service has no constructor/global client and no backend-client, tool, conversation-store, database, STT or TTS parameter. It returns one event using today's single-event `EntityExtractor`. Its v1 response structure supports multiple independent events; multi-event model extraction is deferred to Phase 12C.2.
+
+### Implemented `ExtractionContext`
+
+Pydantic, frozen, `extra="forbid"`:
+
+| Field | Type | Required/default | Use in Phase 12C.1 |
+|---|---|---|---|
+| `founder_id` | `str` | required, 1-128 chars | Authenticated backend identity; not sent to Gemini |
+| `business_id` | `str | None` | `None` | Trusted business scope; not sent to Gemini |
+| `session_id` | `str` | required, 1-128 chars | Backend session scope; not sent to Gemini |
+| `source_utterance_id` | `str | None` | `None` | Copied by service into response from context, not model-generated |
+| `reference_timestamp` | timezone-aware `datetime | None` | `None` | Trusted reference time; not sent to Gemini yet |
+| `timezone` | `str` | `UTC` | Backend-provided timezone label; backend should validate IANA membership |
+| `preferred_language` | `str | None` | `None` | Validated against registry; forwarded to existing extractor prompt |
+| `available_products` | `tuple[ProductReference, ...]` | empty | Trusted catalogue references; retained in context, not sent to Gemini in this phase |
+| `pending_draft` | `PendingDraftContext | None` | `None` | Typed draft id/state/events; retained in context, not sent to Gemini in this phase |
+
+`ProductReference` is frozen/strict with `reference_id: str`, `display_name: str`, `aliases: tuple[str, ...]`, and optional `unit_name`. IDs are opaque trusted context, not product UUIDs guessed by GenAI. `PendingDraftContext` has `draft_id: str`, `state` (`draft`, `awaiting_clarification`, `awaiting_confirmation`), and `events: tuple[ExtractionResult, ...]`. The backend must construct this context after authentication; Pydantic validation does not itself authenticate a caller. This phase intentionally avoids forwarding founder/business/product identifiers, pending financial details, or unnecessary personal information to Gemini.
+
+### Implemented `ExtractionResponseV1`
+
+Version string is `"1.0"`; Pydantic is frozen and forbids extra fields. Fields:
+
+- `schema_version: Literal["1.0"]`
+- `source_utterance_id: str | None` (copied from trusted context)
+- `original_utterance: str` (exact caller input)
+- `detected_language: Language`
+- `routing_category: Literal["business_event", "read_query", "correction", "cancellation", "unsupported", "ambiguous", "multiple_events"]`
+- `events: tuple[ExtractedEventV1, ...]`
+- aggregate `missing_fields`, `ambiguities`, `contradictions`, `clarification_questions` as tuples of strings
+
+Each `ExtractedEventV1` contains `position: int`, `extraction: ExtractionResult`, `financial_facts: FinancialFactsV1`, `validation: ValidationResult`, per-event missing fields/ambiguities/contradictions, an optional clarification question, correction target/value, relative date wording, and `unsupported_operation: bool`.
+
+`FinancialFactsV1` contains `Decimal | None` fields: `quantity`, `unit_price`, `total_amount`, `stated_price`, `amount`, `paid_amount`, `remaining_amount`, `target_quantity`, `available_quantity`. The service maps stated values using `Decimal(str(value))` and calculates nothing. In JSON mode Pydantic serializes these Decimal wire facts as decimal strings. The nested legacy `ExtractionResult` remains float-valued; exact backend financial authority is therefore not this GenAI model. Backend must validate inputs and calculate with Decimal from accepted source facts under its own currency precision/rounding contract. Unknown stays `None` in both representations.
+
+Multiple events have independent `position`, extraction/provenance, validation, missing fields and contradictions. `ExtractionResponseV1` rejects more than one event unless the routing category is `multiple_events`. The response model/test supports this shape; actual LLM extraction still returns one event until Phase 12C.2.
+
+### Implemented example invocation
+
+```python
+from sakhi_genai.genai.entity_extractor import EntityExtractor
+from sakhi_genai.genai.extraction_service import ExtractionContext, extract_utterance
+
+context = ExtractionContext(
+    founder_id="verified-founder-id",
+    business_id="verified-business-id",
+    session_id="server-session-id",
+    source_utterance_id="utterance-123",
+    timezone="Asia/Kolkata",
+    preferred_language="en",
+)
+result = extract_utterance(
+    "I spent 300 rupees on mangoes.", context, extractor=entity_extractor
+)
+```
+
+Example JSON response (full `ExtractionResult` and validation details shown in abbreviated form):
+
+```json
+{
+  "schema_version": "1.0",
+  "source_utterance_id": "utterance-123",
+  "original_utterance": "I spent 300 rupees on mangoes.",
+  "detected_language": "en",
+  "routing_category": "business_event",
+  "events": [{
+    "position": 0,
+    "extraction": {
+      "intent": "expense", "language": "en",
+      "original_utterance": "I spent 300 rupees on mangoes.",
+      "field_provenance": {"item": "mangoes", "amount": "300 rupees"},
+      "item": "mangoes", "amount": 300,
+      "missing_information": [], "ambiguities": []
+    },
+    "financial_facts": {
+      "quantity": null, "unit_price": null, "total_amount": null,
+      "stated_price": null, "amount": "300.0", "paid_amount": null,
+      "remaining_amount": null, "target_quantity": null, "available_quantity": null
+    },
+    "validation": {"status": "ready", "missing_fields": [], "ambiguities": [],
+                    "contradictions": [], "invalid_values": [], "clarification_key": null},
+    "missing_fields": [], "ambiguities": [], "contradictions": [],
+    "clarification_question": null, "correction_target": null,
+    "correction_value": null, "relative_date_wording": null,
+    "unsupported_operation": false
+  }],
+  "missing_fields": [], "ambiguities": [], "contradictions": [],
+  "clarification_questions": []
+}
+```
+
+### Implemented error behavior and safety boundary
+
+Empty/non-string/over-10,000-character utterance raises `ValueError`. `LLMClientError` is wrapped as `ExtractionServiceError` with sanitized category and status code; provider `TimeoutError` becomes category `timeout`. A non-`ExtractionResult` provider value becomes `invalid_model_output`. The service does not include utterance text in those error messages. Existing SDK retries, transient failure categories and strict local Pydantic model validation remain owned by `LLMClient`.
+
+This interface has no way to execute ledger writes, confirm/cancel backend drafts, call the provisional HTTP adapter, access a database, calculate totals, generate product IDs, or invoke STT/TTS. `source_utterance_id` is copied from context, and `original_utterance` is reasserted from exact input. `ExtractionResult.extra="forbid"` rejects unrecognized model fields such as `founder_id`.
+
+**Backend contract status:** this response is a GenAI-owned, versioned extraction DTO. No backend `ExtractionResult` schema was available in this checkout; compatibility with backend draft persistence is unverified and must not be assumed. Backend must map/validate it explicitly, resolve product references using trusted catalogue data, calculate money with Decimal, and own draft persistence/confirmation.
 
 ## 4. Complete implemented extraction output schema
 
@@ -384,3 +450,106 @@ Still requiring backend teammate decisions/source verification:
 - Native-speaker review and repair of clarification translations.
 
 No backend endpoint, response contract, product UUID mapping or operation lifecycle is finalized by this document.
+
+## Phase 12C.2 — multi-event ledger extraction (implemented extraction-only)
+
+The actual `EntityExtractor` now makes one Gemini structured-output request for an utterance using `LedgerExtractionEnvelope`. This request can return an ordered tuple of up to 20 `LedgerEventExtraction` objects. A response with more than 20 events fails schema validation; the service does not truncate. Split a larger utterance or handle it through a future explicit continuation flow.
+
+The supported event labels are `opening_stock`, `production`, `cash_sale`, `credit_sale`, `expense`, `credit_repayment`, `gift`, `damage`, and `physical_stock_observation`. Non-ledger routes remain represented as `cash_query`, `inventory_query`, `business_progress_record`, `order_feasibility`, `correction`, `cancellation`, `unsupported`, and `ambiguous`. Customer returns and supplier credit are returned as `unsupported` with an operation label, never remapped to a ledger movement.
+
+### Exact extraction envelope
+
+The Pydantic model is `sakhi_genai.genai.ledger_extraction.LedgerExtractionEnvelope`. It has `language: Language` and `events: tuple[LedgerEventExtraction, ...]` (1–20). Each event contains:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `event_type` | `LedgerEventType` | Event label above |
+| `product_mention` | `str | None` | Original product wording; never a UUID |
+| `quantity` | `str | None` | Plain base-10 exact representation |
+| `unit` | `str | None` | Explicit unit wording |
+| `unit_price`, `unit_selling_price`, `total_amount`, `stated_price`, `amount`, `paid_amount`, `remaining_amount`, `suggested_advance_amount` | `str | None` | Separate, explicit numeric facts |
+| `price_basis` | `PriceBasis` | `unit`, `total`, or `unknown` |
+| `payment_status` | `PaymentStatus` | `cash`, `credit`, `partial`, or `unknown` |
+| `date_wording` | `str | None` | Original relative or absolute date phrase; not resolved |
+| `source_evidence` | `str` | Required exact contiguous source quote |
+| `field_evidence` | `dict[str, str]` | Per-field source quotes; locally checked against original text |
+| `ambiguities` | `tuple[str, ...]` | Model-reported ambiguity; cannot authorize writes |
+| `unsupported_operation` | `str | None` | Required only for unsupported event type |
+| `correction_target`, `correction_value` | `str | None` | Correction description only |
+
+Numeric values are required to be JSON strings matching non-negative plain base-10 syntax, such as `"20"`, `"150.00"`, or `"0"`. JSON numbers, exponent notation, commas, NaN, Infinity, negative values and malformed decimals fail Pydantic validation. Zero is distinct from `null`. There is no float conversion on the new path. Output `financial_facts` uses Python `Decimal` and serializes as strings. Every non-null fact requires matching `field_evidence`, and evidence strings must occur exactly in the source utterance; unverifiable evidence blocks ready status. The old `ExtractionResult` still uses floats and remains only as a compatibility fallback for injected Phase 12C.1 providers; production `EntityExtractor.extract_events()` does not use that fallback.
+
+Example response for “I started with 50 bottles, made 20 more, and gave 3 as gifts.” (evidence shortened only for layout):
+
+```json
+{
+  "language": "en",
+  "events": [
+    {"event_type":"opening_stock","product_mention":"bottles","quantity":"50","unit":"bottles","unit_price":null,"total_amount":null,"amount":null,"paid_amount":null,"remaining_amount":null,"payment_status":"unknown","date_wording":null,"source_evidence":"I started with 50 bottles","field_evidence":{"quantity":"50 bottles"},"ambiguities":[],"unsupported_operation":null,"correction_target":null,"correction_value":null},
+    {"event_type":"production","product_mention":"bottles","quantity":"20","unit":"bottles","unit_price":null,"total_amount":null,"amount":null,"paid_amount":null,"remaining_amount":null,"payment_status":"unknown","date_wording":null,"source_evidence":"made 20 more bottles","field_evidence":{"quantity":"20 more bottles"},"ambiguities":[],"unsupported_operation":null,"correction_target":null,"correction_value":null},
+    {"event_type":"gift","product_mention":"bottles","quantity":"3","unit":"bottles","unit_price":null,"total_amount":null,"amount":null,"paid_amount":null,"remaining_amount":null,"payment_status":"unknown","date_wording":null,"source_evidence":"gave 3 as gifts","field_evidence":{"quantity":"3"},"ambiguities":[],"unsupported_operation":null,"correction_target":null,"correction_value":null}
+  ]
+}
+```
+
+The outer `ExtractionResponseV1` keeps `original_utterance` exactly and emits each item as an `ExtractedEventV1` with stable `position`, `event_type`, `product_mention`, Decimal `quantity`, separate `financial_facts`, `source_evidence`, `field_evidence`, `unverifiable_evidence`, per-event validation status, missing fields, ambiguities, contradictions and a clarification question. Events are validated independently; aggregate fields are informational. If an evidence quote is not an exact substring of the original utterance, its field name is listed under `unverifiable_evidence` and that event is invalid rather than ready.
+
+The complete response wrapper fields are: `schema_version: Literal["1.0"]`, `source_utterance_id: str | None`, `original_utterance: str`, `detected_language: Language`, `routing_category: Literal["business_event", "read_query", "correction", "cancellation", "unsupported", "ambiguous", "multiple_events"]`, `events: tuple[ExtractedEventV1, ...]`, plus aggregate `missing_fields`, `ambiguities`, `contradictions`, and `clarification_questions` tuples. Each output event contains `position: int`, compatibility-only `extraction: ExtractionResult | None`, `event_type: LedgerEventType | None`, `product_mention: str | None`, trusted-context-derived `resolved_product_reference_id: str | None`, `quantity: Decimal | None`, `unit: str | None`, `payment_status: PaymentStatus | None`, `order_operation: OrderOperation | None`, `order_reference_mention: str | None`, trusted-context-derived `resolved_order_reference_id: str | None`, `deadline_wording: str | None`, `backend_mapping_status`, `source_evidence: str | None`, `field_evidence: dict[str, str]`, `unverifiable_evidence: tuple[str, ...]`, `financial_facts: FinancialFactsV1`, `validation: ValidationResult`, `missing_fields`, `ambiguities`, `contradictions`, `clarification_question`, `correction_target`, `correction_value`, `relative_date_wording`, and `unsupported_operation`. `FinancialFactsV1` has nullable `Decimal` fields `quantity`, `unit_price`, `unit_selling_price`, `total_amount`, `stated_price`, `amount`, `paid_amount`, `remaining_amount`, `suggested_advance_amount`, `target_quantity`, and `available_quantity`. New Gemini results leave the legacy `extraction` field null so consumers do not accidentally rely on its float fields.
+
+### Event and reconciliation behavior
+
+Opening stock is not production. Cash and credit sales remain distinct, and an unstated payment mode must remain ambiguous. A stock count is `physical_stock_observation`, not a ledger movement. For “I counted 35 bottles today; two were gifted and three were damaged,” the output contains one observation, one gift and one damage event in that order. GenAI neither computes a discrepancy nor decides which explanations reconcile a count. The backend owns `ReconciliationCreate` and requires the active product UUID, a non-negative observation quantity and an instant; observation review and confirmation remain separate from ledger movements. Do not send a physical observation through `DraftFields.event_type`.
+
+Clarification is calculated for each event. Examples of required extraction facts are product and quantity for opening/production/gift/damage/observation, a stated amount for an expense or credit repayment, and product/quantity plus at least one explicitly stated sale price fact for sales. One missing event does not erase another complete event. Questions identify the event type and first missing field. These are extraction requirements, not write authorization or final backend completeness rules.
+
+### Backend mapping requirements and limits
+
+The locally available backend source defines ledger event literals `opening_stock`, `production`, `cash_sale`, `credit_sale`, `gift`, `damage`, `expense`, `credit_repayment`, and `advance` in `backend/app/schemas/events.py`. Its `DraftFields` has `event_type`, `occurred_at`, `product_id`, `quantity`, and `amount`; it has no `unit_price`, `total_amount`, payment-status, or physical-observation draft fields. The backend's internal `DraftService.submit_extraction(...)` accepts its own `ExtractionResult(utterance_id, drafts)`, but the GenAI DTO is not that contract and must not be passed directly. A reviewed adapter is still required to select products, map Decimal input, represent date context, set estimated provenance, preserve issues and create one draft per event. For sale facts, the backend teammate must specify how unit price and/or explicit total map into backend `amount` and how contradictions are returned; GenAI does not calculate. `credit_repayment.amount` maps only after trusted event classification. Backend reconciliation, not a stock observation event, owns discrepancy calculation and review. No calls or writes are made by this extraction service.
+
+The prompt includes English, Telugu-script, Romanized Telugu and code-mixed guidance. It preserves original source evidence and relative date wording. Synthetic mocked tests demonstrate schema and service behavior only; they do not establish live Gemini accuracy or native-speaker quality. A finite event cap, model event segmentation errors, ambiguous pronoun/product references, unsupported returns, product UUID resolution and backend mapping remain limitations. Multi-turn continuation and payment/order workflow redesign are outside this phase.
+
+## Phase 12C.3 — payment semantics and order extraction (implemented, no execution)
+
+### Payment facts and classification
+
+The existing `PaymentStatus` enum is retained: `cash`, `credit`, `partial`, and `unknown`. Existing `cash_sale` and `credit_sale` event types remain and are validated against `cash` and `credit`. `partial_sale` represents a new sale explicitly partly paid. `sale` with `payment_status=unknown` represents a sale whose payment mode was not stated; the service requests clarification and never assumes cash. These combinations are validated so a cash event cannot carry credit status, etc. Credit repayment remains `credit_repayment`, distinct from a new sale. Actual order advance receipt uses `event_type=advance`; a suggestion/request is instead `order_feasibility` with `order_operation=advance_advisory` and may use `suggested_advance_amount`.
+
+`quantity`, `unit_price`, `unit_selling_price`, explicit `total_amount`, transaction `amount`, actual `paid_amount`, explicit `remaining_amount`, and `suggested_advance_amount` are separate decimal-compatible values. All model values are plain decimal strings and are converted directly to `Decimal`. `null` means unknown/not stated; an explicitly stated `"0"` remains zero where that field permits it. A quantity and unit price without a stated total is extraction-complete; GenAI does not multiply or ask for a total. Backend owns multiplication, currency rounding, total validation, and contradiction responses. If unit price and explicit total disagree, all values and evidence remain unchanged.
+
+Example cash sale with no explicit total:
+
+```json
+{"event_type":"cash_sale","product_mention":"bottles","quantity":"10","unit_price":"150","total_amount":null,"payment_status":"cash","source_evidence":"I sold 10 bottles at 150 rupees each in cash.","field_evidence":{"product_mention":"bottles","quantity":"10","unit_price":"150","payment_status":"cash"}}
+```
+
+Example partial sale:
+
+```json
+{"event_type":"partial_sale","product_mention":"bottles","quantity":"10","total_amount":"1500","paid_amount":"500","remaining_amount":null,"payment_status":"partial","source_evidence":"I sold 10 bottles for 1500; the customer paid 500.","field_evidence":{"product_mention":"bottles","quantity":"10","total_amount":"1500","paid_amount":"500","payment_status":"paid 500"}}
+```
+
+The remaining amount stays null. If payment mode is not stated, the question asks whether payment was cash, credit, or partial. A partial sale missing `paid_amount` asks what the customer actually paid. Repaid credit uses its transaction value in `amount`; no remaining balance is computed. The backend draft `EventFields` has only one `amount` per event and no partial-sale event or payment-split contract. Therefore `partial_sale`, generic `sale`, and any split-payment representation have `backend_mapping_status=adapter_required`; there is no automatic execution path. They must not be split into cash and credit events without a backend-approved atomic mapping.
+
+### Order request schema and routing
+
+Order extraction uses these internal fields on `LedgerEventExtraction`: `event_type`, optional `order_operation`, `product_mention`, `quantity` (order quantity), `unit_selling_price`, optional explicit `total_amount`, `deadline_wording`, `order_reference_mention`, and `amount` for an actual advance receipt. `suggested_advance_amount` is separate from actual transaction `amount`. There is no UUID field in the model schema.
+
+| Extracted operation | Internal representation | Verified backend behavior |
+|---|---|---|
+| New feasibility check | `event_type=order_feasibility`, `order_operation=new_feasibility_check` | `POST /orders/check` accepts `OrderCheck(product_id, quantity, unit_selling_price, deadline)` and creates a pending order plus snapshot. It is mutating and must not be auto-called by extraction. |
+| Existing order reassessment | `event_type=order_feasibility`, `order_operation=existing_order_reassessment` | `GET /orders/{id}/decision` reassesses pending or accepted orders without creating a new order or replacing the saved snapshot. |
+| Acceptance request | `event_type=order_acceptance_request` | `POST /orders/{id}/accept` changes order status after backend checks; extraction only identifies the request. |
+| Actual advance received | `event_type=advance`, `amount` contains the explicit received amount | `POST /orders/{id}/advance` requires an accepted order, a positive amount and an idempotency key. Backend enforces unpaid order limits and settlement conditions. |
+| Advance recommendation/request | `event_type=order_feasibility`, `order_operation=advance_advisory`, optional `suggested_advance_amount` | No standalone advisory write. A recommendation from a backend decision must be kept separate from money received. |
+
+For order feasibility, `order_operation` is `new_feasibility_check`, `existing_order_reassessment`, or `advance_advisory`. Acceptance and actual receipt are represented by their event types, avoiding a second redundant operation field. A deadline is retained verbatim; it is not resolved against the system clock. A unique trusted product match is performed only against backend-supplied `available_products` using exact normalized display-name/alias matching. The model receives no product IDs. Existing order references are resolved only against backend-supplied `available_orders`; the model receives no order IDs. A single eligible trusted order may resolve a deictic reference such as “that order.” Acceptance resolution requires pending status; advance receipt requires accepted status; reassessment permits pending or accepted. Ambiguous or absent matches produce a clarification requirement.
+
+The backend must provide only owner-scoped active product references and relevant order references/statuses in `ExtractionContext`. `founder_id`, business/session IDs, product IDs and order IDs are never added to the Gemini prompt. `pending_draft` alone is not treated as an order record. If trusted catalogue/order context is missing, the service asks which active product or existing order is meant. No UUID is fabricated.
+
+`backend_mapping_status` is an extraction warning: `ledger_event_type_known` means the event literal exists in the backend ledger schema; `adapter_required` means a reviewed mapping is needed; `reconciliation_required` is used for physical observations; `unsupported` is not mapped. It does not grant execution readiness. In particular, `POST /orders/check` is not a read-only check. There is no backend HTTP client/tool call in this internal extraction path.
+
+### Response contract change and remaining integration work
+
+The public `extract_utterance(...)` signature is unchanged. The `LedgerEventExtraction` schema adds `SALE`, `PARTIAL_SALE`, `ADVANCE`, `ORDER_ACCEPTANCE_REQUEST`, `OrderOperation`, explicit `unit_selling_price`, `deadline_wording`, `order_reference_mention`, and `suggested_advance_amount`. `ExtractionContext` adds `available_orders` containing trusted IDs, names, aliases and status. `ExtractedEventV1` adds resolved trusted product/order reference IDs, order operation/mention/deadline, and `backend_mapping_status`. Existing event `extraction` remains nullable for the exact-decimal multi-event path.
+
+No GenAI-to-backend mapping for partial sales, payment splits, price-versus-total calculation input, or backend draft provenance is finalized. The backend must approve the adapter contract and exact behavior for contradictory amount facts, unit precision, order-check founder review, order acceptance confirmation and advance receipt confirmation. Until then, extraction completeness is not backend transaction readiness; this service makes no backend HTTP or speech calls and executes no operation.
