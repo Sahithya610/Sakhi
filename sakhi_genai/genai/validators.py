@@ -3,7 +3,7 @@
 from enum import Enum
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.genai.output_schemas import ExtractionResult, Intent
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent
 
 
 class ValidationStatus(str, Enum):

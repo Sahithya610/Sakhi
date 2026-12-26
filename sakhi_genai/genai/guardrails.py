@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from app.genai.conversation import Conversation, ConversationState
+from sakhi_genai.genai.conversation import Conversation, ConversationState
 
 
 @dataclass(frozen=True)

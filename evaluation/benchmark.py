@@ -13,13 +13,13 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
-from app.genai.entity_extractor import EntityExtractor
-from app.genai.llm_client import LLMClient
-from app.genai.llm_client import LLMClientError
-from app.genai.config import Settings
-from app.genai.clarification import clarify
-from app.genai.validators import validate_extraction
-from app.genai.output_schemas import ExtractionResult
+from sakhi_genai.genai.entity_extractor import EntityExtractor
+from sakhi_genai.genai.llm_client import LLMClient
+from sakhi_genai.genai.llm_client import LLMClientError
+from sakhi_genai.genai.config import Settings
+from sakhi_genai.genai.clarification import clarify
+from sakhi_genai.genai.validators import validate_extraction
+from sakhi_genai.genai.output_schemas import ExtractionResult
 from evaluation.baseline import PlainLLMBaseline
 from evaluation.metrics import aggregate, score_case
 from evaluation.dataset_integrity import load_and_validate_dataset

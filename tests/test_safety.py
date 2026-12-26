@@ -1,8 +1,8 @@
-from app.genai.confirmation import ConfirmationService
-from app.genai.conversation import ConversationManager
-from app.genai.guardrails import (SessionPrivacy, authorize_tool_request,
+from sakhi_genai.genai.confirmation import ConfirmationService
+from sakhi_genai.genai.conversation import ConversationManager
+from sakhi_genai.genai.guardrails import (SessionPrivacy, authorize_tool_request,
                                   redact_sensitive_text, safe_to_display_sensitive_data)
-from app.genai.output_schemas import ExtractionResult, Intent
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent
 
 
 def test_tool_request_requires_authenticated_matching_confirmed_session():

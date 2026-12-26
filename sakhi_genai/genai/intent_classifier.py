@@ -1,7 +1,7 @@
 """Intent classification through the shared structured extraction request."""
 
-from app.genai.entity_extractor import EntityExtractor
-from app.genai.output_schemas import Intent
+from sakhi_genai.genai.entity_extractor import EntityExtractor
+from sakhi_genai.genai.output_schemas import Intent
 
 
 class IntentClassifier:

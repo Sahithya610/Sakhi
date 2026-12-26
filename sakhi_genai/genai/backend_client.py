@@ -7,7 +7,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 from pydantic import BaseModel
 
-from app.genai.tool_registry import AuthenticatedFounder
+from sakhi_genai.genai.tool_registry import AuthenticatedFounder
 
 
 class BackendError(RuntimeError):

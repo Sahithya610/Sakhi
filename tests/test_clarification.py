@@ -1,9 +1,9 @@
 import pytest
 from pydantic import ValidationError
 
-from app.genai.clarification import clarify
-from app.genai.output_schemas import ExtractionResult, Intent, Language
-from app.genai.validators import ValidationStatus, validate_extraction
+from sakhi_genai.genai.clarification import clarify
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent, Language
+from sakhi_genai.genai.validators import ValidationStatus, validate_extraction
 
 
 def test_missing_sale_fields_and_one_question():

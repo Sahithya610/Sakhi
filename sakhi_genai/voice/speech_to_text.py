@@ -6,7 +6,7 @@ from typing import Protocol
 
 import httpx
 
-from app.genai.language_registry import LANGUAGES, canonical_language, normalize_response
+from sakhi_genai.genai.language_registry import LANGUAGES, canonical_language, normalize_response
 
 
 SUPPORTED_AUDIO_TYPES = {"audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3", "audio/aac",

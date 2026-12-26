@@ -7,7 +7,7 @@ from typing import Protocol
 
 import httpx
 
-from app.genai.language_registry import LANGUAGES, canonical_language
+from sakhi_genai.genai.language_registry import LANGUAGES, canonical_language
 
 
 @dataclass(frozen=True)

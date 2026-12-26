@@ -1,6 +1,6 @@
 from dataclasses import dataclass
-from app.genai.output_schemas import ExtractionResult
-from app.genai.validators import ValidationResult, ValidationStatus, validate_extraction
+from sakhi_genai.genai.output_schemas import ExtractionResult
+from sakhi_genai.genai.validators import ValidationResult, ValidationStatus, validate_extraction
 
 @dataclass(frozen=True)
 class ClarificationResult:

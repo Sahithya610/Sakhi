@@ -4,13 +4,13 @@ import pytest
 from google.genai import errors
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.genai.config import Settings
-from app.genai.llm_client import (
+from sakhi_genai.genai.config import Settings
+from sakhi_genai.genai.llm_client import (
     LLMClient,
     LLMClientError,
     _gemini_developer_json_schema,
 )
-from app.genai.output_schemas import ExtractionResult, Intent, Language
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent, Language
 
 
 class Result(BaseModel):
@@ -65,8 +65,8 @@ def test_structured_success_and_invalid():
 
 
 def test_retries_then_succeeds(monkeypatch):
-    monkeypatch.setattr("app.genai.llm_client.time.sleep", lambda _: None)
-    monkeypatch.setattr("app.genai.llm_client.random.uniform", lambda low, high: 0)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.time.sleep", lambda _: None)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.random.uniform", lambda low, high: 0)
     transient = errors.APIError(503, {"message": "temporary"})
     fake = FakeClient([transient, "ok"])
     assert LLMClient(settings(), fake).generate_response("q") == "ok"
@@ -74,8 +74,8 @@ def test_retries_then_succeeds(monkeypatch):
 
 
 def test_retry_exhaustion(monkeypatch):
-    monkeypatch.setattr("app.genai.llm_client.time.sleep", lambda _: None)
-    monkeypatch.setattr("app.genai.llm_client.random.uniform", lambda low, high: 0)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.time.sleep", lambda _: None)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.random.uniform", lambda low, high: 0)
     fake = FakeClient([errors.APIError(429, {"message": "busy"})] * 3)
     with pytest.raises(LLMClientError, match="after the configured retries"):
         LLMClient(settings(), fake).generate_response("q")
@@ -91,8 +91,8 @@ def test_permanent_failure_does_not_retry():
 
 def test_timeout_is_retried_once_and_reports_each_request_latency(monkeypatch):
     sleeps, events = [], []
-    monkeypatch.setattr("app.genai.llm_client.time.sleep", sleeps.append)
-    monkeypatch.setattr("app.genai.llm_client.random.uniform", lambda low, high: 0)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.time.sleep", sleeps.append)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.random.uniform", lambda low, high: 0)
     fake = FakeClient([TimeoutError("late"), "ok"])
     client = LLMClient(settings(retries=1), fake)
     with client.request_telemetry(events.append, request_context={"case_id":"x", "stage":"sakhi"}):
@@ -109,8 +109,8 @@ def test_timeout_is_retried_once_and_reports_each_request_latency(monkeypatch):
 
 def test_retry_exhaustion_does_not_sleep_after_last_attempt(monkeypatch):
     sleeps = []
-    monkeypatch.setattr("app.genai.llm_client.time.sleep", sleeps.append)
-    monkeypatch.setattr("app.genai.llm_client.random.uniform", lambda low, high: 0)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.time.sleep", sleeps.append)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.random.uniform", lambda low, high: 0)
     fake = FakeClient([TimeoutError("late"), TimeoutError("late")])
     with pytest.raises(LLMClientError, match="after the configured retries"):
         LLMClient(settings(retries=1), fake).generate_response("q")
@@ -125,7 +125,7 @@ def test_sdk_retry_policy_is_explicitly_single_attempt(monkeypatch):
     def make_client(**kwargs):
         captured.update(kwargs)
         return ConstructedClient()
-    monkeypatch.setattr("app.genai.llm_client.genai.Client", make_client)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.genai.Client", make_client)
     LLMClient(Settings("key", llm_timeout_seconds=12.5, llm_max_retries=4))
     options = captured["http_options"].model_dump(exclude_none=True)
     assert options["timeout"] == 12_500  # SDK timeout is milliseconds
@@ -191,8 +191,8 @@ def test_permanent_schema_rejection_fails_without_retry():
 
 def test_retry_after_header_is_respected_with_bounded_jitter(monkeypatch):
     waits = []
-    monkeypatch.setattr("app.genai.llm_client.time.sleep", waits.append)
-    monkeypatch.setattr("app.genai.llm_client.random.uniform", lambda low, high: 0.2)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.time.sleep", waits.append)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.random.uniform", lambda low, high: 0.2)
     first = errors.APIError(503, {"message": "temporarily unavailable"},
                             response=SimpleNamespace(headers={"Retry-After": "4"}))
     fake = FakeClient([first, "ok"])
@@ -202,8 +202,8 @@ def test_retry_after_header_is_respected_with_bounded_jitter(monkeypatch):
 
 def test_retry_after_is_capped_and_invalid_header_uses_backoff(monkeypatch):
     waits = []
-    monkeypatch.setattr("app.genai.llm_client.time.sleep", waits.append)
-    monkeypatch.setattr("app.genai.llm_client.random.uniform", lambda low, high: 0)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.time.sleep", waits.append)
+    monkeypatch.setattr("sakhi_genai.genai.llm_client.random.uniform", lambda low, high: 0)
     too_long = errors.APIError(503, {}, response=SimpleNamespace(headers={"Retry-After": "900"}))
     invalid = errors.APIError(503, {}, response=SimpleNamespace(headers={"Retry-After": "bad"}))
     fake = FakeClient([too_long, invalid, "ok"])

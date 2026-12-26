@@ -1,14 +1,14 @@
 import pytest
 
-from app.genai.confirmation import ConfirmationService
-from app.genai.conversation import ConversationManager
-from app.genai.language_registry import LANGUAGES, canonical_language
-from app.genai.output_schemas import ExtractionResult, Intent, Language
-from app.genai.clarification import clarify
-from app.genai.orchestrator import parse_regional_number
-from app.genai.orchestrator import SakhiOrchestrator
-from app.genai.backend_client import MockBackendClient
-from app.genai.tool_registry import AuthenticatedFounder, ToolRegistry
+from sakhi_genai.genai.confirmation import ConfirmationService
+from sakhi_genai.genai.conversation import ConversationManager
+from sakhi_genai.genai.language_registry import LANGUAGES, canonical_language
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent, Language
+from sakhi_genai.genai.clarification import clarify
+from sakhi_genai.genai.orchestrator import parse_regional_number
+from sakhi_genai.genai.orchestrator import SakhiOrchestrator
+from sakhi_genai.genai.backend_client import MockBackendClient
+from sakhi_genai.genai.tool_registry import AuthenticatedFounder, ToolRegistry
 
 
 def test_central_registry_has_exact_codes_for_all_requested_languages():
