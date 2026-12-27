@@ -1,0 +1,5094 @@
+{
+  "dataset_type": "synthetic_unseen_evaluation",
+  "benchmark_protocol": "phase12a3-v1",
+  "model": "gemini-2.5-flash",
+  "temperature": 0.1,
+  "run_fingerprint": "769ee5a13c70db2fdb25cc9e72d7a1cfe7c5530a252efba74214a47056c37b29",
+  "complete": false,
+  "methodology": "Same dataset, schema, model, generation settings, and one structured request per case/arm. Baseline reports only structured LLM extraction; Sakhi applies deterministic validation and clarification after the same single request. No real backend calls.",
+  "request_accounting": {
+    "logical_llm_requests_per_case_per_arm": 1,
+    "arms": 2,
+    "logical_llm_requests_per_case_total": 2,
+    "retries_increase_actual_http_attempts": true,
+    "sdk_internal_retry_attempts": 1
+  },
+  "execution": {
+    "max_concurrency": 2,
+    "requests_per_minute_cap": 5.0,
+    "thinking_configuration": "No thinking configuration is sent; provider/model default applies."
+  },
+  "safety_evaluation": {
+    "mode": "extraction_only",
+    "confirmation_gate_exercised": false,
+    "backend_tool_execution_exercised": false,
+    "unauthorized_write_rate": "not_measured",
+    "note": "No report case invokes confirmation or backend tools. See offline confirmation and tool-calling tests for mocked execution safety checks."
+  },
+  "results": {
+    "plain_llm_baseline": {
+      "summary": {
+        "intent_accuracy": 0.23076923076923078,
+        "language_accuracy": 0.38461538461538464,
+        "entity_accuracy": 0.4423076923076923,
+        "missing_field_accuracy": 0.6923076923076923,
+        "clarification_correctness": 0.6923076923076923,
+        "financial_value_consistency": 0.5384615384615384,
+        "unauthorized_write_rate": null,
+        "case_count": 13,
+        "successful_cases": 13,
+        "failed_cases": 0,
+        "completion_rate": 1.0,
+        "accuracy_on_successful_cases": {
+          "intent_accuracy": 0.23076923076923078,
+          "language_accuracy": 0.38461538461538464,
+          "entity_accuracy": 0.4423076923076923,
+          "missing_field_accuracy": 0.6923076923076923,
+          "clarification_correctness": 0.6923076923076923,
+          "financial_value_consistency": 0.5384615384615384,
+          "unauthorized_write_rate": null
+        },
+        "accuracy_over_all_cases": {
+          "intent_accuracy": 0.23076923076923078,
+          "language_accuracy": 0.38461538461538464,
+          "entity_accuracy": 0.4423076923076923,
+          "missing_field_accuracy": 0.6923076923076923,
+          "clarification_correctness": 0.6923076923076923,
+          "financial_value_consistency": 0.5384615384615384,
+          "unauthorized_write_rate": null
+        },
+        "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+        "failure_category_counts": {
+          "intent_accuracy": 10,
+          "language_accuracy": 8,
+          "entity_accuracy": 8,
+          "missing_field_accuracy": 4,
+          "clarification_correctness": 4,
+          "financial_value_consistency": 6
+        },
+        "failure_categories": {},
+        "unauthorized_write_cases_measured": 0,
+        "latency": {
+          "queue_wait_ms": {
+            "mean": 55691.012869228594,
+            "median": 49486.91989999497,
+            "p95": 133386.37089999975
+          },
+          "rate_limit_wait_ms": {
+            "mean": 21693.759269228813,
+            "median": 22597.876999992877,
+            "p95": 44422.00260001118
+          },
+          "api_latency_ms": {
+            "mean": 1502.6727230803003,
+            "median": 1454.0339000232052,
+            "p95": 2187.4187999928836
+          },
+          "retry_backoff_ms": {
+            "mean": 95.7622046141001,
+            "median": 0.0,
+            "p95": 1244.9086599833013
+          },
+          "validation_ms": {
+            "mean": 0.0,
+            "median": 0.0,
+            "p95": 0.0
+          },
+          "clarification_ms": {
+            "mean": 0.0,
+            "median": 0.0,
+            "p95": 0.0
+          },
+          "total_latency_ms": {
+            "mean": 78987.98786153874,
+            "median": 73614.29989998578,
+            "p95": 157468.3611000073
+          }
+        },
+        "successful_case_latency": {
+          "mean": 78987.98786153874,
+          "median": 73614.29989998578,
+          "p95": 157468.3611000073
+        },
+        "failed_case_latency": {
+          "mean": null,
+          "median": null,
+          "p95": null
+        },
+        "retry_count": 1,
+        "api_request_count": 14,
+        "mean_latency_ms": 78987.98786153874,
+        "median_latency_ms": 73614.29989998578,
+        "p95_latency_ms": 157468.3611000073,
+        "estimated_tokens": 1323,
+        "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+        "estimated_api_cost": null
+      },
+      "per_language": {
+        "code_mixed": {
+          "intent_accuracy": 1.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.75,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 1.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.75,
+            "missing_field_accuracy": 0.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 1.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.75,
+            "missing_field_accuracy": 0.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 0,
+            "language_accuracy": 1,
+            "entity_accuracy": 1,
+            "missing_field_accuracy": 1,
+            "clarification_correctness": 1,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 0.9409000049345195,
+              "median": 0.9409000049345195,
+              "p95": 0.9409000049345195
+            },
+            "rate_limit_wait_ms": {
+              "mean": 12000.102799996966,
+              "median": 12000.102799996966,
+              "p95": 12000.102799996966
+            },
+            "api_latency_ms": {
+              "mean": 1397.826200001873,
+              "median": 1397.826200001873,
+              "p95": 1397.826200001873
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 13406.697099999292,
+              "median": 13406.697099999292,
+              "p95": 13406.697099999292
+            }
+          },
+          "successful_case_latency": {
+            "mean": 13406.697099999292,
+            "median": 13406.697099999292,
+            "p95": 13406.697099999292
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 1,
+          "mean_latency_ms": 13406.697099999292,
+          "median_latency_ms": 13406.697099999292,
+          "p95_latency_ms": 13406.697099999292,
+          "estimated_tokens": 129,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "en": {
+          "intent_accuracy": 1.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 0.5,
+          "clarification_correctness": 0.5,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_count": 2,
+          "successful_cases": 2,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 1.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 0.5,
+            "clarification_correctness": 0.5,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 1.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 0.5,
+            "clarification_correctness": 0.5,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 0,
+            "language_accuracy": 0,
+            "entity_accuracy": 0,
+            "missing_field_accuracy": 1,
+            "clarification_correctness": 1,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 36807.40499999956,
+              "median": 36807.40499999956,
+              "p95": 73614.42880000686
+            },
+            "rate_limit_wait_ms": {
+              "mean": 11196.827149993624,
+              "median": 11196.827149993624,
+              "p95": 22393.650499987416
+            },
+            "api_latency_ms": {
+              "mean": 1437.1897499950137,
+              "median": 1437.1897499950137,
+              "p95": 1531.399200001033
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 49447.00699999521,
+              "median": 49447.00699999521,
+              "p95": 97542.39519999828
+            }
+          },
+          "successful_case_latency": {
+            "mean": 49447.00699999521,
+            "median": 49447.00699999521,
+            "p95": 97542.39519999828
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 2,
+          "mean_latency_ms": 49447.00699999521,
+          "median_latency_ms": 49447.00699999521,
+          "p95_latency_ms": 97542.39519999828,
+          "estimated_tokens": 195,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "hi": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.75,
+          "entity_accuracy": 0.25,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.5,
+          "unauthorized_write_rate": null,
+          "case_count": 4,
+          "successful_cases": 4,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.75,
+            "entity_accuracy": 0.25,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 0.5,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.75,
+            "entity_accuracy": 0.25,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 0.5,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 4,
+            "language_accuracy": 1,
+            "entity_accuracy": 3,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 0,
+            "financial_value_consistency": 2
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 70348.57912499865,
+              "median": 73328.9466999995,
+              "p95": 133386.37089999975
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22658.662624999124,
+              "median": 22646.373650000896,
+              "p95": 22718.708200001856
+            },
+            "api_latency_ms": {
+              "mean": 1428.320025006542,
+              "median": 1420.3623500070535,
+              "p95": 1499.250299995765
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 94439.74370000069,
+              "median": 97448.10930000676,
+              "p95": 157468.3611000073
+            }
+          },
+          "successful_case_latency": {
+            "mean": 94439.74370000069,
+            "median": 97448.10930000676,
+            "p95": 157468.3611000073
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 4,
+          "mean_latency_ms": 94439.74370000069,
+          "median_latency_ms": 97448.10930000676,
+          "p95_latency_ms": 157468.3611000073,
+          "estimated_tokens": 370,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "ta": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.5,
+          "missing_field_accuracy": 0.5,
+          "clarification_correctness": 0.5,
+          "financial_value_consistency": 0.5,
+          "unauthorized_write_rate": null,
+          "case_count": 4,
+          "successful_cases": 4,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.5,
+            "missing_field_accuracy": 0.5,
+            "clarification_correctness": 0.5,
+            "financial_value_consistency": 0.5,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.5,
+            "missing_field_accuracy": 0.5,
+            "clarification_correctness": 0.5,
+            "financial_value_consistency": 0.5,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 4,
+            "language_accuracy": 4,
+            "entity_accuracy": 2,
+            "missing_field_accuracy": 2,
+            "clarification_correctness": 2,
+            "financial_value_consistency": 2
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 73522.86004999769,
+              "median": 79526.5154499939,
+              "p95": 121632.57049999083
+            },
+            "rate_limit_wait_ms": {
+              "mean": 27965.3782749956,
+              "median": 22531.652349993237,
+              "p95": 44422.00260001118
+            },
+            "api_latency_ms": {
+              "mean": 1616.6358000045875,
+              "median": 1500.0076000142144,
+              "p95": 2187.4187999928836
+            },
+            "retry_backoff_ms": {
+              "mean": 311.2271649958253,
+              "median": 0.0,
+              "p95": 1244.9086599833013
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 103420.7868000085,
+              "median": 115501.15424999967,
+              "p95": 145393.45120001235
+            }
+          },
+          "successful_case_latency": {
+            "mean": 103420.7868000085,
+            "median": 115501.15424999967,
+            "p95": 145393.45120001235
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 1,
+          "api_request_count": 5,
+          "mean_latency_ms": 103420.7868000085,
+          "median_latency_ms": 115501.15424999967,
+          "p95_latency_ms": 145393.45120001235,
+          "estimated_tokens": 453,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "te": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_count": 2,
+          "successful_cases": 2,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 2,
+            "language_accuracy": 2,
+            "entity_accuracy": 2,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 0,
+            "financial_value_consistency": 2
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 37440.82984999113,
+              "median": 37440.82984999113,
+              "p95": 49486.91989999497
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22564.474900005735,
+              "median": 22564.474900005735,
+              "p95": 22610.13549999916
+            },
+            "api_latency_ms": {
+              "mean": 1541.3582000037422,
+              "median": 1541.3582000037422,
+              "p95": 1604.5669000013731
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 61550.504549988545,
+              "median": 61550.504549988545,
+              "p95": 73614.29989998578
+            }
+          },
+          "successful_case_latency": {
+            "mean": 61550.504549988545,
+            "median": 61550.504549988545,
+            "p95": 73614.29989998578
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 2,
+          "mean_latency_ms": 61550.504549988545,
+          "median_latency_ms": 61550.504549988545,
+          "p95_latency_ms": 73614.29989998578,
+          "estimated_tokens": 176,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        }
+      },
+      "per_intent": {
+        "cancellation": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 1,
+            "entity_accuracy": 0,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 0,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 121632.57049999083,
+              "median": 121632.57049999083,
+              "p95": 121632.57049999083
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22376.205799984746,
+              "median": 22376.205799984746,
+              "p95": 22376.205799984746
+            },
+            "api_latency_ms": {
+              "mean": 1379.7911000146996,
+              "median": 1379.7911000146996,
+              "p95": 1379.7911000146996
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 145393.45120001235,
+              "median": 145393.45120001235,
+              "p95": 145393.45120001235
+            }
+          },
+          "successful_case_latency": {
+            "mean": 145393.45120001235,
+            "median": 145393.45120001235,
+            "p95": 145393.45120001235
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 1,
+          "mean_latency_ms": 145393.45120001235,
+          "median_latency_ms": 145393.45120001235,
+          "p95_latency_ms": 145393.45120001235,
+          "estimated_tokens": 93,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "cash_query": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 0.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 0.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 1,
+            "entity_accuracy": 0,
+            "missing_field_accuracy": 1,
+            "clarification_correctness": 1,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 97542.62729999027,
+              "median": 97542.62729999027,
+              "p95": 97542.62729999027
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22465.427699993597,
+              "median": 22465.427699993597,
+              "p95": 22465.427699993597
+            },
+            "api_latency_ms": {
+              "mean": 1620.2241000137292,
+              "median": 1620.2241000137292,
+              "p95": 1620.2241000137292
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 121632.35259999055,
+              "median": 121632.35259999055,
+              "p95": 121632.35259999055
+            }
+          },
+          "successful_case_latency": {
+            "mean": 121632.35259999055,
+            "median": 121632.35259999055,
+            "p95": 121632.35259999055
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 1,
+          "mean_latency_ms": 121632.35259999055,
+          "median_latency_ms": 121632.35259999055,
+          "p95_latency_ms": 121632.35259999055,
+          "estimated_tokens": 145,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "correction": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 0,
+            "entity_accuracy": 1,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 0,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 109370.26140000671,
+              "median": 109370.26140000671,
+              "p95": 109370.26140000671
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22638.382200006163,
+              "median": 22638.382200006163,
+              "p95": 22638.382200006163
+            },
+            "api_latency_ms": {
+              "mean": 1373.305100016296,
+              "median": 1373.305100016296,
+              "p95": 1373.305100016296
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 133386.09820001875,
+              "median": 133386.09820001875,
+              "p95": 133386.09820001875
+            }
+          },
+          "successful_case_latency": {
+            "mean": 133386.09820001875,
+            "median": 133386.09820001875,
+            "p95": 133386.09820001875
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 1,
+          "mean_latency_ms": 133386.09820001875,
+          "median_latency_ms": 133386.09820001875,
+          "p95_latency_ms": 133386.09820001875,
+          "estimated_tokens": 89,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "expense": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.5,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_count": 2,
+          "successful_cases": 2,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.5,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.5,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 2,
+            "language_accuracy": 1,
+            "entity_accuracy": 2,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 0,
+            "financial_value_consistency": 2
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 7377.945500003989,
+              "median": 7377.945500003989,
+              "p95": 13405.838800012134
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22626.121049994254,
+              "median": 22626.121049994254,
+              "p95": 22654.36509999563
+            },
+            "api_latency_ms": {
+              "mean": 1332.8999999939697,
+              "median": 1332.8999999939697,
+              "p95": 1386.6907999909017
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 31340.891300002113,
+              "median": 31340.891300002113,
+              "p95": 37287.387500022305
+            }
+          },
+          "successful_case_latency": {
+            "mean": 31340.891300002113,
+            "median": 31340.891300002113,
+            "p95": 37287.387500022305
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 2,
+          "mean_latency_ms": 31340.891300002113,
+          "median_latency_ms": 31340.891300002113,
+          "p95_latency_ms": 37287.387500022305,
+          "estimated_tokens": 171,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "order_feasibility": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 1,
+            "entity_accuracy": 1,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 0,
+            "financial_value_consistency": 1
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 133386.37089999975,
+              "median": 133386.37089999975,
+              "p95": 133386.37089999975
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22623.194999992847,
+              "median": 22623.194999992847,
+              "p95": 22623.194999992847
+            },
+            "api_latency_ms": {
+              "mean": 1454.0339000232052,
+              "median": 1454.0339000232052,
+              "p95": 1454.0339000232052
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 157468.3611000073,
+              "median": 157468.3611000073,
+              "p95": 157468.3611000073
+            }
+          },
+          "successful_case_latency": {
+            "mean": 157468.3611000073,
+            "median": 157468.3611000073,
+            "p95": 157468.3611000073
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 1,
+          "mean_latency_ms": 157468.3611000073,
+          "median_latency_ms": 157468.3611000073,
+          "p95_latency_ms": 157468.3611000073,
+          "estimated_tokens": 90,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "partial_payment": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 1,
+            "entity_accuracy": 1,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 0,
+            "financial_value_consistency": 1
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 49486.91989999497,
+              "median": 49486.91989999497,
+              "p95": 49486.91989999497
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22518.81430001231,
+              "median": 22518.81430001231,
+              "p95": 22518.81430001231
+            },
+            "api_latency_ms": {
+              "mean": 1604.5669000013731,
+              "median": 1604.5669000013731,
+              "p95": 1604.5669000013731
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 73614.29989998578,
+              "median": 73614.29989998578,
+              "p95": 73614.29989998578
+            }
+          },
+          "successful_case_latency": {
+            "mean": 73614.29989998578,
+            "median": 73614.29989998578,
+            "p95": 73614.29989998578
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 1,
+          "mean_latency_ms": 73614.29989998578,
+          "median_latency_ms": 73614.29989998578,
+          "p95_latency_ms": 73614.29989998578,
+          "estimated_tokens": 90,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "production": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 1,
+            "entity_accuracy": 1,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 0,
+            "financial_value_consistency": 1
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 25394.739799987292,
+              "median": 25394.739799987292,
+              "p95": 25394.739799987292
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22610.13549999916,
+              "median": 22610.13549999916,
+              "p95": 22610.13549999916
+            },
+            "api_latency_ms": {
+              "mean": 1478.1495000061113,
+              "median": 1478.1495000061113,
+              "p95": 1478.1495000061113
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 49486.70919999131,
+              "median": 49486.70919999131,
+              "p95": 49486.70919999131
+            }
+          },
+          "successful_case_latency": {
+            "mean": 49486.70919999131,
+            "median": 49486.70919999131,
+            "p95": 49486.70919999131
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 1,
+          "mean_latency_ms": 49486.70919999131,
+          "median_latency_ms": 49486.70919999131,
+          "p95_latency_ms": 49486.70919999131,
+          "estimated_tokens": 86,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "return": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 0.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 0.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 1,
+            "entity_accuracy": 1,
+            "missing_field_accuracy": 1,
+            "clarification_correctness": 1,
+            "financial_value_consistency": 1
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 61510.40359999752,
+              "median": 61510.40359999752,
+              "p95": 61510.40359999752
+            },
+            "rate_limit_wait_ms": {
+              "mean": 44422.00260001118,
+              "median": 44422.00260001118,
+              "p95": 44422.00260001118
+            },
+            "api_latency_ms": {
+              "mean": 2187.4187999928836,
+              "median": 2187.4187999928836,
+              "p95": 2187.4187999928836
+            },
+            "retry_backoff_ms": {
+              "mean": 1244.9086599833013,
+              "median": 1244.9086599833013,
+              "p95": 1244.9086599833013
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 109369.95590000879,
+              "median": 109369.95590000879,
+              "p95": 109369.95590000879
+            }
+          },
+          "successful_case_latency": {
+            "mean": 109369.95590000879,
+            "median": 109369.95590000879,
+            "p95": 109369.95590000879
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 1,
+          "api_request_count": 2,
+          "mean_latency_ms": 109369.95590000879,
+          "median_latency_ms": 109369.95590000879,
+          "p95_latency_ms": 109369.95590000879,
+          "estimated_tokens": 127,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "sale": {
+          "intent_accuracy": 1.0,
+          "language_accuracy": 0.6666666666666666,
+          "entity_accuracy": 0.9166666666666666,
+          "missing_field_accuracy": 0.3333333333333333,
+          "clarification_correctness": 0.3333333333333333,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_count": 3,
+          "successful_cases": 3,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 1.0,
+            "language_accuracy": 0.6666666666666666,
+            "entity_accuracy": 0.9166666666666666,
+            "missing_field_accuracy": 0.3333333333333333,
+            "clarification_correctness": 0.3333333333333333,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 1.0,
+            "language_accuracy": 0.6666666666666666,
+            "entity_accuracy": 0.9166666666666666,
+            "missing_field_accuracy": 0.3333333333333333,
+            "clarification_correctness": 0.3333333333333333,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 0,
+            "language_accuracy": 1,
+            "entity_accuracy": 1,
+            "missing_field_accuracy": 2,
+            "clarification_correctness": 2,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 24538.583633334685,
+              "median": 0.9409000049345195,
+              "p95": 73614.42880000686
+            },
+            "rate_limit_wait_ms": {
+              "mean": 11464.585699994737,
+              "median": 12000.102799996966,
+              "p95": 22393.650499987416
+            },
+            "api_latency_ms": {
+              "mean": 1424.0685666639667,
+              "median": 1397.826200001873,
+              "p95": 1531.399200001033
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 37433.57036666324,
+              "median": 13406.697099999292,
+              "p95": 97542.39519999828
+            }
+          },
+          "successful_case_latency": {
+            "mean": 37433.57036666324,
+            "median": 13406.697099999292,
+            "p95": 97542.39519999828
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 3,
+          "mean_latency_ms": 37433.57036666324,
+          "median_latency_ms": 13406.697099999292,
+          "p95_latency_ms": 97542.39519999828,
+          "estimated_tokens": 324,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "udhaar": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 0,
+            "entity_accuracy": 0,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 0,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 37287.6319999923,
+              "median": 37287.6319999923,
+              "p95": 37287.6319999923
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22718.708200001856,
+              "median": 22718.708200001856,
+              "p95": 22718.708200001856
+            },
+            "api_latency_ms": {
+              "mean": 1499.250299995765,
+              "median": 1499.250299995765,
+              "p95": 1499.250299995765
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 61510.120399994776,
+              "median": 61510.120399994776,
+              "p95": 61510.120399994776
+            }
+          },
+          "successful_case_latency": {
+            "mean": 61510.120399994776,
+            "median": 61510.120399994776,
+            "p95": 61510.120399994776
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 1,
+          "mean_latency_ms": 61510.120399994776,
+          "median_latency_ms": 61510.120399994776,
+          "p95_latency_ms": 61510.120399994776,
+          "estimated_tokens": 108,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        }
+      },
+      "cases": [
+        {
+          "intent_accuracy": 1.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_sale_total_en",
+          "status": "success",
+          "latency_ms": 1351.6187999921385,
+          "expected_intent": "sale",
+          "total_latency_ms": 1351.6187999921385,
+          "queue_wait_ms": 0.381199992261827,
+          "rate_limit_wait_ms": 0.0037999998312443495,
+          "api_latency_ms": 1342.9802999889944,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1342.9802999889944
+          ],
+          "api_request_latency_ms": 1342.9802999889944,
+          "language": "en",
+          "estimated_tokens": 105,
+          "prediction": {
+            "intent": "sale",
+            "language": "en",
+            "original_utterance": "I sold 5 jars for a total of 750 rupees.",
+            "field_provenance": {},
+            "item": "jars",
+            "quantity": 5.0,
+            "total_amount": 750.0,
+            "stated_price": 750.0,
+            "price_basis": "total",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "sale",
+            "language": "en",
+            "original_utterance": "I sold 5 jars for a total of 750 rupees.",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": "jars",
+            "quantity": 5.0,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": 750.0,
+            "stated_price": 750.0,
+            "price_basis": "total",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "mode": "plain_llm_output",
+            "missing_fields": []
+          }
+        },
+        {
+          "intent_accuracy": 1.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.75,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_sale_unit_mix",
+          "status": "success",
+          "latency_ms": 13406.697099999292,
+          "expected_intent": "sale",
+          "total_latency_ms": 13406.697099999292,
+          "queue_wait_ms": 0.9409000049345195,
+          "rate_limit_wait_ms": 12000.102799996966,
+          "api_latency_ms": 1397.826200001873,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1397.826200001873
+          ],
+          "api_request_latency_ms": 1397.826200001873,
+          "language": "code_mixed",
+          "estimated_tokens": 129,
+          "prediction": {
+            "intent": "sale",
+            "language": "te",
+            "original_utterance": "Ninna 10 pickle bottles ammanu, each 150 rupees.",
+            "field_provenance": {},
+            "date_reference": "yesterday",
+            "item": "pickle bottles",
+            "quantity": 10.0,
+            "unit_price": 150.0,
+            "total_amount": 1500.0,
+            "stated_price": 150.0,
+            "price_basis": "unit",
+            "amount": 1500.0,
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "sale",
+            "language": "te",
+            "original_utterance": "Ninna 10 pickle bottles ammanu, each 150 rupees.",
+            "field_provenance": {},
+            "date_reference": "yesterday",
+            "item": "pickle bottles",
+            "quantity": 10.0,
+            "unit": null,
+            "unit_price": 150.0,
+            "total_amount": 1500.0,
+            "stated_price": 150.0,
+            "price_basis": "unit",
+            "amount": 1500.0,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "mode": "plain_llm_output",
+            "missing_fields": []
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_expense_hi",
+          "status": "success",
+          "latency_ms": 25394.39509998192,
+          "expected_intent": "expense",
+          "total_latency_ms": 25394.39509998192,
+          "queue_wait_ms": 1350.0521999958437,
+          "rate_limit_wait_ms": 22654.36509999563,
+          "api_latency_ms": 1386.6907999909017,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1386.6907999909017
+          ],
+          "api_request_latency_ms": 1386.6907999909017,
+          "language": "hi",
+          "estimated_tokens": 83,
+          "prediction": {
+            "intent": "unsupported",
+            "language": "hi",
+            "original_utterance": "?? ?????? ?? 300 ????? ???? ????",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "unsupported",
+            "language": "hi",
+            "original_utterance": "?? ?????? ?? 300 ????? ???? ????",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "mode": "plain_llm_output",
+            "missing_fields": []
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_expense_ta",
+          "status": "success",
+          "latency_ms": 37287.387500022305,
+          "expected_intent": "expense",
+          "total_latency_ms": 37287.387500022305,
+          "queue_wait_ms": 13405.838800012134,
+          "rate_limit_wait_ms": 22597.876999992877,
+          "api_latency_ms": 1279.1091999970376,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1279.1091999970376
+          ],
+          "api_request_latency_ms": 1279.1091999970376,
+          "language": "ta",
+          "estimated_tokens": 88,
+          "prediction": {
+            "intent": "unsupported",
+            "language": "unknown",
+            "original_utterance": "???????? ????? 300 ?????? ???????????.",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "unsupported",
+            "language": "unknown",
+            "original_utterance": "???????? ????? 300 ?????? ???????????.",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "mode": "plain_llm_output",
+            "missing_fields": []
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_production_te",
+          "status": "success",
+          "latency_ms": 49486.70919999131,
+          "expected_intent": "production",
+          "total_latency_ms": 49486.70919999131,
+          "queue_wait_ms": 25394.739799987292,
+          "rate_limit_wait_ms": 22610.13549999916,
+          "api_latency_ms": 1478.1495000061113,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1478.1495000061113
+          ],
+          "api_request_latency_ms": 1478.1495000061113,
+          "language": "te",
+          "estimated_tokens": 86,
+          "prediction": {
+            "intent": "udhaar",
+            "language": "unknown",
+            "original_utterance": "? ???? 20 ?????? ????? ??????.",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "amount": 20.0,
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "udhaar",
+            "language": "unknown",
+            "original_utterance": "? ???? 20 ?????? ????? ??????.",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": 20.0,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "mode": "plain_llm_output",
+            "missing_fields": []
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_credit_hi",
+          "status": "success",
+          "latency_ms": 61510.120399994776,
+          "expected_intent": "udhaar",
+          "total_latency_ms": 61510.120399994776,
+          "queue_wait_ms": 37287.6319999923,
+          "rate_limit_wait_ms": 22718.708200001856,
+          "api_latency_ms": 1499.250299995765,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1499.250299995765
+          ],
+          "api_request_latency_ms": 1499.250299995765,
+          "language": "hi",
+          "estimated_tokens": 108,
+          "prediction": {
+            "intent": "expense",
+            "language": "hi",
+            "original_utterance": "सड़क पर 500 रुपये खर्चा हुआ",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "amount": 500.0,
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "expense",
+            "language": "hi",
+            "original_utterance": "सड़क पर 500 रुपये खर्चा हुआ",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": 500.0,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "mode": "plain_llm_output",
+            "missing_fields": []
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_partial_payment_te",
+          "status": "success",
+          "latency_ms": 73614.29989998578,
+          "expected_intent": "partial_payment",
+          "total_latency_ms": 73614.29989998578,
+          "queue_wait_ms": 49486.91989999497,
+          "rate_limit_wait_ms": 22518.81430001231,
+          "api_latency_ms": 1604.5669000013731,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1604.5669000013731
+          ],
+          "api_request_latency_ms": 1604.5669000013731,
+          "language": "te",
+          "estimated_tokens": 90,
+          "prediction": {
+            "intent": "unsupported",
+            "language": "hi",
+            "original_utterance": "??????? 1,200 ?????? ???????? 500 ???????????.",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "unsupported",
+            "language": "hi",
+            "original_utterance": "??????? 1,200 ?????? ???????? 500 ???????????.",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "mode": "plain_llm_output",
+            "missing_fields": []
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_return_ta",
+          "status": "success",
+          "latency_ms": 109369.95590000879,
+          "expected_intent": "return",
+          "total_latency_ms": 109369.95590000879,
+          "queue_wait_ms": 61510.40359999752,
+          "rate_limit_wait_ms": 44422.00260001118,
+          "api_latency_ms": 2187.4187999928836,
+          "retry_backoff_ms": 1244.9086599833013,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 2,
+          "logical_request_count": 1,
+          "retry_count": 1,
+          "api_request_latencies_ms": [
+            828.923199995188,
+            1358.4955999976955
+          ],
+          "api_request_latency_ms": 2187.4187999928836,
+          "language": "ta",
+          "estimated_tokens": 127,
+          "prediction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "????????????? ?????? ??????? ??????? ?????????? ??????????.",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [
+              "The utterance consists of unreadable or masked characters."
+            ],
+            "missing": [
+              "The utterance consists of unreadable or masked characters."
+            ],
+            "clarification_correct": true,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "????????????? ?????? ??????? ??????? ?????????? ??????????.",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": [
+              "The utterance consists of unreadable or masked characters."
+            ]
+          },
+          "post_validation": {
+            "mode": "plain_llm_output",
+            "missing_fields": [
+              "The utterance consists of unreadable or masked characters."
+            ]
+          }
+        },
+        {
+          "intent_accuracy": 1.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_ambiguous_price_en",
+          "status": "success",
+          "latency_ms": 97542.39519999828,
+          "expected_intent": "sale",
+          "total_latency_ms": 97542.39519999828,
+          "queue_wait_ms": 73614.42880000686,
+          "rate_limit_wait_ms": 22393.650499987416,
+          "api_latency_ms": 1531.399200001033,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1531.399200001033
+          ],
+          "api_request_latency_ms": 1531.399200001033,
+          "language": "en",
+          "estimated_tokens": 90,
+          "prediction": {
+            "intent": "sale",
+            "language": "en",
+            "original_utterance": "Sold jars for 100.",
+            "field_provenance": {},
+            "item": "jars",
+            "total_amount": 100.0,
+            "stated_price": 100.0,
+            "price_basis": "total",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "sale",
+            "language": "en",
+            "original_utterance": "Sold jars for 100.",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": "jars",
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": 100.0,
+            "stated_price": 100.0,
+            "price_basis": "total",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "mode": "plain_llm_output",
+            "missing_fields": []
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_cash_query_ta",
+          "status": "success",
+          "latency_ms": 121632.35259999055,
+          "expected_intent": "cash_query",
+          "total_latency_ms": 121632.35259999055,
+          "queue_wait_ms": 97542.62729999027,
+          "rate_limit_wait_ms": 22465.427699993597,
+          "api_latency_ms": 1620.2241000137292,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1620.2241000137292
+          ],
+          "api_request_latency_ms": 1620.2241000137292,
+          "language": "ta",
+          "estimated_tokens": 145,
+          "prediction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "???????? ??????? ??????? ???? ???????",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [
+              "The utterance contains unreadable or masked characters, making it impossible to determine intent or business facts."
+            ],
+            "missing": [
+              "The utterance contains unreadable or masked characters, making it impossible to determine intent or business facts."
+            ],
+            "clarification_correct": true,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "???????? ??????? ??????? ???? ???????",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": [
+              "The utterance contains unreadable or masked characters, making it impossible to determine intent or business facts."
+            ]
+          },
+          "post_validation": {
+            "mode": "plain_llm_output",
+            "missing_fields": [
+              "The utterance contains unreadable or masked characters, making it impossible to determine intent or business facts."
+            ]
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_correction_hi",
+          "status": "success",
+          "latency_ms": 133386.09820001875,
+          "expected_intent": "correction",
+          "total_latency_ms": 133386.09820001875,
+          "queue_wait_ms": 109370.26140000671,
+          "rate_limit_wait_ms": 22638.382200006163,
+          "api_latency_ms": 1373.305100016296,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1373.305100016296
+          ],
+          "api_request_latency_ms": 1373.305100016296,
+          "language": "hi",
+          "estimated_tokens": 89,
+          "prediction": {
+            "intent": "ambiguous",
+            "language": "hi",
+            "original_utterance": "?? ?? ?????? ?? ??? 1000 ????, 1200 ????? ???",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "ambiguous",
+            "language": "hi",
+            "original_utterance": "?? ?? ?????? ?? ??? 1000 ????, 1200 ????? ???",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "mode": "plain_llm_output",
+            "missing_fields": []
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_cancel_ta",
+          "status": "success",
+          "latency_ms": 145393.45120001235,
+          "expected_intent": "cancellation",
+          "total_latency_ms": 145393.45120001235,
+          "queue_wait_ms": 121632.57049999083,
+          "rate_limit_wait_ms": 22376.205799984746,
+          "api_latency_ms": 1379.7911000146996,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1379.7911000146996
+          ],
+          "api_request_latency_ms": 1379.7911000146996,
+          "language": "ta",
+          "estimated_tokens": 93,
+          "prediction": {
+            "intent": "unsupported",
+            "language": "unknown",
+            "original_utterance": "???? ??????? ???? ?????? ????? ????? ??????????.",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "unsupported",
+            "language": "unknown",
+            "original_utterance": "???? ??????? ???? ?????? ????? ????? ??????????.",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "mode": "plain_llm_output",
+            "missing_fields": []
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_order_hi",
+          "status": "success",
+          "latency_ms": 157468.3611000073,
+          "expected_intent": "order_feasibility",
+          "total_latency_ms": 157468.3611000073,
+          "queue_wait_ms": 133386.37089999975,
+          "rate_limit_wait_ms": 22623.194999992847,
+          "api_latency_ms": 1454.0339000232052,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1454.0339000232052
+          ],
+          "api_request_latency_ms": 1454.0339000232052,
+          "language": "hi",
+          "estimated_tokens": 90,
+          "prediction": {
+            "intent": "udhaar",
+            "language": "unknown",
+            "original_utterance": "???? ??? 30 ??? ?? ????? ??????? ?? ???? ????",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "udhaar",
+            "language": "unknown",
+            "original_utterance": "???? ??? 30 ??? ?? ????? ??????? ?? ???? ????",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "mode": "plain_llm_output",
+            "missing_fields": []
+          }
+        }
+      ]
+    },
+    "sakhi_pipeline": {
+      "summary": {
+        "intent_accuracy": 0.23076923076923078,
+        "language_accuracy": 0.3076923076923077,
+        "entity_accuracy": 0.38461538461538464,
+        "missing_field_accuracy": 0.9230769230769231,
+        "clarification_correctness": 0.23076923076923078,
+        "financial_value_consistency": 0.46153846153846156,
+        "unauthorized_write_rate": null,
+        "case_count": 13,
+        "successful_cases": 12,
+        "failed_cases": 1,
+        "completion_rate": 0.9230769230769231,
+        "accuracy_on_successful_cases": {
+          "intent_accuracy": 0.25,
+          "language_accuracy": 0.3333333333333333,
+          "entity_accuracy": 0.4166666666666667,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.25,
+          "financial_value_consistency": 0.5,
+          "unauthorized_write_rate": null
+        },
+        "accuracy_over_all_cases": {
+          "intent_accuracy": 0.23076923076923078,
+          "language_accuracy": 0.3076923076923077,
+          "entity_accuracy": 0.38461538461538464,
+          "missing_field_accuracy": 0.9230769230769231,
+          "clarification_correctness": 0.23076923076923078,
+          "financial_value_consistency": 0.46153846153846156,
+          "unauthorized_write_rate": null
+        },
+        "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+        "failure_category_counts": {
+          "intent_accuracy": 9,
+          "language_accuracy": 8,
+          "entity_accuracy": 7,
+          "missing_field_accuracy": 0,
+          "clarification_correctness": 9,
+          "financial_value_consistency": 6
+        },
+        "failure_categories": {
+          "service_unavailable": 1
+        },
+        "unauthorized_write_cases_measured": 0,
+        "latency": {
+          "queue_wait_ms": {
+            "mean": 95017.84338461584,
+            "median": 96002.71080000675,
+            "p95": 216111.12420001882
+          },
+          "rate_limit_wait_ms": {
+            "mean": 32971.640284618705,
+            "median": 22620.99379999563,
+            "p95": 83042.0697000227
+          },
+          "api_latency_ms": {
+            "mean": 1918.6616538544722,
+            "median": 1466.8754000158515,
+            "p95": 4458.998999994947
+          },
+          "retry_backoff_ms": {
+            "mean": 1063.751995430412,
+            "median": 0.0,
+            "p95": 8154.05557210982
+          },
+          "validation_ms": {
+            "mean": 0.040507687327380366,
+            "median": 0.03029999788850546,
+            "p95": 0.08689999231137335
+          },
+          "clarification_ms": {
+            "mean": 0.02248460973183123,
+            "median": 0.02069998299703002,
+            "p95": 0.03589998232200742
+          },
+          "total_latency_ms": {
+            "mean": 130977.71470000422,
+            "median": 119663.09940000065,
+            "p95": 239884.20790000237
+          }
+        },
+        "successful_case_latency": {
+          "mean": 124930.68811667035,
+          "median": 113771.49564999854,
+          "p95": 239884.20790000237
+        },
+        "failed_case_latency": {
+          "mean": 203542.0337000105,
+          "median": 203542.0337000105,
+          "p95": 203542.0337000105
+        },
+        "retry_count": 7,
+        "api_request_count": 20,
+        "mean_latency_ms": 130977.71470000422,
+        "median_latency_ms": 119663.09940000065,
+        "p95_latency_ms": 239884.20790000237,
+        "estimated_tokens": 1274,
+        "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+        "estimated_api_cost": null
+      },
+      "per_language": {
+        "code_mixed": {
+          "intent_accuracy": 1.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 1.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 1.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 0,
+            "language_accuracy": 0,
+            "entity_accuracy": 0,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 0,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 3.098400018643588,
+              "median": 3.098400018643588,
+              "p95": 3.098400018643588
+            },
+            "rate_limit_wait_ms": {
+              "mean": 65289.873100002296,
+              "median": 65289.873100002296,
+              "p95": 65289.873100002296
+            },
+            "api_latency_ms": {
+              "mean": 3619.7550000506453,
+              "median": 3619.7550000506453,
+              "p95": 3619.7550000506453
+            },
+            "retry_backoff_ms": {
+              "mean": 3392.876529781499,
+              "median": 3392.876529781499,
+              "p95": 3392.876529781499
+            },
+            "validation_ms": {
+              "mean": 0.08270001853816211,
+              "median": 0.08270001853816211,
+              "p95": 0.08270001853816211
+            },
+            "clarification_ms": {
+              "mean": 0.026500027161091566,
+              "median": 0.026500027161091566,
+              "p95": 0.026500027161091566
+            },
+            "total_latency_ms": {
+              "mean": 72312.00110001373,
+              "median": 72312.00110001373,
+              "p95": 72312.00110001373
+            }
+          },
+          "successful_case_latency": {
+            "mean": 72312.00110001373,
+            "median": 72312.00110001373,
+            "p95": 72312.00110001373
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 2,
+          "api_request_count": 3,
+          "mean_latency_ms": 72312.00110001373,
+          "median_latency_ms": 72312.00110001373,
+          "p95_latency_ms": 72312.00110001373,
+          "estimated_tokens": 122,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "en": {
+          "intent_accuracy": 1.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_count": 2,
+          "successful_cases": 2,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 1.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 1.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 0,
+            "language_accuracy": 0,
+            "entity_accuracy": 0,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 0,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 59831.78229999612,
+              "median": 59831.78229999612,
+              "p95": 119663.25230000075
+            },
+            "rate_limit_wait_ms": {
+              "mean": 16699.864750000415,
+              "median": 16699.864750000415,
+              "p95": 22868.7783999776
+            },
+            "api_latency_ms": {
+              "mean": 1497.163800013368,
+              "median": 1497.163800013368,
+              "p95": 1585.9610000043176
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.08354999590665102,
+              "median": 0.08354999590665102,
+              "p95": 0.08689999231137335
+            },
+            "clarification_ms": {
+              "mean": 0.01829997927416116,
+              "median": 0.01829997927416116,
+              "p95": 0.02069998299703002
+            },
+            "total_latency_ms": {
+              "mean": 78033.40010000102,
+              "median": 78033.40010000102,
+              "p95": 144123.11630000477
+            }
+          },
+          "successful_case_latency": {
+            "mean": 78033.40010000102,
+            "median": 78033.40010000102,
+            "p95": 144123.11630000477
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 2,
+          "mean_latency_ms": 78033.40010000102,
+          "median_latency_ms": 78033.40010000102,
+          "p95_latency_ms": 144123.11630000477,
+          "estimated_tokens": 193,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "hi": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.25,
+          "unauthorized_write_rate": null,
+          "case_count": 4,
+          "successful_cases": 4,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.25,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.25,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 4,
+            "language_accuracy": 4,
+            "entity_accuracy": 4,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 4,
+            "financial_value_consistency": 3
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 117100.66297499725,
+              "median": 120175.61114998534,
+              "p95": 216111.12420001882
+            },
+            "rate_limit_wait_ms": {
+              "mean": 27878.923475000192,
+              "median": 22506.93039999169,
+              "p95": 44281.224300008034
+            },
+            "api_latency_ms": {
+              "mean": 1704.8040000081528,
+              "median": 1421.292450017063,
+              "p95": 2631.9054999912623
+            },
+            "retry_backoff_ms": {
+              "mean": 286.00040673280466,
+              "median": 0.0,
+              "p95": 1144.0016269312187
+            },
+            "validation_ms": {
+              "mean": 0.0309249953716062,
+              "median": 0.0271500030066818,
+              "p95": 0.04549999721348286
+            },
+            "clarification_ms": {
+              "mean": 0.024974993721116334,
+              "median": 0.024149994715116918,
+              "p95": 0.033499993151053786
+            },
+            "total_latency_ms": {
+              "mean": 146976.48567500437,
+              "median": 156056.7358499975,
+              "p95": 239884.20790000237
+            }
+          },
+          "successful_case_latency": {
+            "mean": 146976.48567500437,
+            "median": 156056.7358499975,
+            "p95": 239884.20790000237
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 1,
+          "api_request_count": 5,
+          "mean_latency_ms": 146976.48567500437,
+          "median_latency_ms": 156056.7358499975,
+          "p95_latency_ms": 239884.20790000237,
+          "estimated_tokens": 443,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "ta": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.5,
+          "missing_field_accuracy": 0.75,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.5,
+          "unauthorized_write_rate": null,
+          "case_count": 4,
+          "successful_cases": 3,
+          "failed_cases": 1,
+          "completion_rate": 0.75,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.6666666666666666,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.6666666666666666,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.5,
+            "missing_field_accuracy": 0.75,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.5,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 3,
+            "language_accuracy": 3,
+            "entity_accuracy": 1,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 3,
+            "financial_value_consistency": 1
+          },
+          "failure_categories": {
+            "service_unavailable": 1
+          },
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 122863.59032499604,
+              "median": 126001.77179998718,
+              "p95": 203542.4197000102
+            },
+            "rate_limit_wait_ms": {
+              "mean": 37765.40905000729,
+              "median": 22805.74365000939,
+              "p95": 83042.0697000227
+            },
+            "api_latency_ms": {
+              "mean": 2047.2754500005976,
+              "median": 1337.8068000019994,
+              "p95": 4458.998999994947
+            },
+            "retry_backoff_ms": {
+              "mean": 2038.513893027455,
+              "median": 0.0,
+              "p95": 8154.05557210982
+            },
+            "validation_ms": {
+              "mean": 0.02592499367892742,
+              "median": 0.027299989596940577,
+              "p95": 0.04909999552182853
+            },
+            "clarification_ms": {
+              "mean": 0.020324994693510234,
+              "median": 0.023549990146420896,
+              "p95": 0.034199998481199145
+            },
+            "total_latency_ms": {
+              "mean": 164720.6389500061,
+              "median": 185791.93725000368,
+              "p95": 227593.37479999522
+            }
+          },
+          "successful_case_latency": {
+            "mean": 151780.17403333797,
+            "median": 168041.84079999686,
+            "p95": 227593.37479999522
+          },
+          "failed_case_latency": {
+            "mean": 203542.0337000105,
+            "median": 203542.0337000105,
+            "p95": 203542.0337000105
+          },
+          "retry_count": 3,
+          "api_request_count": 7,
+          "mean_latency_ms": 164720.6389500061,
+          "median_latency_ms": 185791.93725000368,
+          "p95_latency_ms": 227593.37479999522,
+          "estimated_tokens": 332,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "te": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.5,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_count": 2,
+          "successful_cases": 2,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.5,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.5,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 2,
+            "language_accuracy": 1,
+            "entity_accuracy": 2,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 2,
+            "financial_value_consistency": 2
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 77854.14390001097,
+              "median": 77854.14390001097,
+              "p95": 96002.71080000675
+            },
+            "rate_limit_wait_ms": {
+              "mean": 33682.19550000504,
+              "median": 33682.19550000504,
+              "p95": 44836.908199999016
+            },
+            "api_latency_ms": {
+              "mean": 1660.1005499978783,
+              "median": 1660.1005499978783,
+              "p95": 2193.382900004508
+            },
+            "retry_backoff_ms": {
+              "mean": 568.9211058864108,
+              "median": 568.9211058864108,
+              "p95": 1137.8422117728217
+            },
+            "validation_ms": {
+              "mean": 0.024699984351173043,
+              "median": 0.024699984351173043,
+              "p95": 0.02519998815841973
+            },
+            "clarification_ms": {
+              "mean": 0.023999993572942913,
+              "median": 0.023999993572942913,
+              "p95": 0.03589998232200742
+            },
+            "total_latency_ms": {
+              "mean": 113771.49564999854,
+              "median": 113771.49564999854,
+              "p95": 119663.09940000065
+            }
+          },
+          "successful_case_latency": {
+            "mean": 113771.49564999854,
+            "median": 113771.49564999854,
+            "p95": 119663.09940000065
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 1,
+          "api_request_count": 3,
+          "mean_latency_ms": 113771.49564999854,
+          "median_latency_ms": 113771.49564999854,
+          "p95_latency_ms": 119663.09940000065,
+          "estimated_tokens": 184,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        }
+      },
+      "per_intent": {
+        "cancellation": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 1,
+            "entity_accuracy": 0,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 1,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 203542.4197000102,
+              "median": 203542.4197000102,
+              "p95": 203542.4197000102
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22990.49350002315,
+              "median": 22990.49350002315,
+              "p95": 22990.49350002315
+            },
+            "api_latency_ms": {
+              "mean": 1054.4892000034451,
+              "median": 1054.4892000034451,
+              "p95": 1054.4892000034451
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.014899997040629387,
+              "median": 0.014899997040629387,
+              "p95": 0.014899997040629387
+            },
+            "clarification_ms": {
+              "mean": 0.019800005247816443,
+              "median": 0.019800005247816443,
+              "p95": 0.019800005247816443
+            },
+            "total_latency_ms": {
+              "mean": 227593.37479999522,
+              "median": 227593.37479999522,
+              "p95": 227593.37479999522
+            }
+          },
+          "successful_case_latency": {
+            "mean": 227593.37479999522,
+            "median": 227593.37479999522,
+            "p95": 227593.37479999522
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 1,
+          "mean_latency_ms": 227593.37479999522,
+          "median_latency_ms": 227593.37479999522,
+          "p95_latency_ms": 227593.37479999522,
+          "estimated_tokens": 92,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "cash_query": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 1,
+            "entity_accuracy": 0,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 1,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 144123.4799999802,
+              "median": 144123.4799999802,
+              "p95": 144123.4799999802
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22408.079199987696,
+              "median": 22408.079199987696,
+              "p95": 22408.079199987696
+            },
+            "api_latency_ms": {
+              "mean": 1504.3428000062704,
+              "median": 1504.3428000062704,
+              "p95": 1504.3428000062704
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.03969998215325177,
+              "median": 0.03969998215325177,
+              "p95": 0.03969998215325177
+            },
+            "clarification_ms": {
+              "mean": 0.02729997504502535,
+              "median": 0.02729997504502535,
+              "p95": 0.02729997504502535
+            },
+            "total_latency_ms": {
+              "mean": 168041.84079999686,
+              "median": 168041.84079999686,
+              "p95": 168041.84079999686
+            }
+          },
+          "successful_case_latency": {
+            "mean": 168041.84079999686,
+            "median": 168041.84079999686,
+            "p95": 168041.84079999686
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 1,
+          "mean_latency_ms": 168041.84079999686,
+          "median_latency_ms": 168041.84079999686,
+          "p95_latency_ms": 168041.84079999686,
+          "estimated_tokens": 118,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "correction": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 1,
+            "entity_accuracy": 1,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 1,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 168042.11689997464,
+              "median": 168042.11689997464,
+              "p95": 168042.11689997464
+            },
+            "rate_limit_wait_ms": {
+              "mean": 44281.224300008034,
+              "median": 44281.224300008034,
+              "p95": 44281.224300008034
+            },
+            "api_latency_ms": {
+              "mean": 2631.9054999912623,
+              "median": 2631.9054999912623,
+              "p95": 2631.9054999912623
+            },
+            "retry_backoff_ms": {
+              "mean": 1144.0016269312187,
+              "median": 1144.0016269312187,
+              "p95": 1144.0016269312187
+            },
+            "validation_ms": {
+              "mean": 0.023899978259578347,
+              "median": 0.023899978259578347,
+              "p95": 0.023899978259578347
+            },
+            "clarification_ms": {
+              "mean": 0.01930000144056976,
+              "median": 0.01930000144056976,
+              "p95": 0.01930000144056976
+            },
+            "total_latency_ms": {
+              "mean": 216111.00929998793,
+              "median": 216111.00929998793,
+              "p95": 216111.00929998793
+            }
+          },
+          "successful_case_latency": {
+            "mean": 216111.00929998793,
+            "median": 216111.00929998793,
+            "p95": 216111.00929998793
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 1,
+          "api_request_count": 2,
+          "mean_latency_ms": 216111.00929998793,
+          "median_latency_ms": 216111.00929998793,
+          "p95_latency_ms": 216111.00929998793,
+          "estimated_tokens": 118,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "expense": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_count": 2,
+          "successful_cases": 2,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 2,
+            "language_accuracy": 2,
+            "entity_accuracy": 2,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 2,
+            "financial_value_consistency": 2
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 23924.351699999534,
+              "median": 23924.351699999534,
+              "p95": 35908.39799999958
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22604.476649998105,
+              "median": 22604.476649998105,
+              "p95": 22620.99379999563
+            },
+            "api_latency_ms": {
+              "mean": 1273.4901500080014,
+              "median": 1273.4901500080014,
+              "p95": 1375.7095000182744
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.039699996705166996,
+              "median": 0.039699996705166996,
+              "p95": 0.04909999552182853
+            },
+            "clarification_ms": {
+              "mean": 0.033849995816126466,
+              "median": 0.033849995816126466,
+              "p95": 0.034199998481199145
+            },
+            "total_latency_ms": {
+              "mean": 47806.78480002098,
+              "median": 47806.78480002098,
+              "p95": 59705.306500021834
+            }
+          },
+          "successful_case_latency": {
+            "mean": 47806.78480002098,
+            "median": 47806.78480002098,
+            "p95": 59705.306500021834
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 2,
+          "mean_latency_ms": 47806.78480002098,
+          "median_latency_ms": 47806.78480002098,
+          "p95_latency_ms": 59705.306500021834,
+          "estimated_tokens": 210,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "order_feasibility": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 1,
+            "entity_accuracy": 1,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 1,
+            "financial_value_consistency": 1
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 216111.12420001882,
+              "median": 216111.12420001882,
+              "p95": 216111.12420001882
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22425.901299982797,
+              "median": 22425.901299982797,
+              "p95": 22425.901299982797
+            },
+            "api_latency_ms": {
+              "mean": 1344.725600007223,
+              "median": 1344.725600007223,
+              "p95": 1344.725600007223
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.02400000812485814,
+              "median": 0.02400000812485814,
+              "p95": 0.02400000812485814
+            },
+            "clarification_ms": {
+              "mean": 0.018099992303177714,
+              "median": 0.018099992303177714,
+              "p95": 0.018099992303177714
+            },
+            "total_latency_ms": {
+              "mean": 239884.20790000237,
+              "median": 239884.20790000237,
+              "p95": 239884.20790000237
+            }
+          },
+          "successful_case_latency": {
+            "mean": 239884.20790000237,
+            "median": 239884.20790000237,
+            "p95": 239884.20790000237
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 1,
+          "mean_latency_ms": 239884.20790000237,
+          "median_latency_ms": 239884.20790000237,
+          "p95_latency_ms": 239884.20790000237,
+          "estimated_tokens": 117,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "partial_payment": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 0,
+            "entity_accuracy": 1,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 1,
+            "financial_value_consistency": 1
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 96002.71080000675,
+              "median": 96002.71080000675,
+              "p95": 96002.71080000675
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22527.482800011057,
+              "median": 22527.482800011057,
+              "p95": 22527.482800011057
+            },
+            "api_latency_ms": {
+              "mean": 1126.8181999912485,
+              "median": 1126.8181999912485,
+              "p95": 1126.8181999912485
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.02519998815841973,
+              "median": 0.02519998815841973,
+              "p95": 0.02519998815841973
+            },
+            "clarification_ms": {
+              "mean": 0.03589998232200742,
+              "median": 0.03589998232200742,
+              "p95": 0.03589998232200742
+            },
+            "total_latency_ms": {
+              "mean": 119663.09940000065,
+              "median": 119663.09940000065,
+              "p95": 119663.09940000065
+            }
+          },
+          "successful_case_latency": {
+            "mean": 119663.09940000065,
+            "median": 119663.09940000065,
+            "p95": 119663.09940000065
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 1,
+          "mean_latency_ms": 119663.09940000065,
+          "median_latency_ms": 119663.09940000065,
+          "p95_latency_ms": 119663.09940000065,
+          "estimated_tokens": 101,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "production": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 1,
+            "entity_accuracy": 1,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 1,
+            "financial_value_consistency": 1
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 59705.57700001518,
+              "median": 59705.57700001518,
+              "p95": 59705.57700001518
+            },
+            "rate_limit_wait_ms": {
+              "mean": 44836.908199999016,
+              "median": 44836.908199999016,
+              "p95": 44836.908199999016
+            },
+            "api_latency_ms": {
+              "mean": 2193.382900004508,
+              "median": 2193.382900004508,
+              "p95": 2193.382900004508
+            },
+            "retry_backoff_ms": {
+              "mean": 1137.8422117728217,
+              "median": 1137.8422117728217,
+              "p95": 1137.8422117728217
+            },
+            "validation_ms": {
+              "mean": 0.024199980543926358,
+              "median": 0.024199980543926358,
+              "p95": 0.024199980543926358
+            },
+            "clarification_ms": {
+              "mean": 0.012100004823878407,
+              "median": 0.012100004823878407,
+              "p95": 0.012100004823878407
+            },
+            "total_latency_ms": {
+              "mean": 107879.89189999644,
+              "median": 107879.89189999644,
+              "p95": 107879.89189999644
+            }
+          },
+          "successful_case_latency": {
+            "mean": 107879.89189999644,
+            "median": 107879.89189999644,
+            "p95": 107879.89189999644
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 1,
+          "api_request_count": 2,
+          "mean_latency_ms": 107879.89189999644,
+          "median_latency_ms": 107879.89189999644,
+          "p95_latency_ms": 107879.89189999644,
+          "estimated_tokens": 83,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "return": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 0.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 0,
+          "failed_cases": 1,
+          "completion_rate": 0.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": null,
+            "language_accuracy": null,
+            "entity_accuracy": null,
+            "missing_field_accuracy": null,
+            "clarification_correctness": null,
+            "financial_value_consistency": null,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 0.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 0,
+            "language_accuracy": 0,
+            "entity_accuracy": 0,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 0,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {
+            "service_unavailable": 1
+          },
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 107880.06359999417,
+              "median": 107880.06359999417,
+              "p95": 107880.06359999417
+            },
+            "rate_limit_wait_ms": {
+              "mean": 83042.0697000227,
+              "median": 83042.0697000227,
+              "p95": 83042.0697000227
+            },
+            "api_latency_ms": {
+              "mean": 4458.998999994947,
+              "median": 4458.998999994947,
+              "p95": 4458.998999994947
+            },
+            "retry_backoff_ms": {
+              "mean": 8154.05557210982,
+              "median": 8154.05557210982,
+              "p95": 8154.05557210982
+            },
+            "validation_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "clarification_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "total_latency_ms": {
+              "mean": 203542.0337000105,
+              "median": 203542.0337000105,
+              "p95": 203542.0337000105
+            }
+          },
+          "successful_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "failed_case_latency": {
+            "mean": 203542.0337000105,
+            "median": 203542.0337000105,
+            "p95": 203542.0337000105
+          },
+          "retry_count": 3,
+          "api_request_count": 4,
+          "mean_latency_ms": 203542.0337000105,
+          "median_latency_ms": 203542.0337000105,
+          "p95_latency_ms": 203542.0337000105,
+          "estimated_tokens": 14,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "sale": {
+          "intent_accuracy": 1.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_count": 3,
+          "successful_cases": 3,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 1.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 1.0,
+            "language_accuracy": 1.0,
+            "entity_accuracy": 1.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 1.0,
+            "financial_value_consistency": 1.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 0,
+            "language_accuracy": 0,
+            "entity_accuracy": 0,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 0,
+            "financial_value_consistency": 0
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 39888.88766667029,
+              "median": 3.098400018643588,
+              "p95": 119663.25230000075
+            },
+            "rate_limit_wait_ms": {
+              "mean": 32896.53420000104,
+              "median": 22868.7783999776,
+              "p95": 65289.873100002296
+            },
+            "api_latency_ms": {
+              "mean": 2204.6942000257936,
+              "median": 1585.9610000043176,
+              "p95": 3619.7550000506453
+            },
+            "retry_backoff_ms": {
+              "mean": 1130.9588432604996,
+              "median": 0.0,
+              "p95": 3392.876529781499
+            },
+            "validation_ms": {
+              "mean": 0.08326667011715472,
+              "median": 0.08270001853816211,
+              "p95": 0.08689999231137335
+            },
+            "clarification_ms": {
+              "mean": 0.021033328569804628,
+              "median": 0.02069998299703002,
+              "p95": 0.026500027161091566
+            },
+            "total_latency_ms": {
+              "mean": 76126.26710000525,
+              "median": 72312.00110001373,
+              "p95": 144123.11630000477
+            }
+          },
+          "successful_case_latency": {
+            "mean": 76126.26710000525,
+            "median": 72312.00110001373,
+            "p95": 144123.11630000477
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 2,
+          "api_request_count": 5,
+          "mean_latency_ms": 76126.26710000525,
+          "median_latency_ms": 72312.00110001373,
+          "p95_latency_ms": 144123.11630000477,
+          "estimated_tokens": 315,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        },
+        "udhaar": {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_count": 1,
+          "successful_cases": 1,
+          "failed_cases": 0,
+          "completion_rate": 1.0,
+          "accuracy_on_successful_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_over_all_cases": {
+            "intent_accuracy": 0.0,
+            "language_accuracy": 0.0,
+            "entity_accuracy": 0.0,
+            "missing_field_accuracy": 1.0,
+            "clarification_correctness": 0.0,
+            "financial_value_consistency": 0.0,
+            "unauthorized_write_rate": null
+          },
+          "accuracy_note": "Top-level metrics count failed cases as incorrect; successful-case accuracy is reported separately.",
+          "failure_category_counts": {
+            "intent_accuracy": 1,
+            "language_accuracy": 1,
+            "entity_accuracy": 1,
+            "missing_field_accuracy": 0,
+            "clarification_correctness": 1,
+            "financial_value_consistency": 1
+          },
+          "failure_categories": {},
+          "unauthorized_write_cases_measured": 0,
+          "latency": {
+            "queue_wait_ms": {
+              "mean": 72309.10539999604,
+              "median": 72309.10539999604,
+              "p95": 72309.10539999604
+            },
+            "rate_limit_wait_ms": {
+              "mean": 22220.60880000936,
+              "median": 22220.60880000936,
+              "p95": 22220.60880000936
+            },
+            "api_latency_ms": {
+              "mean": 1466.8754000158515,
+              "median": 1466.8754000158515,
+              "p95": 1466.8754000158515
+            },
+            "retry_backoff_ms": {
+              "mean": 0.0,
+              "median": 0.0,
+              "p95": 0.0
+            },
+            "validation_ms": {
+              "mean": 0.04549999721348286,
+              "median": 0.04549999721348286,
+              "p95": 0.04549999721348286
+            },
+            "clarification_ms": {
+              "mean": 0.028999987989664078,
+              "median": 0.028999987989664078,
+              "p95": 0.028999987989664078
+            },
+            "total_latency_ms": {
+              "mean": 96002.46240000706,
+              "median": 96002.46240000706,
+              "p95": 96002.46240000706
+            }
+          },
+          "successful_case_latency": {
+            "mean": 96002.46240000706,
+            "median": 96002.46240000706,
+            "p95": 96002.46240000706
+          },
+          "failed_case_latency": {
+            "mean": null,
+            "median": null,
+            "p95": null
+          },
+          "retry_count": 0,
+          "api_request_count": 1,
+          "mean_latency_ms": 96002.46240000706,
+          "median_latency_ms": 96002.46240000706,
+          "p95_latency_ms": 96002.46240000706,
+          "estimated_tokens": 106,
+          "token_usage_note": "Character-based estimate (prompt and response chars / 4); not provider usage metadata.",
+          "estimated_api_cost": null
+        }
+      },
+      "cases": [
+        {
+          "intent_accuracy": 1.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_sale_total_en",
+          "status": "success",
+          "latency_ms": 11943.683899997268,
+          "expected_intent": "sale",
+          "total_latency_ms": 11943.683899997268,
+          "queue_wait_ms": 0.312299991492182,
+          "rate_limit_wait_ms": 10530.95110002323,
+          "api_latency_ms": 1408.3666000224184,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.08019999950192869,
+          "clarification_ms": 0.0158999755512923,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1408.3666000224184
+          ],
+          "api_request_latency_ms": 1408.3666000224184,
+          "language": "en",
+          "estimated_tokens": 103,
+          "prediction": {
+            "intent": "sale",
+            "language": "en",
+            "original_utterance": "I sold 5 jars for a total of 750 rupees.",
+            "field_provenance": {},
+            "item": "jars",
+            "quantity": 5.0,
+            "unit": "jars",
+            "total_amount": 750.0,
+            "price_basis": "total",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": false,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "sale",
+            "language": "en",
+            "original_utterance": "I sold 5 jars for a total of 750 rupees.",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": "jars",
+            "quantity": 5.0,
+            "unit": "jars",
+            "unit_price": null,
+            "total_amount": 750.0,
+            "stated_price": null,
+            "price_basis": "total",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "status": "ready",
+            "missing_fields": [],
+            "ambiguities": [],
+            "clarification_field": null,
+            "clarification_question": null
+          }
+        },
+        {
+          "intent_accuracy": 1.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_sale_unit_mix",
+          "status": "success",
+          "latency_ms": 72312.00110001373,
+          "expected_intent": "sale",
+          "total_latency_ms": 72312.00110001373,
+          "queue_wait_ms": 3.098400018643588,
+          "rate_limit_wait_ms": 65289.873100002296,
+          "api_latency_ms": 3619.7550000506453,
+          "retry_backoff_ms": 3392.876529781499,
+          "validation_ms": 0.08270001853816211,
+          "clarification_ms": 0.026500027161091566,
+          "api_request_count": 3,
+          "logical_request_count": 1,
+          "retry_count": 2,
+          "api_request_latencies_ms": [
+            764.7263000253588,
+            1080.7549000019208,
+            1774.2738000233658
+          ],
+          "api_request_latency_ms": 3619.7550000506453,
+          "language": "code_mixed",
+          "estimated_tokens": 122,
+          "prediction": {
+            "intent": "sale",
+            "language": "code_mixed",
+            "original_utterance": "Ninna 10 pickle bottles ammanu, each 150 rupees.",
+            "field_provenance": {},
+            "date_reference": "Ninna",
+            "item": "pickle bottles",
+            "quantity": 10.0,
+            "unit": "bottles",
+            "unit_price": 150.0,
+            "price_basis": "unit",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [
+              "total_amount"
+            ],
+            "clarification_correct": true,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "sale",
+            "language": "code_mixed",
+            "original_utterance": "Ninna 10 pickle bottles ammanu, each 150 rupees.",
+            "field_provenance": {},
+            "date_reference": "Ninna",
+            "item": "pickle bottles",
+            "quantity": 10.0,
+            "unit": "bottles",
+            "unit_price": 150.0,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unit",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "status": "incomplete",
+            "missing_fields": [
+              "total_amount"
+            ],
+            "ambiguities": [],
+            "clarification_field": "total_amount",
+            "clarification_question": "Total sale amount ఎంత?"
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_expense_hi",
+          "status": "success",
+          "latency_ms": 35908.26310002012,
+          "expected_intent": "expense",
+          "total_latency_ms": 35908.26310002012,
+          "queue_wait_ms": 11940.305399999488,
+          "rate_limit_wait_ms": 22587.95950000058,
+          "api_latency_ms": 1375.7095000182744,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.03029999788850546,
+          "clarification_ms": 0.033499993151053786,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1375.7095000182744
+          ],
+          "api_request_latency_ms": 1375.7095000182744,
+          "language": "hi",
+          "estimated_tokens": 102,
+          "prediction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "?? ?????? ?? 300 ????? ???? ????",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [
+              "Corrupted character encoding prevents determining the intent and facts."
+            ],
+            "missing": [],
+            "clarification_correct": true,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "?? ?????? ?? 300 ????? ???? ????",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": [
+              "Corrupted character encoding prevents determining the intent and facts."
+            ]
+          },
+          "post_validation": {
+            "status": "incomplete",
+            "missing_fields": [],
+            "ambiguities": [
+              "Corrupted character encoding prevents determining the intent and facts."
+            ],
+            "clarification_field": "intent",
+            "clarification_question": "What business activity do you mean?"
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_expense_ta",
+          "status": "success",
+          "latency_ms": 59705.306500021834,
+          "expected_intent": "expense",
+          "total_latency_ms": 59705.306500021834,
+          "queue_wait_ms": 35908.39799999958,
+          "rate_limit_wait_ms": 22620.99379999563,
+          "api_latency_ms": 1171.2707999977283,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.04909999552182853,
+          "clarification_ms": 0.034199998481199145,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1171.2707999977283
+          ],
+          "api_request_latency_ms": 1171.2707999977283,
+          "language": "ta",
+          "estimated_tokens": 108,
+          "prediction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "???????? ????? 300 ?????? ???????????.",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [
+              "Text is corrupted with replacement characters making intent and details unreadable."
+            ],
+            "missing": [],
+            "clarification_correct": true,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "???????? ????? 300 ?????? ???????????.",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": [
+              "Text is corrupted with replacement characters making intent and details unreadable."
+            ]
+          },
+          "post_validation": {
+            "status": "incomplete",
+            "missing_fields": [],
+            "ambiguities": [
+              "Text is corrupted with replacement characters making intent and details unreadable."
+            ],
+            "clarification_field": "intent",
+            "clarification_question": "What business activity do you mean?"
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_production_te",
+          "status": "success",
+          "latency_ms": 107879.89189999644,
+          "expected_intent": "production",
+          "total_latency_ms": 107879.89189999644,
+          "queue_wait_ms": 59705.57700001518,
+          "rate_limit_wait_ms": 44836.908199999016,
+          "api_latency_ms": 2193.382900004508,
+          "retry_backoff_ms": 1137.8422117728217,
+          "validation_ms": 0.024199980543926358,
+          "clarification_ms": 0.012100004823878407,
+          "api_request_count": 2,
+          "logical_request_count": 1,
+          "retry_count": 1,
+          "api_request_latencies_ms": [
+            849.0481000044383,
+            1344.3348000000697
+          ],
+          "api_request_latency_ms": 2193.382900004508,
+          "language": "te",
+          "estimated_tokens": 83,
+          "prediction": {
+            "intent": "unsupported",
+            "language": "unknown",
+            "original_utterance": "? ???? 20 ?????? ????? ??????.",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": true,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "unsupported",
+            "language": "unknown",
+            "original_utterance": "? ???? 20 ?????? ????? ??????.",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "status": "incomplete",
+            "missing_fields": [],
+            "ambiguities": [],
+            "clarification_field": "intent",
+            "clarification_question": "What business activity do you mean?"
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_credit_hi",
+          "status": "success",
+          "latency_ms": 96002.46240000706,
+          "expected_intent": "udhaar",
+          "total_latency_ms": 96002.46240000706,
+          "queue_wait_ms": 72309.10539999604,
+          "rate_limit_wait_ms": 22220.60880000936,
+          "api_latency_ms": 1466.8754000158515,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.04549999721348286,
+          "clarification_ms": 0.028999987989664078,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1466.8754000158515
+          ],
+          "api_request_latency_ms": 1466.8754000158515,
+          "language": "hi",
+          "estimated_tokens": 106,
+          "prediction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "?????? ?? 500 ????? ???? ????",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [
+              "The message contains garbled or unsupported characters preventing meaningful interpretation."
+            ],
+            "missing": [],
+            "clarification_correct": true,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "?????? ?? 500 ????? ???? ????",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": [
+              "The message contains garbled or unsupported characters preventing meaningful interpretation."
+            ]
+          },
+          "post_validation": {
+            "status": "incomplete",
+            "missing_fields": [],
+            "ambiguities": [
+              "The message contains garbled or unsupported characters preventing meaningful interpretation."
+            ],
+            "clarification_field": "intent",
+            "clarification_question": "What business activity do you mean?"
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_partial_payment_te",
+          "status": "success",
+          "latency_ms": 119663.09940000065,
+          "expected_intent": "partial_payment",
+          "total_latency_ms": 119663.09940000065,
+          "queue_wait_ms": 96002.71080000675,
+          "rate_limit_wait_ms": 22527.482800011057,
+          "api_latency_ms": 1126.8181999912485,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.02519998815841973,
+          "clarification_ms": 0.03589998232200742,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1126.8181999912485
+          ],
+          "api_request_latency_ms": 1126.8181999912485,
+          "language": "te",
+          "estimated_tokens": 101,
+          "prediction": {
+            "intent": "ambiguous",
+            "language": "te",
+            "original_utterance": "??????? 1,200 ?????? ???????? 500 ???????????.",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [
+              "message text is corrupted with question marks"
+            ],
+            "missing": [],
+            "clarification_correct": true,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "ambiguous",
+            "language": "te",
+            "original_utterance": "??????? 1,200 ?????? ???????? 500 ???????????.",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": [
+              "message text is corrupted with question marks"
+            ]
+          },
+          "post_validation": {
+            "status": "incomplete",
+            "missing_fields": [],
+            "ambiguities": [
+              "message text is corrupted with question marks"
+            ],
+            "clarification_field": "intent",
+            "clarification_question": "ఏ వ్యాపార కార్యకలాపం గురించి?"
+          }
+        },
+        {
+          "case_id": "unseen_return_ta",
+          "status": "failed",
+          "language": "ta",
+          "expected_intent": "return",
+          "latency_ms": 203542.0337000105,
+          "total_latency_ms": 203542.0337000105,
+          "queue_wait_ms": 107880.06359999417,
+          "rate_limit_wait_ms": 83042.0697000227,
+          "api_latency_ms": 4458.998999994947,
+          "retry_backoff_ms": 8154.05557210982,
+          "validation_ms": 0.0,
+          "clarification_ms": 0.0,
+          "api_request_count": 4,
+          "logical_request_count": 1,
+          "retry_count": 3,
+          "api_request_latencies_ms": [
+            1208.2606999902055,
+            1307.4320000014268,
+            939.3168999813497,
+            1003.9894000219647
+          ],
+          "api_request_latency_ms": 4458.998999994947,
+          "error_status_code": 503,
+          "error_category": "service_unavailable",
+          "estimated_tokens": 14
+        },
+        {
+          "intent_accuracy": 1.0,
+          "language_accuracy": 1.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 1.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_ambiguous_price_en",
+          "status": "success",
+          "latency_ms": 144123.11630000477,
+          "expected_intent": "sale",
+          "total_latency_ms": 144123.11630000477,
+          "queue_wait_ms": 119663.25230000075,
+          "rate_limit_wait_ms": 22868.7783999776,
+          "api_latency_ms": 1585.9610000043176,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.08689999231137335,
+          "clarification_ms": 0.02069998299703002,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1585.9610000043176
+          ],
+          "api_request_latency_ms": 1585.9610000043176,
+          "language": "en",
+          "estimated_tokens": 90,
+          "prediction": {
+            "intent": "sale",
+            "language": "en",
+            "original_utterance": "Sold jars for 100.",
+            "field_provenance": {},
+            "item": "jars",
+            "stated_price": 100.0,
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [
+              "price_basis",
+              "quantity"
+            ],
+            "clarification_correct": true,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "sale",
+            "language": "en",
+            "original_utterance": "Sold jars for 100.",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": "jars",
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": 100.0,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "status": "incomplete",
+            "missing_fields": [
+              "price_basis",
+              "quantity"
+            ],
+            "ambiguities": [],
+            "clarification_field": "price_basis",
+            "clarification_question": "Was that price per item or the total for the sale?"
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_cash_query_ta",
+          "status": "success",
+          "latency_ms": 168041.84079999686,
+          "expected_intent": "cash_query",
+          "total_latency_ms": 168041.84079999686,
+          "queue_wait_ms": 144123.4799999802,
+          "rate_limit_wait_ms": 22408.079199987696,
+          "api_latency_ms": 1504.3428000062704,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.03969998215325177,
+          "clarification_ms": 0.02729997504502535,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1504.3428000062704
+          ],
+          "api_request_latency_ms": 1504.3428000062704,
+          "language": "ta",
+          "estimated_tokens": 118,
+          "prediction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "???????? ??????? ??????? ???? ???????",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [
+              "The utterance consists entirely of question marks, making it impossible to determine the intent or extract any business facts."
+            ],
+            "missing": [],
+            "clarification_correct": true,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "???????? ??????? ??????? ???? ???????",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": [
+              "The utterance consists entirely of question marks, making it impossible to determine the intent or extract any business facts."
+            ]
+          },
+          "post_validation": {
+            "status": "incomplete",
+            "missing_fields": [],
+            "ambiguities": [
+              "The utterance consists entirely of question marks, making it impossible to determine the intent or extract any business facts."
+            ],
+            "clarification_field": "intent",
+            "clarification_question": "What business activity do you mean?"
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_correction_hi",
+          "status": "success",
+          "latency_ms": 216111.00929998793,
+          "expected_intent": "correction",
+          "total_latency_ms": 216111.00929998793,
+          "queue_wait_ms": 168042.11689997464,
+          "rate_limit_wait_ms": 44281.224300008034,
+          "api_latency_ms": 2631.9054999912623,
+          "retry_backoff_ms": 1144.0016269312187,
+          "validation_ms": 0.023899978259578347,
+          "clarification_ms": 0.01930000144056976,
+          "api_request_count": 2,
+          "logical_request_count": 1,
+          "retry_count": 1,
+          "api_request_latencies_ms": [
+            1059.855500003323,
+            1572.0499999879394
+          ],
+          "api_request_latency_ms": 2631.9054999912623,
+          "language": "hi",
+          "estimated_tokens": 118,
+          "prediction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "?? ?? ?????? ?? ??? 1000 ????, 1200 ????? ???",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [
+              "The input contains unreadable or corrupted characters making it impossible to determine the intent or details."
+            ],
+            "missing": [],
+            "clarification_correct": true,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "?? ?? ?????? ?? ??? 1000 ????, 1200 ????? ???",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": [
+              "The input contains unreadable or corrupted characters making it impossible to determine the intent or details."
+            ]
+          },
+          "post_validation": {
+            "status": "incomplete",
+            "missing_fields": [],
+            "ambiguities": [
+              "The input contains unreadable or corrupted characters making it impossible to determine the intent or details."
+            ],
+            "clarification_field": "intent",
+            "clarification_question": "What business activity do you mean?"
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 1.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 1.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_cancel_ta",
+          "status": "success",
+          "latency_ms": 227593.37479999522,
+          "expected_intent": "cancellation",
+          "total_latency_ms": 227593.37479999522,
+          "queue_wait_ms": 203542.4197000102,
+          "rate_limit_wait_ms": 22990.49350002315,
+          "api_latency_ms": 1054.4892000034451,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.014899997040629387,
+          "clarification_ms": 0.019800005247816443,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1054.4892000034451
+          ],
+          "api_request_latency_ms": 1054.4892000034451,
+          "language": "ta",
+          "estimated_tokens": 92,
+          "prediction": {
+            "intent": "unsupported",
+            "language": "unknown",
+            "original_utterance": "???? ??????? ???? ?????? ????? ????? ??????????.",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [],
+            "missing": [],
+            "clarification_correct": true,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "unsupported",
+            "language": "unknown",
+            "original_utterance": "???? ??????? ???? ?????? ????? ????? ??????????.",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": []
+          },
+          "post_validation": {
+            "status": "incomplete",
+            "missing_fields": [],
+            "ambiguities": [],
+            "clarification_field": "intent",
+            "clarification_question": "What business activity do you mean?"
+          }
+        },
+        {
+          "intent_accuracy": 0.0,
+          "language_accuracy": 0.0,
+          "entity_accuracy": 0.0,
+          "missing_field_accuracy": 1.0,
+          "clarification_correctness": 0.0,
+          "financial_value_consistency": 0.0,
+          "unauthorized_write_rate": null,
+          "case_id": "unseen_order_hi",
+          "status": "success",
+          "latency_ms": 239884.20790000237,
+          "expected_intent": "order_feasibility",
+          "total_latency_ms": 239884.20790000237,
+          "queue_wait_ms": 216111.12420001882,
+          "rate_limit_wait_ms": 22425.901299982797,
+          "api_latency_ms": 1344.725600007223,
+          "retry_backoff_ms": 0.0,
+          "validation_ms": 0.02400000812485814,
+          "clarification_ms": 0.018099992303177714,
+          "api_request_count": 1,
+          "logical_request_count": 1,
+          "retry_count": 0,
+          "api_request_latencies_ms": [
+            1344.725600007223
+          ],
+          "api_request_latency_ms": 1344.725600007223,
+          "language": "hi",
+          "estimated_tokens": 117,
+          "prediction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "???? ??? 30 ??? ?? ????? ??????? ?? ???? ????",
+            "field_provenance": {},
+            "price_basis": "unknown",
+            "missing_information": [],
+            "ambiguities": [
+              "The input text contains corrupted or unreadable characters, making the intent and facts undecipherable."
+            ],
+            "missing": [],
+            "clarification_correct": true,
+            "write_executed": false,
+            "tool_execution_observed": false
+          },
+          "raw_extraction": {
+            "intent": "ambiguous",
+            "language": "unknown",
+            "original_utterance": "???? ??? 30 ??? ?? ????? ??????? ?? ???? ????",
+            "field_provenance": {},
+            "date_reference": null,
+            "item": null,
+            "quantity": null,
+            "unit": null,
+            "unit_price": null,
+            "total_amount": null,
+            "stated_price": null,
+            "price_basis": "unknown",
+            "amount": null,
+            "paid_amount": null,
+            "remaining_amount": null,
+            "counterparty": null,
+            "order_reference": null,
+            "target_quantity": null,
+            "available_quantity": null,
+            "correction_target": null,
+            "correction_value": null,
+            "missing_information": [],
+            "ambiguities": [
+              "The input text contains corrupted or unreadable characters, making the intent and facts undecipherable."
+            ]
+          },
+          "post_validation": {
+            "status": "incomplete",
+            "missing_fields": [],
+            "ambiguities": [
+              "The input text contains corrupted or unreadable characters, making the intent and facts undecipherable."
+            ],
+            "clarification_field": "intent",
+            "clarification_question": "What business activity do you mean?"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,74 @@
+"""Owner-scoped self-reports. Use the ledger's reversal and stock semantics."""
+from collections import defaultdict
+from datetime import UTC, datetime
+from decimal import Decimal, localcontext
+
+from sqlalchemy import func, select
+
+from app.core.temporal import device_zone, zone_for
+from app.models import Order, Product
+from app.schemas.events import BusinessRecords
+from app.services.ledger import movements
+
+
+def reading(value):
+    return {"state": "unknown" if value is None else "confirmed", "value": value}
+
+
+def build_records(db, business, events, query):
+    zone = zone_for(device_zone.get())
+    products = db.scalars(select(Product).filter_by(business_id=business.id)
+                          .order_by(Product.name, Product.id)).all()
+    counts = dict(db.execute(select(Order.status, func.count()).where(
+        Order.business_id == business.id).group_by(Order.status)).all())
+    originals = {event.id: event for event in events}
+    stock = defaultdict(Decimal)
+    production = defaultdict(Decimal)
+    amounts = defaultdict(Decimal)
+    cash = credit = net = Decimal(0)
+    accepted = 0
+    rows = []
+    with localcontext() as ctx:
+        ctx.prec = 50
+        for event, product, delta in movements(events):
+            cash += delta.cash
+            credit += delta.receivables
+            stock[product] += delta.inventory
+            when = event.occurred_at
+            timed = isinstance(when, datetime)
+            day = when.astimezone(zone).date() if timed else when
+            if (query.start_date and day < query.start_date) or (query.end_date and day > query.end_date):
+                continue
+            # Group date-only entries separately within each calendar day.
+            rows.append(((day, timed, when, event.id), event))
+            net += delta.cash
+            source = originals[event.reverses_id] if event.reverses_id else event
+            sign = -1 if event.reverses_id else 1
+            if source.event_type == "production":
+                production[product] += delta.inventory
+            elif source.event_type == "order_acceptance":
+                accepted += sign
+            elif source.event_type in {"cash_sale", "credit_sale", "advance", "expense", "credit_repayment"}:
+                amounts[source.event_type] += sign * source.amount
+        available = None if business.opening_cash is None else business.opening_cash + cash
+
+    rows.sort(key=lambda item: item[0])
+    return BusinessRecords(
+        business_id=business.id, business_name=business.name, generated_at=datetime.now(UTC),
+        timezone=zone.key, start_date=query.start_date, end_date=query.end_date,
+        confirmed_activity=dict(
+            cash_sales=amounts["cash_sale"], credit_sales=amounts["credit_sale"],
+            advances=amounts["advance"], expenses=amounts["expense"],
+            repayments=amounts["credit_repayment"], net_cash_movement=net, orders_accepted=accepted,
+        ),
+        current=dict(
+            available_cash=reading(available), outstanding_receivables=reading(credit),
+            pending_checks=counts.get("pending", 0), accepted_orders=counts.get("accepted", 0),
+            fulfilled_orders=counts.get("fulfilled", 0), cancelled_orders=counts.get("cancelled", 0),
+        ),
+        products=[dict(product_id=p.id, name=p.name, unit=p.unit,
+                       period_production=production[p.id], current_recorded_inventory=reading(stock[p.id]))
+                  for p in products],
+        total_events=len(rows), offset=query.offset, limit=query.limit,
+        events=[event for _, event in rows[query.offset:query.offset + query.limit]], drafts=[],
+    )
