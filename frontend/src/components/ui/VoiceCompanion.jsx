@@ -7,18 +7,18 @@ const patterns = {
   responding: { duration: 1, scales: [1, 0.65, 1.3, 0.5, 1] },
 }
 
-export default function VoiceCompanion({ state = 'idle' }) {
+export default function VoiceCompanion({ state = 'idle', children }) {
   const reduced = useReducedMotion()
   const { duration, scales } = patterns[state]
 
   return (
-    <motion.div
+    <motion.span
       aria-hidden="true"
       className="grid aspect-square w-full place-items-center rounded-full bg-primary ring-8 ring-canvas/70 shadow-panel"
       animate={{ scale: reduced ? 1 : [1, 1.035, 1] }}
       transition={reduced ? { duration: 0 } : { duration: 4, repeat: Infinity }}
     >
-      <div className="flex h-full items-center justify-center gap-[6%] w-full">
+      {children ?? <span className="flex h-full items-center justify-center gap-[6%] w-full">
         {[12, 25, 39, 25, 12].map((height, i) => (
           <motion.span
             key={i}
@@ -28,7 +28,7 @@ export default function VoiceCompanion({ state = 'idle' }) {
             transition={reduced ? { duration: 0 } : { duration, delay: i * 0.1, repeat: Infinity }}
           />
         ))}
-      </div>
-    </motion.div>
+      </span>}
+    </motion.span>
   )
 }

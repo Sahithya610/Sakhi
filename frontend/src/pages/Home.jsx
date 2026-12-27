@@ -27,7 +27,6 @@ function FeatureArt({ name }) {
 }
 
 export default function Home({ navigate }) {
-  const openUnderstand = () => navigate('Understand')
 
   return (
     <div className="grid gap-8 motion-safe:animate-[arrive_350ms_ease-out]">
@@ -38,8 +37,8 @@ export default function Home({ navigate }) {
           </h1>
           <p className="mt-3 max-w-sm text-lg">What happened in your business today? Start with a few words.</p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Button onClick={openUnderstand}><Mic size={19} aria-hidden="true" />Talk to SAKHI</Button>
-            <Button variant="secondary" onClick={openUnderstand}><Keyboard size={19} aria-hidden="true" />Type instead</Button>
+            <Button onClick={() => navigate('Understand', 'voice')}><Mic size={19} aria-hidden="true" />Talk to SAKHI</Button>
+            <Button variant="secondary" onClick={() => navigate('Understand', 'text')}><Keyboard size={19} aria-hidden="true" />Type instead</Button>
           </div>
         </div>
         <div className="hero-art mx-auto w-full max-w-60 self-end md:mt-3 md:max-w-80">
