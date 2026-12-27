@@ -1,5 +1,24 @@
 import { getApiBaseUrl } from '../config/api.js'
 
+// Each session gets a distinct object, even if the same person signs in again.
+let session
+let sessionIssue
+
+export function setApiSession(csrfToken) {
+  session = csrfToken ? { csrfToken } : undefined
+}
+
+export function hasApiSession() {
+  return Boolean(session)
+}
+
+export function watchSessionIssues(listener) {
+  sessionIssue = listener
+  return () => {
+    if (sessionIssue === listener) sessionIssue = undefined
+  }
+}
+
 export class ApiError extends Error {
   constructor(status, code, message, details = [], retryAfter = null) {
     super(message)
@@ -11,11 +30,32 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(path, { method = 'GET', body, csrfToken, signal } = {}) {
+export async function apiRequest(path, options = {}) {
+  // Login and restoration manage their own errors. Private results belong
+  // only to the session that initiated the request.
+  const owner = options.public ? undefined : session
+  if (!options.public && !owner) throw new ApiError(401, 'unauthorized', 'Sign in to continue.')
+  let result
+  try {
+    result = await send(path, options, owner)
+  } catch (error) {
+    if (owner && owner !== session) throw new ApiError(0, 'stale_session', 'Session changed.')
+    if (owner && !options.signal?.aborted && (error.status === 401 || error.status === 403)) {
+      setApiSession(null)
+      if (path !== '/auth/logout') sessionIssue?.(error.status)
+    }
+    throw error
+  }
+  if (owner && owner !== session) throw new ApiError(0, 'stale_session', 'Session changed.')
+  return result
+}
+
+async function send(path, { method = 'GET', body, signal, timezone }, owner) {
   const url = getApiBaseUrl() + path
   const headers = {}
+  if (timezone) headers['X-Timezone'] = timezone
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  if (csrfToken) headers['X-CSRF-Token'] = csrfToken
+  if (owner && method !== 'GET') headers['X-CSRF-Token'] = owner.csrfToken
 
   let response
   try {

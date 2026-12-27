@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { createAuthFlow } from '../features/auth/authFlow'
 import Verified from '../features/auth/Verified'
 import { ArrowLeft, ShieldCheck } from 'lucide-react'
 import AuthSubmit from '../components/ui/AuthSubmit'
@@ -8,19 +7,10 @@ import Header from '../components/layout/Header'
 import steps from '../assets/sakhi-dream-steps.gif'
 import still from '../assets/sakhi-dream-steps-still.png'
 
-export default function MobileAuth({ locale, onLocaleChange, onBack, connected = false }) {
+export default function MobileAuth({ locale, onLocaleChange, onBack, connected = false, session, flow }) {
   const [number, setNumber] = useState('')
   const [touched, setTouched] = useState(false)
-  const [session, setSession] = useState({})
   const { challenge, identity, pending, error } = session
-  const [flow] = useState(() => createAuthFlow(next => {
-    setSession(next)
-    if (next.identity) {
-      setNumber('')
-      setTouched(false)
-    }
-  }))
-  useEffect(() => flow.cancel, [flow])
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [challenge, identity])
@@ -46,6 +36,9 @@ export default function MobileAuth({ locale, onLocaleChange, onBack, connected =
   return (
     <div className="mx-auto flex min-h-svh max-w-6xl flex-col px-4 pb-8 sm:px-8">
       <Header compact locale={locale} onLocaleChange={onLocaleChange} />
+      {session.expired && <p role="alert" className="text-center font-bold text-action">
+        Your session has ended. Sign in again to continue.
+      </p>}
       {!identity && <button type="button" disabled={Boolean(pending)} onClick={showCode ? changeNumber : onBack}
         className="flex min-h-12 cursor-pointer items-center gap-2 self-start rounded-full px-2 font-bold hover:text-action">
         <ArrowLeft size={20} aria-hidden="true" /> Back

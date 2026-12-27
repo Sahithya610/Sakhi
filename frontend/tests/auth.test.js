@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { getApiBaseUrl } from '../src/config/api.js'
-import { ApiError } from '../src/services/api.js'
+import { ApiError, apiRequest, hasApiSession, watchSessionIssues } from '../src/services/api.js'
 import { requestOtp, verifyOtp, getCurrentUser, logout } from '../src/services/auth.js'
 import { requestChallenge, requestErrorMessage } from '../src/features/auth/requestChallenge.js'
 import { remainingSeconds } from '../src/utils/verification.js'
-import { createAuthFlow } from '../src/features/auth/authFlow.js'
+import { createAuthFlow, startSessionCheck } from '../src/features/auth/authFlow.js'
 
 const base = 'http://127.0.0.1:8000/api/v1/auth'
 const challenge = {
@@ -76,6 +76,142 @@ function availableChallenge() {
     expires_at: new Date(Date.now() + 60000).toISOString() }
 }
 
+const signedIn = {
+  status: 'authenticated',
+  identity: { user_id: identity.user_id, display_name: identity.display_name, onboarding_required: true, expires_at: identity.expires_at },
+}
+
+test('protected 401 ends the session but a network error does not', async t => {
+  const { flow, current } = demoFlow()
+  t.after(watchSessionIssues(flow.handleIssue))
+  mockRequests(t, Response.json(identity), new TypeError(), new Response(null, { status: 401 }))
+  await flow.restore()
+  await assert.rejects(apiRequest('/businesses/me'), { code: 'network_error' })
+  assert.deepEqual(current(), signedIn)
+  await assert.rejects(apiRequest('/businesses/me'), { status: 401 })
+  assert.deepEqual(current(), { status: 'guest', expired: true })
+  assert.equal(hasApiSession(), false)
+})
+
+test('a forbidden write refreshes CSRF without replaying the mutation', async t => {
+  const { flow, current } = demoFlow()
+  t.after(watchSessionIssues(flow.handleIssue))
+  const calls = mockRequests(t, Response.json(identity), new Response(null, { status: 403 }),
+    Response.json({ ...identity, csrf_token: 'fresh' }), new Response(null, { status: 204 }))
+  await flow.restore()
+  await assert.rejects(apiRequest('/businesses/me/opening-cash', { method: 'PUT' }), { status: 403 })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(current().status, 'authenticated')
+  assert.equal(calls[1].headers['X-CSRF-Token'], identity.csrf_token)
+  assert.equal(calls[2].url, base + '/me')
+  await flow.signOut()
+  assert.equal(calls[3].headers['X-CSRF-Token'], 'fresh')
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'PUT', 'GET', 'POST'])
+})
+
+test('logout blocks duplicates, refreshes after 403 and requires a deliberate retry', async t => {
+  const { flow, current } = demoFlow()
+  const calls = mockRequests(t, Response.json(identity), new Response(null, { status: 403 }),
+    Response.json(identity), new Response(null, { status: 204 }))
+  await flow.restore()
+  await Promise.all([flow.signOut(), flow.signOut()])
+  assert.equal(calls.length, 3)
+  assert.ok(current().error)
+  assert.equal(current().status, 'authenticated')
+  await flow.signOut()
+  assert.equal(current().status, 'guest')
+  assert.equal(hasApiSession(), false)
+})
+
+test('late private data, old timers and late 401 cannot affect a subsequent session', async t => {
+  const { flow, current } = demoFlow()
+  t.after(watchSessionIssues(flow.handleIssue))
+  const read = Promise.withResolvers()
+  const denied = Promise.withResolvers()
+  mockRequests(t, Response.json(identity), read.promise, denied.promise,
+    new Response(null, { status: 204 }), Response.json(identity))
+  await flow.restore()
+  const old = current().identity
+  const data = apiRequest('/businesses/me')
+  const stale = apiRequest('/products')
+  await flow.signOut()
+  await flow.restore()
+  flow.expire(old)
+  read.resolve(Response.json({}))
+  denied.resolve(new Response(null, { status: 401 }))
+  await assert.rejects(data, { code: 'stale_session' })
+  await assert.rejects(stale, { code: 'stale_session' })
+  assert.deepEqual(current(), signedIn)
+  flow.expire(current().identity)
+  assert.equal(hasApiSession(), false)
+  assert.equal(current().expired, true)
+})
+
+test('StrictMode setup, cleanup and setup make one session check and restore logout CSRF', async t => {
+  const calls = mockRequests(t, Response.json(identity), new Response(null, { status: 204 }))
+  const { flow, current } = demoFlow()
+  startSessionCheck(flow)()
+  const dispose = startSessionCheck(flow)
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.deepEqual(current(), signedIn)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, base + '/me')
+  assert.equal(calls[0].credentials, 'include')
+  assert.equal(calls[0].cache, 'no-store')
+  assert.equal(calls[0].headers['X-Timezone'], 'Asia/Kolkata')
+  await flow.signOut()
+  assert.equal(calls[1].headers['X-CSRF-Token'], identity.csrf_token)
+  assert.deepEqual(current(), { status: 'guest' })
+  dispose()
+})
+
+test('401 forgets identity and CSRF, while other failures allow deliberate retry', async t => {
+  const unauthorized = () => new Response(null, { status: 401 })
+  const calls = mockRequests(t, Response.json(identity), unauthorized(), unauthorized(),
+    new TypeError(), new Response(null, { status: 503 }), new Response(null, { status: 403 }),
+    Response.json({ ...identity, expires_at: 'invalid' }),
+    Response.json({ ...identity, onboarding_required: false }))
+  const { flow, current } = demoFlow()
+  await flow.restore()
+  await flow.restore()
+  assert.deepEqual(current(), { status: 'guest', expired: true })
+  await assert.rejects(logout(), { status: 401 })
+  assert.equal(calls[2].url, base + '/me')
+  for (let i = 0; i < 4; i++) {
+    const pending = flow.restore()
+    assert.equal(current().status, 'checking')
+    await pending
+    assert.equal(current().status, 'check-error')
+  }
+  await flow.restore()
+  assert.equal(current().status, 'authenticated')
+  assert.equal(current().identity.onboarding_required, false)
+  assert.equal(calls.length, 8)
+})
+
+test('late session responses cannot replace a login, clear newer CSRF or undo logout', async t => {
+  const first = Promise.withResolvers()
+  const second = Promise.withResolvers()
+  const calls = mockRequests(t, Response.json(availableChallenge()), first.promise,
+    Response.json(identity), second.promise, new Response(null, { status: 204 }))
+  const { flow, current } = demoFlow()
+  await flow.request('9876543210')
+  const beforeLogin = flow.restore()
+  await flow.restore()
+  await flow.verify('001234')
+  first.resolve(new Response(null, { status: 401 }))
+  await beforeLogin
+  assert.deepEqual(current(), signedIn)
+  const beforeLogout = flow.restore()
+  await flow.signOut()
+  second.resolve(Response.json(identity))
+  await beforeLogout
+  assert.deepEqual(current(), { status: 'guest' })
+  assert.equal(calls.length, 5)
+  assert.equal(calls[4].headers['X-CSRF-Token'], identity.csrf_token)
+  assert.ok(calls[1].signal.aborted && calls[3].signal.aborted)
+})
+
 test('verify once, retain minimal identity, and allow deliberate logout retry', async t => {
   const calls = mockRequests(t, Response.json(availableChallenge()), Response.json(identity),
     new TypeError(), new Response(null, { status: 204 }))
@@ -88,12 +224,12 @@ test('verify once, retain minimal identity, and allow deliberate logout retry', 
   await pending
   assert.equal(calls.length, 2)
   assert.deepEqual(JSON.parse(calls[1].body), { challenge_id: challenge.challenge_id, otp: '001234' })
-  assert.deepEqual(current(), { identity: { user_id: identity.user_id, onboarding_required: true } })
+  assert.deepEqual(current(), signedIn)
   await flow.signOut()
   assert.ok(current().identity)
   assert.match(current().error, /logout/)
   await flow.signOut()
-  assert.deepEqual(current(), {})
+  assert.deepEqual(current(), { status: 'guest' })
   assert.equal(calls.length, 4)
 })
 
@@ -131,7 +267,7 @@ test('expired challenges block verification, failed resend preserves state, repl
   assert.equal(current().pending, 'resend')
   flow.request('9876543210')
   await resend
-  assert.deepEqual(current(), { challenge: replacement })
+  assert.deepEqual(current(), { status: 'guest', challenge: replacement })
   await flow.request('9876543210')
   assert.equal(calls.length, 3)
   await flow.verify('001234')
@@ -151,7 +287,7 @@ test('a late resend cannot overwrite a new number’s challenge even if fetch ig
   await flow.request('9876543211')
   finish(Response.json(availableChallenge()))
   await pending
-  assert.deepEqual(current(), { challenge: newer })
+  assert.deepEqual(current(), { status: 'guest', challenge: newer })
 })
 
 test('local default, configurable public URL and no production fallback', () => {
@@ -199,7 +335,7 @@ test('login, restore and logout use the wire contract without browser storage', 
   for (const call of calls.slice(0, 2)) {
     assert.deepEqual(call.headers, { 'Content-Type': 'application/json' })
   }
-  assert.deepEqual(calls[2].headers, {})
+  assert.deepEqual(calls[2].headers, { 'X-Timezone': 'Asia/Kolkata' })
   assert.deepEqual(calls[3].headers, { 'X-CSRF-Token': restored.csrf_token })
   assert.equal(calls[2].body, undefined)
   assert.equal(calls[3].body, undefined)
