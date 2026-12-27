@@ -1,47 +1,118 @@
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { createAuthFlow, startSessionCheck, watchExpiry } from './features/auth/authFlow'
+import { resolveDestination } from './features/auth/navigation'
+import Onboarding from './pages/Onboarding'
+import SetupGate from './features/onboarding/SetupGate'
 import AppLayout from './components/layout/AppLayout'
 import Home from './pages/Home'
 import Understand from './pages/Understand'
 import Placeholder from './pages/Placeholder'
 import { navigation } from './constants/navigation'
 
-const MobileAuth = import.meta.env.DEV ? lazy(() => import('./pages/MobileAuth')) : null
+const MobileAuth = lazy(() => import('./pages/MobileAuth'))
 
 export default function App() {
-  const [{ page, entry }, setView] = useState({ page: 'Home' })
+  const [destination, setView] = useState({ page: 'Home' })
   const [locale, setLocale] = useState('en-IN')
   const main = useRef(null)
 
-  const preview = MobileAuth && new URLSearchParams(window.location.search).get('preview')
-  if (preview === 'auth' || preview === 'auth-local') {
+  const preview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview')
+  const onboardingPreview = preview === 'onboarding'
+  const offline = preview === 'auth' || onboardingPreview
+  const [session, setSession] = useState({ status: offline ? 'guest' : 'checking' })
+  const [flow] = useState(() => createAuthFlow(setSession, () => {
+    setView({ page: 'Home' })
+    window.scrollTo(0, 0)
+  }))
+  useEffect(() => {
+    if (!offline) return startSessionCheck(flow)
+  }, [flow, offline])
+  useEffect(() => watchExpiry(session.identity, flow.expire), [session.identity, flow])
+
+  const account = session.identity && {
+    name: session.identity.display_name || 'My account',
+    pending: session.pending,
+    error: session.error,
+    retryLogout: session.retryLogout,
+    onLogout: flow.signOut,
+  }
+
+  const checking = session.status === 'checking'
+  const feedback = checking ? (
+    <p role="status" className="py-3 text-center text-sm">Checking your session…</p>
+  ) : session.status === 'check-error' ? (
+    <div className="flex flex-wrap items-center justify-center gap-x-3 rounded-2xl bg-accent px-4 py-2 text-center">
+      <p role="alert">We couldn’t check your session. Check your connection and try again.</p>
+      <button type="button" onClick={flow.restore} className="min-h-12 cursor-pointer font-bold text-action underline">
+        Try again
+      </button>
+    </div>
+  ) : null
+
+  function navigate(page, entry) {
+    setView({ page, entry })
+    window.scrollTo(0, 0)
+    main.current?.focus({ preventScroll: true })
+  }
+
+  const isolated = offline || preview === 'auth-local'
+  const { page, entry } = resolveDestination(destination, session)
+
+  function cancelLogin() {
+    if (isolated) {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('preview')
+      window.history.replaceState(null, '', url)
+    }
+    if (session.status === 'guest') flow.reset()
+    navigate('Home')
+  }
+
+  if (onboardingPreview) {
+    return <Onboarding locale={locale} onLocaleChange={setLocale} onHome={cancelLogin} />
+  }
+
+  if (feedback && (isolated || page === 'Session')) {
     return (
-      <Suspense fallback={null}>
-        <MobileAuth connected={preview === 'auth-local'} locale={locale} onLocaleChange={setLocale} onBack={() => {
-          const url = new URL(window.location.href)
-          url.searchParams.delete('preview')
-          window.history.replaceState(null, '', url)
-          setView({ page: 'Home' })
-          window.scrollTo(0, 0)
-        }} />
+      <main className="mx-auto flex min-h-svh max-w-md flex-col items-center justify-center gap-3 px-4">
+        {feedback}
+        <button type="button" onClick={cancelLogin} className="min-h-12 cursor-pointer font-bold">
+          Back to Home
+        </button>
+      </main>
+    )
+  }
+
+  if (isolated || page === 'Login') {
+    return (
+      <Suspense fallback={<p role="status" className="p-6 text-center">Loading sign-in…</p>}>
+        <MobileAuth key={session.status} session={session} flow={flow} connected={!offline}
+          locale={locale} onLocaleChange={setLocale} onBack={cancelLogin} />
       </Suspense>
     )
   }
 
-  function navigate(name, entry) {
-    setView({ page: name, entry })
-    window.scrollTo(0, 0)
-    main.current.focus({ preventScroll: true })
-  }
-
-  function renderPage() {
-    if (page === 'Home') return <Home navigate={navigate} />
-    if (page === 'Understand') return <Understand entry={entry} locale={locale} onHome={() => navigate('Home')} />
-    return <Placeholder item={navigation.find(item => item.name === page)} navigate={navigate} />
-  }
+  const layout = extra => (
+    <AppLayout key={session.identity?.user_id} account={account} page={page} navigate={navigate}
+      mainRef={main} locale={locale} onLocaleChange={setLocale}>
+      {session.expired && <p role="status" className="mb-4 rounded-2xl bg-accent p-4">
+        Your session has ended. Sign in again when you’re ready to continue.
+      </p>}
+      {checking ? <span role="status" className="sr-only">Checking your session…</span> : feedback}
+      {page === 'Home' && <Home navigate={navigate} />}
+      {page === 'Understand' && <Understand entry={entry} locale={locale} onHome={() => navigate('Home')} />}
+      {page !== 'Home' && page !== 'Understand' && page !== 'Setup' &&
+        <Placeholder item={navigation.find(item => item.name === page)} navigate={navigate} />}
+      {extra}
+    </AppLayout>
+  )
+  if (page === 'Home') return layout()
 
   return (
-    <AppLayout page={page} navigate={navigate} mainRef={main} locale={locale} onLocaleChange={setLocale}>
-      {renderPage()}
-    </AppLayout>
+    <SetupGate key={session.identity.user_id} identity={session.identity} account={account}
+      verifySetup={flow.verifySetup} locale={locale} onLocaleChange={setLocale}
+      onHome={() => navigate('Home')} page={page}>
+      {layout}
+    </SetupGate>
   )
 }

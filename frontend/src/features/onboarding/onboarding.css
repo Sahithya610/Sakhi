@@ -1,0 +1,75 @@
+.setup-progress {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 28px;
+}
+
+.setup-progress span {
+  flex: 1;
+  height: 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-ink) 12%, transparent);
+}
+
+.setup-progress [data-filled="true"] { background: var(--color-primary); }
+
+.setup-icon {
+  display: grid;
+  place-items: center;
+  width: clamp(64px, 10vw, 80px);
+  aspect-ratio: 1;
+  border-radius: 28%;
+  margin: 0 auto 20px;
+}
+
+.setup-units {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (width < 380px) {
+  .setup-units { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.setup-units span { min-height: 72px; }
+.setup-units label > svg {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+}
+.setup-units label:hover span { border-color: var(--color-action); }
+.setup-units input:checked + span {
+  background: var(--color-accent);
+  border-color: var(--color-action);
+}
+.setup-units input:focus-visible + span {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 2px;
+}
+.setup-form input::placeholder { color: color-mix(in srgb, var(--color-ink) 75%, transparent); }
+.setup-form button:disabled { cursor: not-allowed; }
+.setup-form dl > div {
+  padding-block: 14px;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.setup-form dl > div + div {
+  border-top: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+}
+.setup-form dd, .setup-form > p { overflow-wrap: anywhere; }
+@media (width < 380px) {
+  .setup-form dl > div { padding-block: 10px; }
+  .setup-form dl dt, .setup-form dl dd { width: 100%; }
+  .setup-form dl dd { justify-content: space-between; }
+}
+.setup-form > .cash-review {
+  background: color-mix(in srgb, var(--color-highlight) 60%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .setup-progress span, .setup-units span { transition: background-color 220ms, border-color 180ms; }
+  .setup-form button { transition: background-color 160ms, transform 160ms; }
+  .setup-form button:enabled:active { transform: scale(.98); }
+}
