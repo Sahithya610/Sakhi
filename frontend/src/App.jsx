@@ -1,3 +1,5 @@
+import { Language, useTranslation } from './i18n/language'
+import { readLanguage, saveLanguage, translate } from './i18n/translate'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { createBusinessData } from './features/business/data'
 import MyBusiness from './pages/MyBusiness'
@@ -16,8 +18,20 @@ import Decide from './pages/Decide'
 const MobileAuth = lazy(() => import('./pages/MobileAuth'))
 
 export default function App() {
+  const [locale, setLocale] = useState(readLanguage)
+  useEffect(() => {
+    document.documentElement.lang = locale
+    document.title = 'SAKHI | ' + translate(locale, 'Your business, in your words.')
+    saveLanguage(locale)
+  }, [locale])
+  return <Language.Provider value={locale}>
+    <Application locale={locale} setLocale={setLocale} />
+  </Language.Provider>
+}
+
+function Application({ locale, setLocale }) {
+  const t = useTranslation()
   const [destination, setView] = useState({ page: 'Home' })
-  const [locale, setLocale] = useState('en-IN')
   const main = useRef(null)
 
   const preview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview')
@@ -40,7 +54,7 @@ export default function App() {
   useEffect(() => advisor?.clear, [advisor])
 
   const account = session.identity && {
-    name: session.identity.display_name || 'My account',
+    name: session.identity.display_name || t('My account'),
     pending: session.pending,
     error: session.error,
     retryLogout: session.retryLogout,
@@ -49,12 +63,12 @@ export default function App() {
 
   const checking = session.status === 'checking'
   const feedback = checking ? (
-    <p role="status" className="py-3 text-center text-sm">Checking your session…</p>
+    <p role="status" className="py-3 text-center text-sm">{t("Checking your session…")}</p>
   ) : session.status === 'check-error' ? (
     <div className="flex flex-wrap items-center justify-center gap-x-3 rounded-2xl bg-accent px-4 py-2 text-center">
-      <p role="alert">We couldn’t check your session. Check your connection and try again.</p>
+      <p role="alert">{t("We couldn’t check your session. Check your connection and try again.")}</p>
       <button type="button" onClick={flow.restore} className="min-h-12 cursor-pointer font-bold text-action underline">
-        Try again
+        {t("Try again")}
       </button>
     </div>
   ) : null
@@ -88,7 +102,7 @@ export default function App() {
       <main className="mx-auto flex min-h-svh max-w-md flex-col items-center justify-center gap-3 px-4">
         {feedback}
         <button type="button" onClick={cancelLogin} className="min-h-12 cursor-pointer font-bold">
-          Back to Home
+          {t("Back to Home")}
         </button>
       </main>
     )
@@ -96,7 +110,7 @@ export default function App() {
 
   if (isolated || page === 'Login') {
     return (
-      <Suspense fallback={<p role="status" className="p-6 text-center">Loading sign-in…</p>}>
+      <Suspense fallback={<p role="status" className="p-6 text-center">{t("Loading sign-in…")}</p>}>
         <MobileAuth key={session.status} session={session} flow={flow} connected={!offline}
           locale={locale} onLocaleChange={setLocale} onBack={cancelLogin} />
       </Suspense>
@@ -107,9 +121,9 @@ export default function App() {
     <AppLayout key={session.identity?.user_id} account={account} page={page} navigate={navigate}
       mainRef={main} locale={locale} onLocaleChange={setLocale}>
       {session.expired && <p role="status" className="mb-4 rounded-2xl bg-accent p-4">
-        Your session has ended. Sign in again when you’re ready to continue.
+        {t("Your session has ended. Sign in again when you’re ready to continue.")}
       </p>}
-      {checking ? <span role="status" className="sr-only">Checking your session…</span> : feedback}
+      {checking ? <span role="status" className="sr-only">{t("Checking your session…")}</span> : feedback}
       {page === 'Home' && <Home navigate={navigate} business={session.identity?.onboarding_required ? null : business} />}
       {page === 'My Business' && <MyBusiness business={business} />}
       {page === 'Reconcile' && <Reconcile check={check} business={business} locale={locale} navigate={navigate} />}

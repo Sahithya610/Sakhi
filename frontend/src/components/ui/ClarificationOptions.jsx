@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/language'
 import { CheckCircle, ChevronRight, Clock, Coins, HelpCircle } from 'lucide-react'
 
 const icons = [CheckCircle, Clock, Coins]
@@ -5,8 +6,9 @@ const icons = [CheckCircle, Clock, Coins]
 const colors = ['bg-accent', 'bg-support', 'bg-highlight']
 
 export default function ClarificationOptions({ options, onSelect, selected }) {
+  const t = useTranslation()
   return (
-    <div role="group" aria-label="Suggested answers" className="grid gap-2 p-1">
+    <div role="group" aria-label={t("Suggested answers")} className="grid gap-2 p-1">
       {options.map((answer, index) => {
         const Icon = answer.icon ?? icons[index] ?? HelpCircle
         const value = answer.value ?? answer
@@ -21,8 +23,8 @@ export default function ClarificationOptions({ options, onSelect, selected }) {
             <span className={`shrink-0 rounded-full p-2 ${colors[index % colors.length]}`}>
               <Icon size={19} aria-hidden="true" />
             </span>
-            <span className="min-w-0 font-bold">{answer.label ?? answer}
-              {answer.description && <span className="block text-sm font-normal">{answer.description}</span>}
+            <span className="min-w-0 font-bold">{answer.raw ? answer.label : t(answer.label ?? answer)}
+              {answer.description && <span className="block text-sm font-normal">{answer.raw ? answer.description : t(answer.description)}</span>}
             </span>
             <ChevronRight size={18} className="ml-auto shrink-0 text-action" aria-hidden="true" />
           </button>

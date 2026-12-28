@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/language'
 import { CircleAlert, LoaderCircle, Mic, MicOff } from 'lucide-react'
 import VoiceCompanion from './VoiceCompanion'
 
@@ -11,6 +12,7 @@ const visuals = {
 }
 
 export default function VoiceOrb({ mode, compact, onToggle, actionLabel }) {
+  const t = useTranslation()
   const Icon = visuals[mode]
   const muted = mode === 'muted'
   const interactive = actionLabel ? true : muted || mode === 'ready'
@@ -20,7 +22,7 @@ export default function VoiceOrb({ mode, compact, onToggle, actionLabel }) {
   return (
     <button
       type="button"
-      aria-label={actionLabel || "Mute voice mode"}
+      aria-label={t(actionLabel || "Mute voice mode")}
       aria-pressed={actionLabel ? undefined : muted}
       aria-describedby="voice-availability"
       disabled={!interactive}

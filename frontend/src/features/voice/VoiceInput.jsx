@@ -1,3 +1,5 @@
+import { assistantText } from '../../i18n/translate'
+import { useTranslation } from '../../i18n/language'
 import { useLayoutEffect, useState } from 'react'
 import useRecording from '../../hooks/useRecording'
 import { createTurns } from './turns'
@@ -7,13 +9,14 @@ import './voice.css'
 
 export default function VoiceInput({ locale, onExit, onUse, compact = true, simulation, conversation,
   playback, stopPlayback, processing, available = 4000, submitLabel = 'Use in message' }) {
+  const t = useTranslation()
   const { bars, ...mic } = useRecording(locale, simulation)
   const [turns] = useState(createTurns)
   const playing = ['starting', 'speaking'].includes(playback)
   const sessionStop = conversation?.speech.stop
   const cancel = mic.cancel
   useLayoutEffect(() => {
-    if (!sessionStop) return
+    if (!sessionStop) return cancel
     function suspend() {
       turns.pause()
       cancel()
@@ -27,7 +30,7 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
       window.removeEventListener('pagehide', suspend)
       suspend()
     }
-  }, [turns, sessionStop, cancel])
+  }, [turns, sessionStop, cancel, locale])
 
   useLayoutEffect(() => {
     if (!conversation) return
@@ -38,11 +41,11 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
       cancel()
       if (playing) speech.stop()
     }
-    if (step === 'speak') speech.speak(message.id, message.text, { session: true })
+    if (step === 'speak') speech.speak(message.id, assistantText(locale, message.text), { session: true })
     if (step === 'listen') mic.listenAfterConsent()
   })
   const hindi = locale?.startsWith('hi')
-  const mode = playing ? playback : processing && mic.mode === 'ready' ? 'processing'
+  const mode = mic.mode === 'review' && hindi ? 'review' : playing ? playback : processing && mic.mode === 'ready' ? 'processing'
     : hindi ? 'error' : mic.mode
   const muted = mode === 'muted'
   const listening = mode === 'listening'
@@ -53,7 +56,7 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
 
   function startSession() {
     if (hindi || processing || conversation.blocked || document.hidden) return
-    if (!window.confirm('Start a voice session? Sarvam will process your recordings and Sakhi’s spoken replies, which may include business details. Each clip ends after 29 seconds or when you stop. You approve each transcript. The microphone reopens after replies until you mute, pause or end voice.')) return
+    if (!window.confirm(t('Start a voice session? Sarvam will process your recordings and Sakhi’s spoken replies, which may include business details. Each clip ends after 29 seconds or when you stop. You approve each transcript. The microphone reopens after replies until you mute, pause or end voice.'))) return
     sessionStop()
     turns.begin(conversation.message)
     mic.listenAfterConsent()
@@ -95,20 +98,20 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
       </span>
       <span role="timer" className="tabular-nums">0:{String(mic.seconds).padStart(2, '0')} / 0:29</span>
     </div>}
-    {action && <div className="mt-3"><Button type="button" onClick={action.run}>{action.label}</Button></div>}
+    {action && <div className="mt-3"><Button type="button" onClick={action.run}>{t(action.label)}</Button></div>}
     {mode === 'error' && mic.previous && <Button variant="secondary" onClick={mic.restore}>
-      Restore previous transcript
+      {t("Restore previous transcript")}
     </Button>}
     {reviewing && <div className="voice-review mt-3 grid w-full max-w-xl gap-2">
-      <textarea aria-label="Edit transcript" autoFocus className="w-full rounded-xl bg-white p-3" rows={3}
+      <textarea aria-label={t("Edit transcript")} autoFocus className="w-full rounded-xl bg-white p-3" rows={3}
         value={mic.text} onChange={event => mic.edit(event.target.value)} />
-      {tooLong && <p role="alert">Shorten the transcript to fit alongside your existing text.</p>}
+      {tooLong && <p role="alert">{t("Shorten the transcript to fit alongside your existing text.")}</p>}
       <Button type="button" disabled={!mic.text.trim() || tooLong || processing} onClick={() => {
         if (onUse(mic.text, mic.language) !== false) mic.reset()
-      }}>{submitLabel}</Button>
+      }}>{t(submitLabel)}</Button>
       <div className="flex flex-wrap justify-center gap-3">
-        <button type="button" className="min-h-12 cursor-pointer font-bold text-action" onClick={mic.start}>Record again</button>
-        <button type="button" className="min-h-12 cursor-pointer font-bold text-action" onClick={() => mic.reset()}>Discard</button>
+        <button type="button" className="min-h-12 cursor-pointer font-bold text-action" disabled={hindi} onClick={mic.start}>{t("Record again")}</button>
+        <button type="button" className="min-h-12 cursor-pointer font-bold text-action" onClick={() => mic.reset()}>{t("Discard")}</button>
       </div>
     </div>}
   </VoicePanel>

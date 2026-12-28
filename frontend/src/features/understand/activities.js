@@ -27,15 +27,15 @@ export function activityStatus(batch, draft, correction) {
   return 'Ready for review'
 }
 
-export function activityDetails(batch, draft, products = []) {
+export function activityDetails(batch, draft, products = [], t = text => text) {
   const { event_type: type, product_id: productId, quantity, amount } = draft.fields ?? {}
   const product = products.find(item => item.id === productId)
   const sale = batch.original_sales[draft.id]
   const label = activities[type] ?? otherTypes[type] ?? (sale ? 'Sale' : 'Activity')
   const details = []
   if (product) details.push(product.name)
-  else if (draft.extracted_product_name) details.push('Mentioned: ' + draft.extracted_product_name)
-  if (quantity != null) details.push(product?.unit ? quantity + ' ' + product.unit : 'Quantity ' + quantity)
+  else if (draft.extracted_product_name) details.push(t('Mentioned: ') + draft.extracted_product_name)
+  if (quantity != null) details.push(product?.unit ? quantity + ' ' + product.unit : t('Quantity ') + quantity)
   if (amount != null) details.push('₹' + amount)
   return { label, details: details.join(' · ') }
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/language'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { HandCoins, LoaderCircle, Pencil, ReceiptText, ShieldCheck, ShoppingBag } from 'lucide-react'
 import { activities, activityDates } from '../../features/understand/clarifications'
@@ -12,6 +13,7 @@ const badges = {
 }
 
 export function ReviewForm({ fields, products, onUpdate, onCancel, disabled }) {
+  const t = useTranslation()
   const [draft, setDraft] = useState(fields)
   const [errors, setErrors] = useState({})
 
@@ -44,27 +46,28 @@ export function ReviewForm({ fields, products, onUpdate, onCancel, disabled }) {
         }
         return (
           <label key={name} className="min-w-0 text-sm font-medium">
-            {label}
+            {t(label)}
             {options ? (
               <select {...control}>
-                {Object.entries(options).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
+                {Object.entries(options).map(([key, value]) => <option key={key} value={key}>{name === 'product_id' ? value : t(value)}</option>)}
               </select>
             ) : <input {...control} inputMode={mode}
               type={name === 'occurred_at' && !fields.occurred_at?.includes('T') ? 'date' : 'text'}
               max={name === 'occurred_at' ? activityDates()[0] : undefined} />}
-            {errors[name] && <span role="alert" id={name + '-error'} className="mt-1 block text-action">{errors[name]}</span>}
+            {errors[name] && <span role="alert" id={name + '-error'} className="mt-1 block text-action">{t(errors[name])}</span>}
           </label>
         )
       })}
       <div className="flex flex-wrap gap-3">
-        <button disabled={disabled} type="submit" className="min-h-12 cursor-pointer rounded-full bg-action px-5 font-bold text-white hover:bg-action-hover">Update details</button>
-        <Button variant="secondary" disabled={disabled} onClick={onCancel}>Cancel</Button>
+        <button disabled={disabled} type="submit" className="min-h-12 cursor-pointer rounded-full bg-action px-5 font-bold text-white hover:bg-action-hover">{t("Update details")}</button>
+        <Button variant="secondary" disabled={disabled} onClick={onCancel}>{t("Cancel")}</Button>
       </div>
     </form>
   )
 }
 
 export default function TransactionReviewCard({ draft, products, onUpdate, onConfirm, confirming, disabled, policy, retry, children }) {
+  const t = useTranslation()
   const [editing, setEditing] = useState(false)
   const [hasEdited, setHasEdited] = useState(false)
   const heading = useRef(null)
@@ -92,11 +95,11 @@ export default function TransactionReviewCard({ draft, products, onUpdate, onCon
         <span className={`rounded-full p-2.5 ${color}`}><Icon aria-hidden="true" size={22} /></span>
         <div className="min-w-32 flex-1">
           <h2 ref={heading} tabIndex={-1} className="scroll-mt-12 text-lg">
-            {editing ? "Let's get the details right" : type === 'cash_sale' ? 'Cash sale' : activities[type]}
+            {t(editing ? "Let's get the details right" : type === 'cash_sale' ? 'Cash sale' : activities[type])}
           </h2>
-          {!editing && <p className="text-sm">Draft for review</p>}
+          {!editing && <p className="text-sm">{t("Draft for review")}</p>}
         </div>
-        <span className="rounded-full bg-highlight px-3 py-1 text-xs font-bold">Pending</span>
+        <span className="rounded-full bg-highlight px-3 py-1 text-xs font-bold">{t("Pending")}</span>
       </div>
 
       {editing ? (
@@ -107,8 +110,8 @@ export default function TransactionReviewCard({ draft, products, onUpdate, onCon
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             {rows.map(([label, value]) => (
               <div key={label}>
-                <dt>{label}</dt>
-                <dd className="font-bold">{value}</dd>
+                <dt>{t(label)}</dt>
+                <dd className="font-bold">{label === 'Product' ? value : t(value)}</dd>
               </div>
             ))}
           </dl>
@@ -117,16 +120,16 @@ export default function TransactionReviewCard({ draft, products, onUpdate, onCon
           <div className="flex flex-wrap gap-3">
             {policy.confirm && <Button onClick={onConfirm} disabled={disabled}>
               <span className="inline-flex min-w-30 items-center justify-center gap-1">
-                {confirming ? <><LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />Confirming...</> : retry ? 'Retry confirmation' : 'Confirm & record'}
+                {confirming ? <><LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />{t("Confirming...")}</> : t(retry ? 'Retry confirmation' : 'Confirm & record')}
               </span>
             </Button>}
             <Button variant="secondary" disabled={disabled} onClick={() => changeMode(true)}>
-              <Pencil aria-hidden="true" size={17} /> Edit details
+              <Pencil aria-hidden="true" size={17} /> {t("Edit details")}
             </Button>
           </div>
           <p role="status" className="flex items-start gap-2 text-sm">
             <ShieldCheck aria-hidden="true" className="shrink-0" size={18} />
-            {retry ? 'Still pending. Retrying uses the same reviewed details.' : 'Only your approval records this activity.'}
+            {t(retry ? 'Still pending. Retrying uses the same reviewed details.' : 'Only your approval records this activity.')}
           </p>
         </>
       )}

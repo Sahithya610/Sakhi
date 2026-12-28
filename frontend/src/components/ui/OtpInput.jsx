@@ -1,8 +1,10 @@
+import { useTranslation } from '../../i18n/language'
 import { useId, useState } from 'react'
 import { codeDigits } from '../../utils/verification'
 import './OtpInput.css'
 
 export default function OtpInput({ value, onChange, length = 6, error, disabled }) {
+  const t = useTranslation()
   const id = useId()
   const [selection, setSelection] = useState([0, 0])
 
@@ -22,8 +24,8 @@ export default function OtpInput({ value, onChange, length = 6, error, disabled 
 
   return (
     <div className="text-left">
-      <label htmlFor={id} className="font-bold">Verification code</label>
-      <span id={id + '-hint'} className="sr-only">Enter {length} digits.</span>
+      <label htmlFor={id} className="font-bold">{t("Verification code")}</label>
+      <span id={id + '-hint'} className="sr-only">{t('Enter {length} digits.', { length })}</span>
       <div className="otp-field">
         <input id={id} autoFocus type="text" inputMode="numeric" autoComplete="one-time-code"
           required disabled={disabled} value={value} aria-invalid={Boolean(error)}
@@ -60,7 +62,7 @@ export default function OtpInput({ value, onChange, length = 6, error, disabled 
           })}
         </div>
       </div>
-      <p id={id + '-error'} role="alert" className="min-h-7 pt-1 text-sm text-action">{error}</p>
+      <p id={id + '-error'} role="alert" className="min-h-7 pt-1 text-sm text-action">{t(error)}</p>
     </div>
   )
 }

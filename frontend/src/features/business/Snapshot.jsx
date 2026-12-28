@@ -1,68 +1,73 @@
+import { useTranslation } from '../../i18n/language'
 import { ArrowUpRight, HandCoins, Package, Wallet } from 'lucide-react'
 import { formatDecimal } from './format'
 import { useRead } from './useRead'
 
 export function Feedback({ request, label }) {
+  const t = useTranslation()
   if (request.failed) return (
     <div role="alert" className="rounded-2xl bg-accent px-5 py-2">
-      We couldn’t load {label}. Check your connection.{' '}
-      <button onClick={request.retry} className="min-h-12 cursor-pointer font-bold text-action underline">Try again</button>
+      {t("We couldn’t load")} {t(label)}{t(". Check your connection.")}{' '}
+      <button onClick={request.retry} className="min-h-12 cursor-pointer font-bold text-action underline">{t("Try again")}</button>
     </div>
   )
   if (request.loading) return (
-    <div role="status" className="rounded-panel bg-ink/5 p-6 motion-safe:animate-pulse">Loading {label}…</div>
+    <div role="status" className="rounded-panel bg-ink/5 p-6 motion-safe:animate-pulse">{t("Loading")} {t(label)}…</div>
   )
 }
 
 function Metric({ icon: Icon, title, reading, color, unit, children }) {
+  const t = useTranslation()
   const unknown = reading?.state === 'unknown' || reading?.value == null
   return (
     <article className={`rounded-panel p-4 xl:p-6 motion-safe:animate-[arrive_350ms_ease-out] ${color}`}>
       <h3 className={`flex flex-wrap items-center gap-2 font-bold ${Icon !== Wallet ? 'min-[380px]:max-md:flex-col min-[380px]:max-md:items-start' : ''}`}>
-        <Icon className="size-9 shrink-0 rounded-full bg-white/60 p-2" aria-hidden="true" />{title}
+        <Icon className="size-9 shrink-0 rounded-full bg-white/60 p-2" aria-hidden="true" />{t(title)}
       </h3>
       <p className="mt-4 font-heading text-2xl font-extrabold tracking-tight tabular-nums xl:text-3xl">
-        {unknown ? 'Unknown' : formatDecimal(reading.value, !unit)}
+        {t(unknown ? 'Unknown' : formatDecimal(reading.value, !unit))}
         {!unknown && unit && <span className="text-base tracking-normal"> {unit}</span>}
       </p>
       <p className="mt-1 text-sm">{children}</p>
-      {unknown ? <p className="mt-2 text-sm font-semibold">More information needed.</p>
-        : reading.state === 'estimated' && <p className="mt-2 text-sm font-semibold">Estimated · Still to be confirmed</p>}
+      {unknown ? <p className="mt-2 text-sm font-semibold">{t("More information needed.")}</p>
+        : reading.state === 'estimated' && <p className="mt-2 text-sm font-semibold">{t("Estimated · Still to be confirmed")}</p>}
     </article>
   )
 }
 
 export function Snapshot({ product, request }) {
+  const t = useTranslation()
   const summary = request.data
   if (!summary || !product || summary.product_id !== product.id) return <Feedback request={request} label="balances" />
   return (
-    <section aria-label="Current balances" className="grid gap-3 [overflow-wrap:anywhere] min-[380px]:grid-cols-2 md:grid-cols-3 xl:gap-5">
-      <Metric icon={Wallet} title="Cash in hand" reading={summary.available_cash}
-        color="bg-support min-[380px]:col-span-2 md:col-span-1">Money available for your business.</Metric>
-      <Metric icon={Package} title="Stock available" reading={summary.recorded_inventory}
+    <section aria-label={t("Current balances")} className="grid gap-3 [overflow-wrap:anywhere] min-[380px]:grid-cols-2 md:grid-cols-3 xl:gap-5">
+      <Metric icon={Wallet} title={t("Cash in hand")} reading={summary.available_cash}
+        color="bg-support min-[380px]:col-span-2 md:col-span-1">{t("Money available for your business.")}</Metric>
+      <Metric icon={Package} title={t("Stock available")} reading={summary.recorded_inventory}
         unit={product.unit} color="bg-accent">{product.name}</Metric>
-      <Metric icon={HandCoins} title="Udhaar" reading={summary.outstanding_receivables}
-        color="bg-highlight">Money owed to you.</Metric>
+      <Metric icon={HandCoins} title={t("Udhaar")} reading={summary.outstanding_receivables}
+        color="bg-highlight">{t("Money owed to you.")}</Metric>
     </section>
   )
 }
 
 export function HomeOverview({ business, navigate }) {
+  const t = useTranslation()
   const setup = useRead(business?.setup)
   const product = setup.data?.product
   const balances = useRead(product && business.summary)
   return (
     <section>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3">
-        <h2 className="text-2xl tracking-tight">Business overview</h2>
+        <h2 className="text-2xl tracking-tight">{t("Business overview")}</h2>
         <button onClick={() => navigate('My Business')} className="flex min-h-12 cursor-pointer items-center gap-1 font-bold text-action hover:underline">
-          My Business <ArrowUpRight size={18} aria-hidden="true" />
+          {t("My Business")} <ArrowUpRight size={18} aria-hidden="true" />
         </button>
       </div>
       {product ? <Snapshot product={product} request={balances} />
-        : setup.loading || setup.failed ? <Feedback request={setup} label="business details" />
+        : setup.loading || setup.failed ? <Feedback request={setup} label={t("business details")} />
         : <p className="rounded-panel border border-ink/15 bg-white/60 p-6">
-          Open My Business to get started and see your cash, stock and Udhaar here.
+          {t("Open My Business to get started and see your cash, stock and Udhaar here.")}
         </p>}
     </section>
   )

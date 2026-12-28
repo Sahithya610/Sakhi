@@ -1,11 +1,13 @@
+import { useTranslation } from '../../i18n/language'
 import { Banknote, Clock, PackageMinus, PackagePlus, HandCoins } from 'lucide-react'
 
 function Tile({ icon: Icon, label, value, color }) {
+  const t = useTranslation()
   return (
     <div className={`rounded-2xl p-3 ${color}`}>
       <div className="flex items-start gap-2 text-sm">
         <Icon size={18} className="shrink-0" aria-hidden="true" />
-        {label}
+        {t(label)}
       </div>
       <p className="mt-1 font-heading text-lg font-bold">{value}</p>
     </div>
@@ -13,6 +15,7 @@ function Tile({ icon: Icon, label, value, color }) {
 }
 
 export default function BusinessEffects({ fields, products, reveal }) {
+  const t = useTranslation()
   const { amount, quantity, event_type: type } = fields
   const increase = ['opening_stock', 'production'].includes(type)
   const decrease = ['gift', 'damage', 'cash_sale', 'credit_sale'].includes(type)
@@ -20,20 +23,20 @@ export default function BusinessEffects({ fields, products, reveal }) {
 
   return (
     <section data-reveal={reveal} className="border-t border-ink/10 pt-4">
-      <h3>How this affects your business</h3>
-      <p className="mt-1 text-sm">Proposed changes only. No records have changed.</p>
+      <h3>{t("How this affects your business")}</h3>
+      <p className="mt-1 text-sm">{t("Proposed changes only. No records have changed.")}</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
         {(increase || decrease) && quantity != null && unit && (
           <Tile icon={increase ? PackagePlus : PackageMinus} color={increase ? 'bg-support' : 'bg-accent'}
-            label={increase ? 'Stock increase' : 'Stock reduction'} value={quantity + ' ' + unit} />
+            label={t(increase ? 'Stock increase' : 'Stock reduction')} value={quantity + ' ' + unit} />
         )}
         {amount != null && ['cash_sale', 'credit_repayment', 'expense'].includes(type) &&
           <Tile icon={Banknote} color={type === 'expense' ? 'bg-accent' : 'bg-support'}
-            label={type === 'expense' ? 'Cash paid' : 'Cash received'} value={'₹' + amount} />}
+            label={t(type === 'expense' ? 'Cash paid' : 'Cash received')} value={'₹' + amount} />}
         {amount != null && type === 'credit_sale' &&
-          <Tile icon={Clock} color="bg-highlight" label="Udhaar increase" value={'₹' + amount} />}
+          <Tile icon={Clock} color="bg-highlight" label={t("Udhaar increase")} value={'₹' + amount} />}
         {amount != null && type === 'credit_repayment' &&
-          <Tile icon={HandCoins} color="bg-highlight" label="Udhaar reduction" value={'₹' + amount} />}
+          <Tile icon={HandCoins} color="bg-highlight" label={t("Udhaar reduction")} value={'₹' + amount} />}
       </div>
     </section>
   )

@@ -1,7 +1,9 @@
+import { useTranslation } from '../../i18n/language'
 import { useId, useRef, useState } from 'react'
 import { CircleUserRound, LogOut } from 'lucide-react'
 
 export default function AccountControl({ name, pending, onLogout }) {
+  const t = useTranslation()
   const [open, setOpen] = useState(false)
   const trigger = useRef(null)
   const id = useId()
@@ -16,7 +18,7 @@ export default function AccountControl({ name, pending, onLogout }) {
       }
     }}>
       <button ref={trigger} type="button" aria-expanded={open} aria-controls={id}
-        aria-label={`Account, ${name}`} onClick={() => setOpen(!open)}
+        aria-label={t('Account, {name}', { name })} onClick={() => setOpen(!open)}
         className="flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-support px-3 font-bold hover:bg-accent">
         <CircleUserRound aria-hidden="true" size={22} />
         <span className="hidden max-w-32 truncate sm:block">{name}</span>
@@ -31,7 +33,7 @@ export default function AccountControl({ name, pending, onLogout }) {
         }} disabled={Boolean(pending)}
           className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent font-bold text-action hover:bg-action hover:text-white disabled:cursor-wait">
           <LogOut aria-hidden="true" size={18} />
-          {pending === 'logout' ? 'Logging out...' : 'Log out'}
+          {t(pending === 'logout' ? 'Logging out...' : 'Log out')}
         </button>
       </div>
     </div>

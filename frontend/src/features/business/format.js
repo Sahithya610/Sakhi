@@ -8,25 +8,25 @@ export function formatDecimal(value, currency = false) {
     grouping.format(BigInt(whole)) + (fraction ? '.' + fraction : '')
 }
 
-export function dateLabel(value, zone) {
+export function dateLabel(value, zone, locale = 'en-IN') {
   const timed = value.includes('T')
-  return new Intl.DateTimeFormat('en-IN', {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: timed ? zone : 'UTC', dateStyle: 'medium', timeStyle: timed ? 'short' : undefined,
   }).format(new Date(value))
 }
 
-export function describe(event, products) {
+export function describe(event, products, t = text => text) {
   const product = products.find(item => item.product_id === event.product_id)
   const stock = formatDecimal(event.quantity) + (product ? ' ' + product.unit : '')
   const money = formatDecimal(event.amount, true)
-  const cash = '+' + money + ' cash'
+  const cash = '+' + money + ' ' + t('cash')
   const effects = {
     opening_stock: ['Opening stock', '+' + stock],
     production: ['Made more stock', '+' + stock],
     cash_sale: ['Sold for cash', cash, '−' + stock],
-    credit_sale: ['Sold on Udhaar', '+' + money + ' Udhaar', '−' + stock],
-    expense: ['Business expense', '−' + money + ' cash'],
-    credit_repayment: ['Udhaar repaid', cash, '−' + money + ' Udhaar'],
+    credit_sale: ['Sold on Udhaar', '+' + money + ' ' + t('Udhaar'), '−' + stock],
+    expense: ['Business expense', '−' + money + ' ' + t('cash')],
+    credit_repayment: ['Udhaar repaid', cash, '−' + money + ' ' + t('Udhaar')],
     gift: ['Given as a gift', '−' + stock],
     damage: ['Damaged stock', '−' + stock],
     advance: ['Advance received', cash],

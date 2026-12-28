@@ -1,4 +1,18 @@
 @import "tailwindcss";
+
+/* Allow room for vowel marks and longer words in narrow controls. */
+:is(:lang(te), :lang(hi)):is(button, label, h1, h2, h3, p, select) {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  letter-spacing: normal;
+}
+
+@media (max-width: 480px) {
+  nav:is(:lang(te), :lang(hi)) button {
+    min-width: 0;
+    padding-inline: 2px;
+  }
+}
 @source "./features/reconcile";
 @source "./features/decide";
 @source "./pages/Decide.jsx";

@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/language'
 import { ArrowUpRight, Keyboard, Mic } from 'lucide-react'
 import { HomeOverview } from '../features/business/Snapshot'
 import sakhiGrowth from '../assets/sakhi-growth.gif'
@@ -28,31 +29,32 @@ function FeatureArt({ name }) {
 }
 
 export default function Home({ navigate, business }) {
+  const t = useTranslation()
 
   return (
     <div className="grid gap-8 motion-safe:animate-[arrive_350ms_ease-out]">
       <section className="grid items-center rounded-panel bg-accent px-6 sm:px-8 md:grid-cols-[1.3fr_1fr] xl:px-12">
         <div className="pt-6 pb-3 sm:pt-8 md:pb-8">
           <h1 className="text-3xl leading-tight font-extrabold tracking-tight sm:text-4xl xl:text-5xl">
-            Hello, I’m <span className="text-action">Sakhi.</span>
+            {t("Hello, I’m")} <span className="text-action">{t("Sakhi.")}</span>
           </h1>
-          <p className="mt-3 max-w-sm text-lg">What happened in your business today? Start with a few words.</p>
+          <p className="mt-3 max-w-sm text-lg">{t("What happened in your business today? Start with a few words.")}</p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Button onClick={() => navigate('Understand', 'voice')}><Mic size={19} aria-hidden="true" />Talk to SAKHI</Button>
-            <Button variant="secondary" onClick={() => navigate('Understand', 'text')}><Keyboard size={19} aria-hidden="true" />Type instead</Button>
+            <Button onClick={() => navigate('Understand', 'voice')}><Mic size={19} aria-hidden="true" />{t("Talk to SAKHI")}</Button>
+            <Button variant="secondary" onClick={() => navigate('Understand', 'text')}><Keyboard size={19} aria-hidden="true" />{t("Type instead")}</Button>
           </div>
         </div>
         <div className="hero-art mx-auto w-full max-w-60 self-end md:mt-3 md:max-w-80">
           <img
             src={sakhiGrowth}
-            alt="Woman in a sari at a table with coins and a savings jar"
+            alt={t("Woman in a sari at a table with coins and a savings jar")}
             className="h-auto w-full object-contain"
           />
         </div>
       </section>
 
       <section>
-        <h2 className="mb-4 text-2xl tracking-tight">How can I help?</h2>
+        <h2 className="mb-4 text-2xl tracking-tight">{t("How can I help?")}</h2>
         <div className="grid gap-4 sm:grid-cols-3">
           {features.map(item => (
             <button key={item.name} onClick={() => navigate(item.name)}
@@ -61,8 +63,8 @@ export default function Home({ navigate, business }) {
                 <FeatureArt name={item.name} />
                 <ArrowUpRight aria-hidden="true" className="size-9 rounded-full bg-canvas/80 p-2" />
               </span>
-              <span className="font-heading text-xl font-bold">{item.name}</span>
-              <span className="mt-1">{item.description}</span>
+              <span className="font-heading text-xl font-bold">{t(item.name)}</span>
+              <span className="mt-1">{t(item.description)}</span>
             </button>
           ))}
         </div>

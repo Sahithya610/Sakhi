@@ -1,3 +1,4 @@
+import { translate } from '../i18n/translate'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { capture } from '../services/recording'
 import { transcribe, voiceError } from '../services/sarvam'
@@ -19,7 +20,7 @@ export default function useRecording(locale, simulation) {
 
   function start() {
     if (job.current || locale?.startsWith('hi')) return
-    if (!simulation && !window.confirm('Record up to 29 seconds and send the audio to Sarvam when you stop or time runs out? Audio may contain private business details. Cancel with End voice before upload.')) return
+    if (!simulation && !window.confirm(translate(locale, 'Record up to 29 seconds and send the audio to Sarvam when you stop or time runs out? Audio may contain private business details. Cancel with End voice before upload.'))) return
     listenAfterConsent()
   }
   function listenAfterConsent() {

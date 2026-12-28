@@ -1,11 +1,13 @@
+import { useTranslation } from '../../i18n/language'
 import { memo } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { reviewRows } from '../../features/understand/review'
 import { activities } from '../../features/understand/clarifications'
 
 function TransactionConfirmationCard({ event, products }) {
+  const t = useTranslation()
   const reduced = useReducedMotion()
-  const title = activities[event.event_type] + ' recorded'
+  const title = t(activities[event.event_type]) + ' ' + t('recorded')
   const rows = reviewRows(event, products)
 
   return (
@@ -29,18 +31,18 @@ function TransactionConfirmationCard({ event, products }) {
           </svg>
         </motion.span>
         <div>
-          <h2 className="text-lg">{title}</h2>
-          <p className="text-sm font-medium">Confirmed transaction</p>
+          <h2 className="text-lg">{t(title)}</h2>
+          <p className="text-sm font-medium">{t("Confirmed transaction")}</p>
         </div>
       </div>
       <div className="demo-summary mt-4">
         <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {rows.map(([label, value]) => (
-            <div key={label}><dt>{label}</dt><dd className="font-bold">{value}</dd></div>
+            <div key={label}><dt>{t(label)}</dt><dd className="font-bold">{label === 'Product' ? value : t(value)}</dd></div>
           ))}
         </dl>
         <p className="mt-4 border-t border-ink/10 pt-3 text-sm">
-          This activity is in your business records.
+          {t("This activity is in your business records.")}
         </p>
       </div>
     </article>

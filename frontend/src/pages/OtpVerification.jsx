@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/language'
 import { useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import AuthSubmit from '../components/ui/AuthSubmit'
@@ -6,10 +7,11 @@ import VerificationPhone from '../components/ui/VerificationPhone'
 import { maskedMobile, remainingSeconds } from '../utils/verification'
 
 function Resend({ seconds, disabled, sending, onResend }) {
+  const t = useTranslation()
   return (
     <button type="button" disabled={disabled || seconds > 0} onClick={onResend}
       className="min-h-12 cursor-pointer rounded-lg px-1 font-bold text-action underline-offset-4 enabled:hover:underline disabled:cursor-not-allowed disabled:text-ink">
-      {sending ? 'Resending...' : seconds ? `Resend in ${seconds}s` : 'Resend code'}
+      {sending ? t('Resending...') : seconds ? t('Resend in {seconds}s', { seconds }) : t('Resend code')}
     </button>
   )
 }
@@ -17,6 +19,7 @@ function Resend({ seconds, disabled, sending, onResend }) {
 export default function OtpVerification({
   number, challenge, onChangeNumber, length = 6, pending, error, clearError, onVerify, onResend,
 }) {
+  const t = useTranslation()
   const resendAt = challenge ? Date.parse(challenge.resend_at) : 0
   const simulated = challenge?.delivery === 'simulated'
   const [code, setCode] = useState('')
@@ -50,19 +53,19 @@ export default function OtpVerification({
   return (
     <main className="mx-auto my-auto w-full max-w-sm text-center">
       <VerificationPhone />
-      <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">One step closer.</h1>
+      <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{t("One step closer.")}</h1>
       <p className="mx-auto mt-2 max-w-xs text-balance sm:text-lg">
-        {simulated ? 'Enter the local development code for this number.' : 'Enter the verification code sent to your mobile number.'}
+        {t(simulated ? 'Enter the local development code for this number.' : 'Enter the verification code sent to your mobile number.')}
       </p>
       <div className="mt-2 flex flex-col items-center text-sm sm:text-base">
         <span className="font-bold">{maskedMobile(number)}</span>
         <button type="button" disabled={locked} onClick={onChangeNumber}
           className="min-h-12 cursor-pointer rounded-lg font-bold text-action underline underline-offset-4 hover:text-action-hover">
-          Change number
+          {t("Change number")}
         </button>
       </div>
       <p className="text-sm font-bold text-action">
-        {simulated ? 'Simulated delivery. No SMS or WhatsApp message was sent.' : 'UI preview only. No code was sent.'}
+        {t(simulated ? 'Simulated delivery. No SMS or WhatsApp message was sent.' : 'UI preview only. No code was sent.')}
       </p>
       <form onSubmit={verify} className="mt-3">
         <OtpInput value={code} length={length} disabled={locked || expired}
@@ -73,20 +76,20 @@ export default function OtpVerification({
             setNotice('')
           }} />
         <AuthSubmit pending={pending === 'verify'} disabled={disabled}>
-          {pending === 'verify' ? 'Verifying...' : 'Verify & continue'}
+          {t(pending === 'verify' ? 'Verifying...' : 'Verify & continue')}
         </AuthSubmit>
       </form>
       <div className="mt-1 flex flex-wrap items-center justify-center gap-x-1 text-sm">
-        Didn't receive the code?
+        {t("Didn't receive the code?")}
         <Resend seconds={seconds} disabled={locked} sending={pending === 'resend'} onResend={resend} />
       </div>
       {expiresIn > 0 && <p role="timer" className="text-sm tabular-nums">
-        Code expires in {Math.floor(expiresIn / 60)}:{String(expiresIn % 60).padStart(2, '0')}
+        {t("Code expires in")} {Math.floor(expiresIn / 60)}:{String(expiresIn % 60).padStart(2, '0')}
       </p>}
-      <p role="status" className="text-sm font-bold text-action">{expired ? error : notice}</p>
+      <p role="status" className="text-sm font-bold text-action">{t(expired ? error : notice)}</p>
       <p className="mt-1 flex items-start justify-center gap-2 text-sm">
         <ShieldCheck size={18} className="shrink-0" aria-hidden="true" />
-        Never share your verification code with anyone.
+        {t("Never share your verification code with anyone.")}
       </p>
     </main>
   )

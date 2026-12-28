@@ -1,6 +1,8 @@
+import { useTranslation } from '../../i18n/language'
 import { Square, Volume2 } from 'lucide-react'
 
 export default function SpeakerControl({ id, text, speech }) {
+  const t = useTranslation()
   const { playback, speak, stop } = speech
   const own = playback.id === id
   const speaking = own && playback.status === 'speaking'
@@ -12,7 +14,7 @@ export default function SpeakerControl({ id, text, speech }) {
       <button
         type="button"
         onClick={() => active ? stop() : speak(id, text)}
-        aria-label={active ? 'Stop listening to Sakhi' : 'Listen to Sakhi'}
+        aria-label={t(active ? 'Stop listening to Sakhi' : 'Listen to Sakhi')}
         className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl px-1 font-bold text-action hover:bg-accent/60 active:bg-accent"
       >
         <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
@@ -27,9 +29,9 @@ export default function SpeakerControl({ id, text, speech }) {
             ))}
           </span>
         )}
-        {speaking ? 'Speaking...' : starting ? 'Loading audio...' : 'Listen to Sakhi'}
+        {t(speaking ? 'Speaking...' : starting ? 'Loading audio...' : 'Listen to Sakhi')}
       </button>
-      {own && playback.error && <p role="status" className="max-w-xs font-normal">{playback.error}</p>}
+      {own && playback.error && <p role="status" className="max-w-xs font-normal">{t(playback.error)}</p>}
     </div>
   )
 }

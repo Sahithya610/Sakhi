@@ -1,7 +1,9 @@
+import { useTranslation } from '../../i18n/language'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import MessageBubble from './MessageBubble'
 
 export default function TypingReply({ text, onFinish, log }) {
+  const t = useTranslation()
   const [length, setLength] = useState(0)
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export default function TypingReply({ text, onFinish, log }) {
         <span key={index} className="size-2 rounded-full bg-primary motion-safe:animate-pulse"
           style={{ animationDelay: index * 160 + 'ms' }} />
       ))}
-      <span className="ml-2">Sakhi is typing...</span>
+      <span className="ml-2">{t("Sakhi is typing...")}</span>
     </span>
   )
 

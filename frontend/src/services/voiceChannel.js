@@ -1,3 +1,4 @@
+import { translate } from '../i18n/translate.js'
 import { playbackWarning, synthesize, voiceError } from './sarvam.js'
 
 // Capture, transcription and playback share one owner. Replacing it cancels
@@ -21,7 +22,7 @@ export function createPlayer(browser, change, locale, load = synthesize) {
       change({ status: 'error', id, error: warning })
       return
     }
-    if (!session && !browser.confirm('Send this visible response to Sarvam for voice playback? It may contain business information.')) return
+    if (!session && !browser.confirm(translate(locale, 'Send this visible response to Sarvam for voice playback? It may contain business information.'))) return
     const job = takeChannel()
     current = job
     job.id = id
