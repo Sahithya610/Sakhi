@@ -1,7 +1,7 @@
 import Logo from './Logo'
 import SpeakerControl from './SpeakerControl'
 
-export default function MessageBubble({ id, role, text, speech }) {
+export default function MessageBubble({ id, role, text, speech, children }) {
   const assistant = role === 'assistant'
   const style = assistant
     ? 'rounded-bl-md border border-ink/15 bg-white'
@@ -15,6 +15,7 @@ export default function MessageBubble({ id, role, text, speech }) {
           <span className="sr-only">{assistant ? 'Sakhi' : 'You'}: </span>
           {text}
         </p>
+        {children}
         {assistant && speech && <SpeakerControl id={id} text={text} speech={speech} />}
       </div>
     </div>

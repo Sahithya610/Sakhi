@@ -5,6 +5,7 @@ export default function TypingReply({ text, onFinish, log }) {
   const [length, setLength] = useState(0)
 
   useEffect(() => {
+    if (!text) return
     let count = 0
     const step = Math.max(1, Math.ceil(text.length / 40))
     function reveal() {
@@ -16,7 +17,7 @@ export default function TypingReply({ text, onFinish, log }) {
       setLength(count)
       timer = setTimeout(reveal, 35)
     }
-    let timer = setTimeout(reveal, 600)
+    let timer = setTimeout(reveal, 0)
     return () => clearTimeout(timer)
   }, [text, onFinish])
 

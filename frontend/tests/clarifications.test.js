@@ -1,0 +1,172 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { setImmediate as settle } from 'node:timers/promises'
+import { activityDates, nextQuestion, validAnswer } from '../src/features/understand/clarifications.js'
+import { createConversation } from '../src/features/understand/conversation.js'
+import { setApiSession } from '../src/services/api.js'
+
+const fields = { event_type: 'cash_sale', amount: '24.00', product_id: null, quantity: null }
+function batch(missing = ['product_id', 'quantity'], values = fields) {
+  return {
+    utterance_id: 'source', status: missing.length ? 'clarification_required' : 'review_required',
+    drafts: [
+      { id: 'first', status: 'pending', missing_fields: [], fields: { event_type: 'expense' } },
+      { id: 'second', status: 'pending', missing_fields: missing, fields: values,
+        potential_duplicates: ['Check earlier activity'], provenance: { amount: { evidence: 'original' } } },
+    ],
+    clarifications: missing.length ? [{ draft_id: 'second', action: 'edit', suggested_product_id: 'suggested' }] : [],
+    original_sales: { second: { unsupported_partial: false } },
+    proposals: [{ intent: 'cash_query' }],
+  }
+}
+
+async function start(t, initial, ...responses) {
+  const calls = []
+  const queue = [{ id: 'source' }, initial, ...responses]
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([options.method, new URL(url).pathname, JSON.parse(options.body)])
+    const result = await queue.shift()
+    if (result instanceof Error) throw result
+    return result instanceof Response ? result : Response.json(result)
+  })
+  setApiSession('test')
+  t.after(() => setApiSession(null))
+  let state
+  const session = createConversation(value => { state = value })
+  session.submit('message', 'en-IN')
+  await settle()
+  session.selectActivity('second')
+  return { session, calls, state: () => state, last: () => state.messages.at(-1) }
+}
+
+test('Kolkata calendar dates cross the year boundary without inventing a time', async t => {
+  assert.deepEqual(activityDates(Date.parse('2025-12-31T18:30:00Z')), ['2026-01-01', '2025-12-31'])
+  for (const date of ['2025-02-29', '9999-01-01', '2025-12-30T10:00:00Z']) {
+    assert.equal(validAnswer('occurred_at', date), false)
+  }
+  const initial = batch(['occurred_at'])
+  initial.clarifications[0].suggested_date = '2024-01-01'
+  const done = batch([], { ...fields, occurred_at: '2024-02-29' })
+  const { calls, session } = await start(t, initial, done.drafts[1], done)
+  assert.equal(calls.length, 2)
+  await session.answer('second', 'occurred_at', '2024-02-29', '29 Feb')
+  assert.deepEqual(calls[2][2], { occurred_at: '2024-02-29' })
+})
+
+test('decimal validation keeps quantity positive and allows a zero amount', () => {
+  for (const value of ['0', '0.000', '-1', '1.2345', '1e3', '1234567890123456']) {
+    assert.equal(validAnswer('quantity', value), false)
+  }
+  assert.ok(validAnswer('quantity', '123456789012345.123'))
+  for (const value of ['-2', '1.234', '1,000', '', '12345678901234567']) {
+    assert.equal(validAnswer('amount', value), false)
+  }
+  assert.ok(validAnswer('amount', '0.00'))
+  assert.ok(validAnswer('amount', '1234567890123456.99'))
+})
+
+test('explicit selection advances only on server review and preserves original evidence', async t => {
+  const initial = batch()
+  const selected = batch(['quantity'], { ...fields, product_id: 'chosen' })
+  const done = batch([], { ...selected.drafts[1].fields, quantity: '1.250' })
+  const { session, calls, state, last } = await start(t, initial, selected.drafts[1], selected, done.drafts[1], done)
+  assert.equal(last().question.field, 'product_id')
+  await session.answer('first', 'product_id', 'wrong', 'wrong')
+  await session.answer('second', 'quantity', '2', 'wrong')
+  assert.equal(calls.length, 2)
+  const select = () => session.answer('second', 'product_id', 'chosen', 'Product')
+  await Promise.all([select(), select()])
+  assert.equal(last().question.field, 'quantity')
+  await session.answer('second', 'quantity', '1.250', '1.250 kg')
+  assert.deepEqual(calls.filter(([method]) => method === 'PATCH'), [
+    ['PATCH', '/api/v1/drafts/second', { product_id: 'chosen' }],
+    ['PATCH', '/api/v1/drafts/second', { quantity: '1.250' }],
+  ])
+  assert.deepEqual(state().messages[1].batch, initial)
+  assert.deepEqual(last().batch, done)
+  assert.match(last().text, /ready for review/)
+  assert.equal(calls.length, 6)
+  assert.ok(calls.every(([, url]) => !/confirm|cancel/.test(url)))
+})
+
+test('only a sale payment review allows cash or credit, partial stays unresolved', async t => {
+  const initial = batch(['event_type'], { event_type: null })
+  assert.equal(nextQuestion(initial).field, undefined)
+  initial.clarifications[0].action = 'review_payment'
+  assert.equal(nextQuestion(initial).field, 'event_type')
+  const { session, calls, state } = await start(t, initial)
+  await session.answer('second', 'event_type', 'partial', 'Partially paid')
+  assert.ok(state().correction.partial)
+  await session.answer('second', 'event_type', 'cash_sale', 'Paid')
+  assert.equal(calls.length, 2)
+  initial.original_sales.second.unsupported_partial = true
+  assert.equal(nextQuestion(initial).field, undefined)
+  assert.match(nextQuestion(initial).text, /Part payments/)
+})
+
+for (const event_type of ['cash_sale', 'credit_sale']) {
+  test('payment selection patches only ' + event_type, async t => {
+    const initial = batch(['event_type'], { event_type: null })
+    initial.clarifications[0].action = 'review_payment'
+    const done = batch([], { event_type })
+    const { session, calls } = await start(t, initial, done.drafts[1], done)
+    await session.answer('second', 'event_type', event_type, 'Answer')
+    assert.deepEqual(calls[2][2], { event_type })
+  })
+}
+
+test('uncertain correction checks current review without repeating the write', async t => {
+  const initial = batch(['amount'], { event_type: 'expense', amount: null })
+  const { session, state, calls } = await start(t, initial, new Error('offline'), initial)
+  await session.answer('second', 'amount', '12.30', '₹12.30')
+  assert.ok(state().correction.refresh)
+  await session.answer('second', 'amount', '12.30', '₹12.30')
+  await session.answer('second', 'amount', null, '', true)
+  assert.deepEqual(calls[2][2], { amount: '12.30' })
+  assert.deepEqual(calls[3], ['POST', '/api/v1/utterances/source/understand', {}])
+  assert.equal(calls.length, 4)
+  assert.equal(state().messages.at(-1).question.previousValue, '12.30')
+})
+
+test('conflicts, immutable evidence and separate workflows never get ordinary controls', () => {
+  const initial = batch()
+  const draft = initial.drafts[1]
+  for (const event_type of ['advance', 'reversal', 'order_acceptance', 'customer_return']) {
+    draft.fields = { event_type }
+    assert.equal(nextQuestion(initial).field, undefined)
+  }
+  draft.fields = fields
+  draft.missing_fields = []
+  draft.contradictions = ['Amounts conflict']
+  initial.clarifications[0].action = 'cancel_and_replace'
+  initial.clarifications[0].questions = ['Check the original evidence']
+  const question = nextQuestion(initial)
+  assert.equal(question.field, undefined)
+  assert.deepEqual(question.notes, ['Amounts conflict', 'Check the original evidence'])
+})
+
+test('a stale draft requires a refresh and a failed refresh never repeats PATCH', async t => {
+  const initial = batch()
+  const { session, calls, state } = await start(t, initial, new Response(null, { status: 409 }),
+    new Error('offline'), initial)
+  await session.answer('second', 'product_id', 'chosen', 'Product')
+  assert.ok(state().correction.refresh)
+  await session.answer('second', 'product_id', null, 'Product', true)
+  await session.answer('second', 'product_id', null, 'Product', true)
+  assert.equal(calls.filter(([method]) => method === 'PATCH').length, 1)
+  assert.equal(state().phase, 'received')
+})
+
+test('validation leaves the question active and reset ignores late correction', async t => {
+  const late = Promise.withResolvers()
+  const { session, calls, state, last } = await start(t, batch(), new Response(null, { status: 422 }), late.promise)
+  await session.answer('second', 'product_id', 'chosen', 'Product')
+  assert.equal(state().phase, 'correction-failed')
+  assert.equal(last().question.field, 'product_id')
+  const pending = session.answer('second', 'product_id', 'chosen', 'Product')
+  session.reset()
+  late.resolve(batch().drafts[1])
+  await pending
+  assert.equal(state().phase, 'idle')
+  assert.equal(calls.length, 4)
+})
