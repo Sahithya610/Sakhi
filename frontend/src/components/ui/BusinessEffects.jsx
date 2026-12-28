@@ -1,5 +1,4 @@
-import { Banknote, Clock, PackageMinus, HandCoins } from 'lucide-react'
-import { rupees, proposedSale } from '../../utils/transactionReview'
+import { Banknote, Clock, PackageMinus, PackagePlus, HandCoins } from 'lucide-react'
 
 function Tile({ icon: Icon, label, value, color }) {
   return (
@@ -13,29 +12,29 @@ function Tile({ icon: Icon, label, value, color }) {
   )
 }
 
-export default function BusinessEffects({ type, details, reveal }) {
-  const { amount, paymentStatus, quantity } = details
-  const earlier = type === 'payment' && paymentStatus === 'earlier'
-  const unpaid = type === 'expense' && paymentStatus === 'unpaid'
-  const sale = proposedSale(type, details)
-  const advance = type === 'payment' && paymentStatus === 'advance'
+export default function BusinessEffects({ fields, products, reveal }) {
+  const { amount, quantity, event_type: type } = fields
+  const increase = ['opening_stock', 'production'].includes(type)
+  const decrease = ['gift', 'damage', 'cash_sale', 'credit_sale'].includes(type)
+  const unit = products.find(item => item.id === fields.product_id)?.unit
 
   return (
     <section data-reveal={reveal} className="border-t border-ink/10 pt-4">
       <h3>How this affects your business</h3>
       <p className="mt-1 text-sm">Proposed changes only. No records have changed.</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
-        {type === 'expense' ? (
-          <Tile icon={unpaid ? Clock : Banknote} color={unpaid ? 'bg-highlight' : 'bg-accent'}
-            label={unpaid ? 'Still payable' : 'Money paid'} value={rupees(amount)} />
-        ) : (
-          <Tile icon={Banknote} color="bg-support" label={advance ? 'Money received as a customer advance' : 'Money received'} value={rupees(sale ? sale.paid : amount)} />
+        {(increase || decrease) && quantity != null && unit && (
+          <Tile icon={increase ? PackagePlus : PackageMinus} color={increase ? 'bg-support' : 'bg-accent'}
+            label={increase ? 'Stock increase' : 'Stock reduction'} value={quantity + ' ' + unit} />
         )}
-        {sale?.due > 0 && <Tile icon={Clock} color="bg-highlight" label="Yet to receive (udhaar)" value={rupees(sale.due)} />}
-        {sale && <Tile icon={PackageMinus} color="bg-accent" label="Stock reduction" value={'−' + quantity.toLocaleString('en-IN')} />}
-        {earlier && <Tile icon={HandCoins} color="bg-highlight" label="Possible udhaar reduction" value={rupees(amount)} />}
+        {amount != null && ['cash_sale', 'credit_repayment', 'expense'].includes(type) &&
+          <Tile icon={Banknote} color={type === 'expense' ? 'bg-accent' : 'bg-support'}
+            label={type === 'expense' ? 'Cash paid' : 'Cash received'} value={'₹' + amount} />}
+        {amount != null && type === 'credit_sale' &&
+          <Tile icon={Clock} color="bg-highlight" label="Udhaar increase" value={'₹' + amount} />}
+        {amount != null && type === 'credit_repayment' &&
+          <Tile icon={HandCoins} color="bg-highlight" label="Udhaar reduction" value={'₹' + amount} />}
       </div>
-      {earlier && <p className="mt-2 text-sm">The udhaar reduction requires backend verification of the earlier sale and balance.</p>}
     </section>
   )
 }

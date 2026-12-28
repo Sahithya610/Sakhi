@@ -1,4 +1,6 @@
-import { createUtterance, patchDraft, understandUtterance } from '../../services/understand.js'
+import { createUtterance, getSummary, patchDraft, understandUtterance } from '../../services/understand.js'
+import { reviewPolicy, sameFields, selectedDraft, validateChanges } from './review.js'
+import { performReview, reviewFailure } from './reviewActions.js'
 import { nextQuestion, partialNotice, validAnswer } from './clarifications.js'
 import { activityStatus } from './activities.js'
 
@@ -62,7 +64,7 @@ function failure(error, saved) {
 export const idle = { phase: 'idle', messages: [] }
 
 // One controller per mounted conversation. Lock immediately, before React renders.
-export function createConversation(publish) {
+export function createConversation(publish, { reconciliation = false } = {}) {
   let state = idle
   let current
   const savedAnswers = new Map()
@@ -83,14 +85,14 @@ export function createConversation(publish) {
   // another activity needs more information or a failed write needs checking.
   function selectActivity(id = null) {
     const last = state.messages.at(-1)
-    if (current || !last?.batch || last.batch.drafts.length < 2) return
+    if (current || state.review?.check || !last?.batch || last.batch.drafts.length < 2) return
     if (id !== null && !last.batch.drafts.some(item => item.id === id)) return
     const question = id ? nextQuestion(last.batch, id) : null
     const saved = savedAnswers.get(id)
     if (question?.field && saved?.field === question.field) question.previousValue = saved.value
     const message = { ...last, selectedId: id, question }
     update({ ...state, messages: [...state.messages.slice(0, -1), message],
-      correction: state.issues?.[id], phase: 'received' })
+      review: state.reviews?.[id], correction: state.issues?.[id], phase: 'received' })
   }
 
   function report(draftId, correction) {
@@ -130,7 +132,7 @@ export function createConversation(publish) {
   }
 
   function ready() {
-    return !current && !(state.messages.at(-1)?.retryAt > Date.now()) &&
+    return !current && !state.review?.check && !(state.messages.at(-1)?.retryAt > Date.now()) &&
       !(state.correction?.retryAt > Date.now())
   }
 
@@ -143,7 +145,7 @@ export function createConversation(publish) {
       report(draftId, { partial: true, error: partialNotice })
       return
     }
-    if (correction?.partial || (!refresh && !validAnswer(field, value))) return
+    if (correction?.partial || state.review?.reserved || (!refresh && !validAnswer(field, value))) return
 
     current = new AbortController()
     const { signal } = current
@@ -177,7 +179,9 @@ export function createConversation(publish) {
       const issues = { ...state.issues }
       delete issues[draftId]
       savedAnswers.delete(draftId)
-      update({ phase: 'received', issues, messages: [
+      const reviews = { ...state.reviews }
+      delete reviews[draftId]
+      update({ phase: 'received', issues, reviews, messages: [
         ...history, { id: history.length, role: 'assistant', ...reply },
       ] })
     } catch (error) {
@@ -204,7 +208,96 @@ export function createConversation(publish) {
     }
   }
 
+  async function refreshSummary(signal) {
+    try {
+      const summary = await getSummary({ signal })
+      if (!summary?.product_id) throw new Error('Missing summary')
+      if (!signal.aborted) update({ ...state, summary, summaryError: false, phase: 'received' })
+    } catch (error) {
+      if (signal.aborted) return
+      if ([401, 403].includes(error.status) || error.code === 'stale_session') return reset()
+      update({ ...state, phase: 'received', summaryError: true })
+    }
+  }
+
+  async function reviewDraft(kind, draft, products = [], values = {}) {
+    const { messages, review, correction } = state
+    const last = messages.at(-1)
+    if (current || reconciliation || !draft || selectedDraft(last) !== draft || review?.reserved) return
+    if (review?.retryAt > Date.now() || (kind === 'check' ? !review?.check : !ready())) return
+    const policy = reviewPolicy(last.batch, draft, correction, products)
+    const action = { kind }
+    if (kind === 'confirm' && policy.confirm) {
+      const previous = review?.intent
+      action.intent = previous && sameFields(previous.fields, draft.fields) ? previous : {
+        key: crypto.randomUUID(), fields: Object.freeze({ ...draft.fields }),
+      }
+    } else if (kind === 'edit' && policy.edit) {
+      const { changes, errors } = validateChanges(draft.fields, values, products)
+      if (Object.keys(errors).length || !Object.keys(changes).length) return
+      action.changes = changes
+    } else if (kind === 'check') {
+      action.intent = review.intent
+    } else if (kind !== 'reject' || !policy.reject) return
+
+    current = new AbortController()
+    const { signal } = current
+    update({ ...state, phase: kind, review: undefined })
+    try {
+      const result = await performReview(action, last.batch, draft, { signal })
+      if (signal.aborted) return
+      const reply = responseMessage(result.batch, last.utteranceId, last.selectedId)
+      if (result.event || result.rejected) {
+        reply.question = null
+        reply.text = result.event ? 'This activity has been recorded.'
+          : 'Activity rejected. No transaction was recorded. You can describe it again in a new message.'
+      }
+      const next = result.retry ? { intent: result.retry } : undefined
+      const issues = { ...state.issues }
+      delete issues[draft.id]
+      savedAnswers.delete(draft.id)
+      update({
+        phase: result.event ? 'summary' : 'received', issues,
+        reviews: { ...state.reviews, [draft.id]: next }, review: next,
+        messages: [...messages, {
+          ...reply, id: messages.length, role: 'assistant', event: result.event,
+          products: result.event ? products : undefined,
+        }],
+      })
+      if (result.event) await refreshSummary(signal)
+    } catch (error) {
+      if (signal.aborted) return
+      if ([401, 403].includes(error.status) || error.code === 'stale_session') return reset()
+      const problem = { ...reviewFailure(error, action), retryAt: retryTime(error.retryAfter) }
+      const issues = problem.reserved ? { ...state.issues, [draft.id]: problem } : state.issues
+      update({ ...state, phase: 'review-failed', review: problem, issues,
+        reviews: { ...state.reviews, [draft.id]: problem } })
+    } finally {
+      if (!signal.aborted) current = undefined
+    }
+  }
+
   return {
+    reviewDraft,
+    async retrySummary() {
+      if (current || !state.summaryError) return
+      current = new AbortController()
+      const { signal } = current
+      update({ ...state, phase: 'summary' })
+      await refreshSummary(signal)
+      if (!signal.aborted) current = undefined
+    },
+    continueConversation(done) {
+      if (!ready()) return
+      const { messages } = state
+      const batch = messages.at(-1)?.batch
+      if (!batch || batch.drafts.some(item => item.status === 'pending')) return
+      update({ phase: 'received', messages: [...messages,
+        { id: messages.length, role: 'user', text: done ? "I'm done for now" : 'Record another activity' },
+        { id: messages.length + 1, role: 'assistant', closing: done,
+          text: done ? 'I’m here whenever you need me.' : 'What else happened in your business?' },
+      ] })
+    },
     answer,
     selectActivity,
     rememberAnswer(id, field, value) {

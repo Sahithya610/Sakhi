@@ -79,3 +79,9 @@ export function getProducts({ signal } = {}) {
 export function getSummary({ signal } = {}) {
   return request('/summary', { signal })
 }
+
+// Used only when a confirmation response was lost and the draft is confirmed.
+export async function getRecordedEvent(draftId, { signal } = {}) {
+  const events = await request('/events', { signal })
+  return events.find(event => event.draft_id === draftId)
+}

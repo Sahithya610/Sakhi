@@ -12,6 +12,11 @@ import MessageBubble from '../components/ui/MessageBubble'
 import { createConversation, idle } from '../features/understand/conversation'
 import Clarification from '../features/understand/Clarification'
 import useProducts from '../features/understand/useProducts'
+import DraftReview from '../features/understand/DraftReview'
+import TransactionConfirmationCard from '../components/ui/TransactionConfirmationCard'
+import ClarificationOptions from '../components/ui/ClarificationOptions'
+import Button from '../components/ui/Button'
+import { selectedDraft } from '../features/understand/review'
 import ActivityReview, { Proposals } from '../features/understand/ActivityReview'
 
 const starters = [
@@ -49,22 +54,26 @@ function VoiceCard({ onSpeak }) {
   )
 }
 
-export default function Understand({ entry, locale }) {
+export default function Understand({ entry, locale, onHome }) {
   const speech = useSpeech(locale)
   const input = useRef(null)
   const log = useRef(null)
   const reducedMotion = useReducedMotion()
-  const [{ messages, phase, correction, issues }, setConversation] = useState(idle)
+  const [{ messages, phase, correction, issues, review, summaryError }, setConversation] = useState(idle)
   const [session] = useState(() => createConversation(setConversation))
   const [revealed, setRevealed] = useState(null)
   const last = messages.at(-1)
   const multiple = last?.batch?.drafts.length > 1
-  const needsProducts = (multiple && last.batch.drafts.some(item => item.fields?.product_id ||
-    item.missing_fields?.includes('product_id'))) ||
+  const reviewing = Boolean(selectedDraft(last))
+  const unfinished = last?.batch?.drafts.some(item => item.status === 'pending')
+  const finished = last?.batch?.drafts.length > 0 && !unfinished
+  const needsProducts = last?.batch?.drafts.some(item => item.fields?.product_id ||
+    item.missing_fields?.includes('product_id')) ||
     ['quantity', 'product_id'].includes(last?.question?.field)
   const catalog = useProducts(needsProducts ? last.utteranceId : null)
-  const applying = phase === 'applying'
-  const retryAt = correction?.retryAt || last?.retryAt
+  const applying = ['applying', 'confirm', 'reject', 'edit', 'check', 'summary'].includes(phase)
+  const locked = Boolean(applying || review?.check)
+  const retryAt = review?.retryAt || correction?.retryAt || last?.retryAt
   const pending = phase === 'submitting' || phase === 'understanding'
   const typing = pending || (last && !reducedMotion && revealed !== last &&
     !(multiple && revealed?.batch === last.batch))
@@ -98,27 +107,29 @@ export default function Understand({ entry, locale }) {
     }
     if ((!messages.length && !focusDraft.current) || document.querySelector('dialog[open]')) return
     focusDraft.current = false
-    if (!last?.question && !multiple) input.current.focus({ preventScroll: true })
+    if (!last?.question && !multiple && !reviewing) input.current.focus({ preventScroll: true })
     else input.current.blur()
-    if (multiple) {
+    if (multiple || reviewing) {
       log.current.scrollIntoView({ block: 'nearest' })
       return
     }
     input.current.form.scrollIntoView({ block: 'nearest' })
-  }, [messages, last, voiceMode, multiple])
+  }, [messages, last, voiceMode, multiple, reviewing])
 
   useLayoutEffect(() => {
     if (!messages.length) return
     const area = log.current
     const latest = area.lastElementChild
-    if ((multiple || last.question) && !typing) {
+    if ((multiple || reviewing || last.question) && !typing) {
       const reveal = () => {
-        const start = (multiple ? latest : latest.previousElementSibling).offsetTop - 8
+        const showReply = (last.event && (!multiple || last.selectedId === last.event.draft_id)) ||
+          (!multiple && (last.question || finished))
+        const start = (showReply ? latest.previousElementSibling : latest).offsetTop - 8
         const editing = latest.contains(document.activeElement) && document.activeElement.matches('input')
-        area.scrollTop = applying || correction || editing ? area.scrollHeight : start
+        if (!editing) area.scrollTop = correction || review?.error ? area.scrollHeight : start
       }
       reveal()
-      if (multiple && area.getBoundingClientRect().top < 0) area.scrollIntoView({ block: 'start' })
+      if (area.getBoundingClientRect().top < 0) area.scrollIntoView({ block: 'start' })
       const observer = new ResizeObserver(reveal)
       observer.observe(latest)
       return () => observer.disconnect()
@@ -126,7 +137,7 @@ export default function Understand({ entry, locale }) {
     area.scrollTop = latest.offsetHeight > area.clientHeight
       ? latest.offsetTop
       : area.scrollHeight
-  }, [messages, last, typing, voiceMode, applying, correction, multiple])
+  }, [messages, last, typing, voiceMode, correction, multiple, reviewing, review, finished])
 
   function handleVoice(action) {
     if (action === 'type' || action === 'end') focusDraft.current = true
@@ -141,8 +152,8 @@ export default function Understand({ entry, locale }) {
 
   function handleSubmit(event) {
     event.preventDefault()
-    if (typing || cooling || applying || !draft.trim()) return
-    if ((multiple || last?.question) && !window.confirm('Typed messages start a separate activity. This won’t correct the pending draft. Send a new activity?')) return
+    if (typing || cooling || locked || !draft.trim()) return
+    if (unfinished && !window.confirm('Typed messages start a separate activity. This won’t correct the pending draft. Send a new activity?')) return
     const acceptRisk = phase === 'submission-uncertain' &&
       window.confirm('The last message may already be saved. Send this as a new message anyway?')
     if (session.submit(draft, locale, acceptRisk)) setDraft('')
@@ -159,7 +170,7 @@ export default function Understand({ entry, locale }) {
   return (
     <div className={`mx-auto grid max-w-4xl grid-cols-1 ${voiceMode ? 'gap-3' : 'gap-6'}`}>
       {active || voiceMode ? (
-        <ConversationHeader onReset={resetConversation} voiceMode={voiceMode} />
+        <ConversationHeader onReset={resetConversation} voiceMode={voiceMode} disabled={applying} />
       ) : (
         <VoiceCard onSpeak={() => handleVoice('open')} />
       )}
@@ -169,7 +180,7 @@ export default function Understand({ entry, locale }) {
           ref={log}
           role="log"
           aria-label="Conversation messages"
-          style={(multiple || last.failed || last.question) && !typing && !voiceMode ? { minHeight: multiple ? '29rem' : last.question ? '25rem' : '22rem' } : undefined}
+          style={(multiple || reviewing || last.failed || last.question) && !typing && !voiceMode ? { minHeight: multiple || reviewing ? '29rem' : '22rem' } : undefined}
           tabIndex={0}
           className={`conversation-log relative space-y-3 overflow-y-auto rounded-lg px-1 py-3 ${voiceMode
             ? 'h-[max(15rem,calc(100dvh-43rem))] lg:h-[max(15rem,calc(100dvh-36rem))]'
@@ -177,12 +188,11 @@ export default function Understand({ entry, locale }) {
         >
           {messages.map(message => typing && message === messages.at(-1) ? (
             <TypingReply key={message.id} text={message.text} log={log} onFinish={finishReply} />
+          ) : message.event ? (
+            <TransactionConfirmationCard key={message.id} event={message.event} products={message.products} />
           ) : (
             <MessageBubble key={message.id} id={message.id} role={message.role} text={message.text} speech={speech}>
               {message.batch?.drafts.length <= 1 && <Proposals proposals={message.batch.proposals} />}
-              {message.batch?.drafts.length === 1 && message.batch.drafts.flatMap(item => item.potential_duplicates ?? []).map((note, index) => (
-                <p key={index} className="mt-2 text-sm font-bold text-action">Possible duplicate · {note}</p>
-              ))}
               {message.failed && (
                 <div className="mt-3 space-y-2">
                   {message === last && message.retryable && (
@@ -196,12 +206,30 @@ export default function Understand({ entry, locale }) {
               )}
             </MessageBubble>
           ))}
-          {!typing && multiple && (
-            <ActivityReview catalog={catalog} message={last} session={session} issues={issues} busy={applying} cooling={cooling} />
-          )}
-          {!typing && !multiple && last.question && (
-            <Clarification catalog={catalog} key={last.id} question={last.question} answer={session.answer}
-              correction={correction} busy={applying} cooling={cooling} />
+          {!typing && (last.batch || last.closing) && (
+            <div className="space-y-3">
+              {summaryError && <p role="alert" className="rounded-xl bg-highlight p-3 text-sm">
+                Activity recorded. I couldn’t refresh your balances.
+                <button className="min-h-12 px-2 font-bold text-action underline" disabled={applying}
+                  onClick={session.retrySummary}>Refresh balances</button>
+              </p>}
+              {multiple && (
+                <ActivityReview catalog={catalog} message={last} session={session} issues={issues}
+                  busy={locked} cooling={cooling || review?.reserved} />
+              )}
+              {!multiple && last.question && !review?.reserved && (
+                <Clarification catalog={catalog} key={last.id} question={last.question} answer={session.answer}
+                  correction={correction} busy={locked} cooling={cooling} />
+              )}
+              {reviewing && <DraftReview messages={messages} catalog={catalog} session={session}
+                phase={phase} review={review} correction={correction} busy={applying || cooling} />}
+              {last.closing && <Button onClick={onHome}>Back to Home</Button>}
+              {finished && !applying && <div className="max-w-md sm:ml-10">
+                <p className="text-sm">Is there anything else you'd like to tell me about your business today?</p>
+                <ClarificationOptions options={['Record another activity', "I'm done for now"]}
+                  onSelect={option => session.continueConversation(option === "I'm done for now")} />
+              </div>}
+            </div>
           )}
         </div>
       ) : !voiceMode && <section>
@@ -251,7 +279,7 @@ export default function Understand({ entry, locale }) {
           </button>
           <button
             type="submit"
-            disabled={typing || applying || cooling || !draft.trim()}
+            disabled={typing || locked || cooling || !draft.trim()}
             aria-label="Send message"
             className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-full bg-action text-white enabled:hover:bg-action-hover disabled:cursor-not-allowed disabled:bg-accent disabled:text-action"
           >
@@ -260,7 +288,7 @@ export default function Understand({ entry, locale }) {
         </div>
         <p id="draft-status" role="status" className="mt-3 text-center text-sm">
           {cooling ? 'Please wait ' + wait + ' seconds before trying again.'
-            : multiple || last?.question ? 'Typed messages start a new activity. They won’t edit this draft.'
+            : unfinished ? 'Typed messages start a new activity. They won’t edit this draft.'
               : active ? 'Messages can be saved. Transactions need your approval.' : "We'll review everything together before saving."}
         </p>
       </form>}

@@ -20,7 +20,7 @@ export function activityStatus(batch, draft, correction) {
   if (draft.status === 'confirmed') return 'Already confirmed'
   if (draft.status === 'rejected') return 'Rejected'
   const help = batch.clarifications.find(item => item.draft_id === draft.id)
-  if (correction?.partial || separateWorkflow(draft) || isPartial(draft, batch.original_sales[draft.id]) ||
+  if (correction?.partial || correction?.reserved || separateWorkflow(draft) || isPartial(draft, batch.original_sales[draft.id]) ||
       help?.action === 'cancel_and_replace') return 'Requires a separate workflow'
   if (draft.status !== 'pending' || !draft.fields || correction || help ||
       draft.missing_fields?.length || draft.contradictions?.length) return 'Needs information'

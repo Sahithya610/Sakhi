@@ -3,7 +3,7 @@ import { MessageSquarePlus } from 'lucide-react'
 import Logo from '../ui/Logo'
 import Button from '../ui/Button'
 
-export default function ConversationHeader({ onReset, voiceMode }) {
+export default function ConversationHeader({ onReset, voiceMode, disabled = false }) {
   const dialog = useRef(null)
 
   return (
@@ -24,6 +24,7 @@ export default function ConversationHeader({ onReset, voiceMode }) {
         type="button"
         onClick={() => dialog.current.showModal()}
         aria-label="New conversation"
+        disabled={disabled}
         title="New conversation"
         className="flex min-h-12 min-w-12 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-white text-action ring-1 ring-ink/15 hover:bg-accent sm:px-4"
       >
