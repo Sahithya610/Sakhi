@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
-import VoicePanel from '../features/voice/VoicePanel'
+import VoiceInput from '../features/voice/VoiceInput'
 import { initialVoiceMode, voiceSession } from '../features/voice/voiceSession'
 import { useReducedMotion } from 'motion/react'
 import useSpeech from '../hooks/useSpeech'
@@ -141,6 +141,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
 
   function handleVoice(action) {
     if (action === 'type' || action === 'end') focusDraft.current = true
+    speech.stop()
     dispatchVoice(action)
   }
 
@@ -152,11 +153,17 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
 
   function handleSubmit(event) {
     event.preventDefault()
-    if (typing || cooling || locked || !draft.trim()) return
-    if (unfinished && !window.confirm('Typed messages start a separate activity. This won’t correct the pending draft. Send a new activity?')) return
+    submitMessage(draft, locale)
+  }
+
+  function submitMessage(text, language) {
+    if (typing || cooling || locked || !text.trim()) return false
+    if (unfinished && !window.confirm('Typed messages start a separate activity. This won’t correct the pending draft. Send a new activity?')) return false
     const acceptRisk = phase === 'submission-uncertain' &&
       window.confirm('The last message may already be saved. Send this as a new message anyway?')
-    if (session.submit(draft, locale, acceptRisk)) setDraft('')
+    if (!session.submit(text, language, acceptRisk)) return false
+    setDraft('')
+    return true
   }
 
   function resetConversation() {
@@ -253,7 +260,15 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
 
       {voiceMode ? (
         <div ref={panel}>
-          <VoicePanel mode={mode} compact={active} dispatch={handleVoice} />
+          <VoiceInput key={locale} locale={locale} compact={active} onExit={handleVoice}
+            playback={speech.playback.status} stopPlayback={speech.stop} processing={typing || locked || cooling}
+            available={4000 - (draft ? draft.length + 1 : 0)}
+            submitLabel={draft ? 'Add to typed message' : 'Send reviewed message'}
+            onUse={(text, language) => {
+              if (!draft) return submitMessage(text, language)
+              setDraft(draft + ' ' + text)
+              handleVoice('type')
+            }} />
           {active && <p className="mt-2 text-center text-sm">Messages can be saved. Transactions need your approval.</p>}
         </div>
       ) : <form onSubmit={handleSubmit}>

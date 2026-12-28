@@ -27,7 +27,7 @@ export default function SpeakerControl({ id, text, speech }) {
             ))}
           </span>
         )}
-        {speaking ? 'Speaking...' : starting ? 'Starting...' : 'Listen to Sakhi'}
+        {speaking ? 'Speaking...' : starting ? 'Loading audio...' : 'Listen to Sakhi'}
       </button>
       {own && playback.error && <p role="status" className="max-w-xs font-normal">{playback.error}</p>}
     </div>

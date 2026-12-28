@@ -18,6 +18,10 @@ if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('prev
   import('./previews/DecidePreview.jsx').then(({ default: Preview }) => {
     root.render(<StrictMode><Preview /></StrictMode>)
   })
+} else if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'voice') {
+  import('./previews/VoicePreview.jsx').then(({ default: Preview }) => {
+    root.render(<StrictMode><Preview /></StrictMode>)
+  })
 } else {
   root.render(<StrictMode><App /></StrictMode>)
 }

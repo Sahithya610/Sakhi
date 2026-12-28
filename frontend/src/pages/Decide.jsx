@@ -1,3 +1,4 @@
+import VoiceInput from '../features/voice/VoiceInput'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { ArrowRight, Calculator, LoaderCircle, Mic, PackageCheck, Send } from 'lucide-react'
@@ -45,7 +46,7 @@ function Progress({ page }) {
   </ol>
 }
 
-function Welcome({ state, advisor, locale }) {
+function Welcome({ state, advisor, locale, demo }) {
   const [mic, setMic] = useState(false)
   const reading = state.busy === 'Reading your order'
   const prompt = 'How many units, at what price each, and when is delivery due?'
@@ -78,17 +79,23 @@ function Welcome({ state, advisor, locale }) {
       <div aria-hidden="true" className="invisible col-start-1 row-start-1"><MessageBubble role="assistant" text={prompt} /></div>
       <div className="col-start-1 row-start-1"><Reply key={String(reading)} text={reading ? '' : prompt} /></div>
     </div>
-    <form className="advisor-card" onSubmit={event => { event.preventDefault(); advisor.extract(locale) }}>
+    <form className="advisor-card" onSubmit={event => { event.preventDefault(); if (!mic) advisor.extract(locale) }}>
       <textarea aria-label="Describe your order" className="w-full resize-y rounded-xl p-2" rows={3} maxLength={4000}
         placeholder="Tell me about your order…" readOnly={Boolean(state.source)} value={state.text}
         onChange={e => advisor.input({ text: e.target.value, choice: null })} />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button type="button" aria-label="Voice input information" className="advisor-mic grid size-12 place-items-center rounded-full bg-accent" onClick={() => setMic(true)}>
+        <button type="button" aria-label="Record a message" disabled={Boolean(state.source) || mic || Boolean(state.busy)} className="advisor-mic grid size-12 place-items-center rounded-full bg-accent" onClick={() => setMic(true)}>
           <Mic size={21} aria-hidden="true" />
         </button>
-        <Button type="submit" disabled={!state.text.trim()}><Send size={17} aria-hidden="true" />{state.source ? 'Retry extraction' : 'Read order'}</Button>
+        <Button type="submit" disabled={mic || !state.text.trim()}><Send size={17} aria-hidden="true" />{state.source ? 'Retry extraction' : 'Read order'}</Button>
       </div>
-      {mic && <p role="status">Voice recording isn’t connected yet. Please type your order.</p>}
+      {mic && (demo ? <p role="status">Microphone disabled in this preview. <button type="button" onClick={() => setMic(false)}>Close</button></p>
+        : <VoiceInput key={locale} locale={locale} onExit={() => setMic(false)}
+            available={4000 - (state.text ? state.text.length + 1 : 0)}
+            onUse={text => {
+              advisor.input({ text: state.text ? state.text + ' ' + text : text, choice: null })
+              setMic(false)
+            }} />)}
       {state.source && <button type="button" className="advisor-link" onClick={() => advisor.input({ source: null, text: '' })}>Set saved message aside</button>}
       {state.choice?.map((p, i) => <button key={i} type="button" className="advisor-link" onClick={() => advisor.propose(p)}>
         Review suggestion {i + 1} · {p.evidence ?? p.product_name ?? p.quantity}

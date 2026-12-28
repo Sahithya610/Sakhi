@@ -1,3 +1,4 @@
+import VoiceInput from '../voice/VoiceInput'
 import { useCallback, useRef, useState } from 'react'
 import { useReducedMotion } from 'motion/react'
 import { Gift, HandCoins, Mic, PackageMinus, PackagePlus, ShoppingBag } from 'lucide-react'
@@ -49,16 +50,22 @@ function Composer({ state, check, locale, example }) {
           {choice === example ? 'Use sample explanation' : choice + '…'}
         </button>)}
     </div>}
-    <form onSubmit={e => { e.preventDefault(); check.extract(locale) }} className="rounded-3xl border border-ink/20 bg-white p-4">
+    <form onSubmit={e => { e.preventDefault(); if (!mic) check.extract(locale) }} className="rounded-3xl border border-ink/20 bg-white p-4">
       <textarea ref={input} aria-label="Your stock explanation" placeholder="Tell me what happened…" rows={3}
         className="w-full resize-y rounded-lg p-1" value={state.text} maxLength={4000} readOnly={Boolean(state.source)}
         onChange={e => check.input({ text: e.target.value })} />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
         <button type="button" className="stock-mic grid size-12 cursor-pointer place-items-center rounded-full bg-accent"
-          aria-label="Voice input information" onClick={() => setMic(true)}><Mic aria-hidden="true" size={21} /></button>
-        <Button type="submit" disabled={!state.text.trim()}>{state.source ? 'Retry extraction' : 'Read explanation'}</Button>
+          aria-label="Record a message" disabled={Boolean(state.source) || mic || Boolean(state.busy)} onClick={() => setMic(true)}><Mic aria-hidden="true" size={21} /></button>
+        <Button type="submit" disabled={mic || !state.text.trim()}>{state.source ? 'Retry extraction' : 'Read explanation'}</Button>
       </div>
-      {mic && <p role="status" className="mt-2 text-sm">Recording isn’t connected yet. Please type your explanation.</p>}
+      {mic && (example ? <p role="status">Microphone disabled in this preview. <button type="button" onClick={() => setMic(false)}>Close</button></p>
+        : <div className="mt-4"><VoiceInput key={locale} locale={locale} onExit={() => setMic(false)}
+            available={4000 - (state.text ? state.text.length + 1 : 0)}
+            onUse={text => {
+              check.input({ text: state.text ? state.text + ' ' + text : text })
+              setMic(false)
+            }} /></div>)}
       {state.source && !reading && <button type="button" className={link} onClick={() => {
         if (window.confirm('Set this message aside? Any pending drafts will remain on the server.')) check.input({ source: null, text: '', error: '' })
       }}>Set message aside</button>}

@@ -1,0 +1,21 @@
+.voice-level {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  gap: 4px;
+}
+.voice-level i {
+  width: 4px;
+  border-radius: 8px;
+  background: var(--color-action);
+  transform: scaleY(calc(.15 + var(--level, 0) * .85));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .voice-level i { transition: transform 80ms linear; }
+  .voice-review { animation: voice-review 250ms ease-out; }
+  .voice-orb[data-mode="processing"]::before { animation: voice-pulse 1.6s ease-in-out infinite alternate; }
+  .voice-orb[data-mode="error"]::before { animation: voice-pulse 350ms ease-out; }
+  @keyframes voice-pulse { to { transform: scale(1.09); opacity: .45; } }
+  @keyframes voice-review { from { opacity: .45; } }
+}
