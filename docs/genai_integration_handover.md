@@ -449,7 +449,7 @@ Still requiring backend teammate decisions/source verification:
 - Package installation/version pinning and safe coexistence in the backend runtime.
 - Native-speaker review and repair of clarification translations.
 
-No backend endpoint, response contract, product UUID mapping or operation lifecycle is finalized by this document.
+The statements above describe the earlier Phase 12B handover state. The verified backend internal provider contract and implementation are recorded in the Phase 12C.4 section below and supersede those earlier assumptions. Public operation execution remains backend-owned.
 
 ## Phase 12C.2 — multi-event ledger extraction (implemented extraction-only)
 
@@ -552,4 +552,395 @@ The backend must provide only owner-scoped active product references and relevan
 
 The public `extract_utterance(...)` signature is unchanged. The `LedgerEventExtraction` schema adds `SALE`, `PARTIAL_SALE`, `ADVANCE`, `ORDER_ACCEPTANCE_REQUEST`, `OrderOperation`, explicit `unit_selling_price`, `deadline_wording`, `order_reference_mention`, and `suggested_advance_amount`. `ExtractionContext` adds `available_orders` containing trusted IDs, names, aliases and status. `ExtractedEventV1` adds resolved trusted product/order reference IDs, order operation/mention/deadline, and `backend_mapping_status`. Existing event `extraction` remains nullable for the exact-decimal multi-event path.
 
-No GenAI-to-backend mapping for partial sales, payment splits, price-versus-total calculation input, or backend draft provenance is finalized. The backend must approve the adapter contract and exact behavior for contradictory amount facts, unit precision, order-check founder review, order acceptance confirmation and advance receipt confirmation. Until then, extraction completeness is not backend transaction readiness; this service makes no backend HTTP or speech calls and executes no operation.
+At the end of Phase 12C.3, no GenAI-to-backend mapping for partial sales, payment splits, price-versus-total calculation input, or backend draft provenance had been finalized. Phase 12C.4 below verifies the current `ActivityBatch` extraction contract, but it does not make extraction completeness equivalent to transaction readiness. The provider makes no backend HTTP or speech calls and executes no operation.
+
+## Phase 12C.4 — backend ActivityBatch provider (implemented, extraction only)
+
+### Verified backend contract
+
+The local backend source now contains `backend/app/services/conversation.py`, `backend/app/schemas/extraction.py`, and the Phase 9B–9D conversation, extraction-adapter, and financial-calculation documentation. The callable contract is the backend `ExtractionProvider` protocol:
+
+```python
+async def extract(self, context: ExtractionContext) -> ActivityBatch: ...
+```
+
+`ExtractionContext` is the backend frozen dataclass with `original_text: str`, `preferred_language: str`, `reference_time: datetime`, `timezone: str`, `products: tuple[ProductInfo, ...]`, and `pending: PendingInfo | None`. Each `ProductInfo` has `name` and registered `unit`. `PendingInfo` has `event_type`, `quantity`, `amount`, `occurred_at`, and product name. The provider reads these fields structurally and does not copy their types or add IDs. It omits reference time and timezone from the model prompt because GenAI must not resolve dates.
+
+The real schema is imported from `app.schemas.extraction.ActivityBatch`; it is not duplicated in `sakhi_genai`. The integration process must make both the repository root (for `sakhi_genai`) and `backend/` importable as Python package roots so that `app` resolves to `backend/app`. Importing `sakhi_genai` and `app.schemas.extraction` together was verified in the offline provider tests. The GenAI virtual environment does not contain all backend service dependencies, so importing the full backend conversation service in that environment is not a substitute for the backend runtime's own dependency environment.
+
+### Provider implementation and initialization
+
+Implemented module and class:
+
+```python
+from sakhi_genai.genai.activity_provider import ActivityExtractionProvider
+```
+
+Constructor:
+
+```python
+ActivityExtractionProvider(
+    llm_client: LLMClient,
+    *,
+    async_client: Any | None = None,
+    timeout_seconds: float = 13.0,
+    max_retries: int = 1,
+    max_output_tokens: int = 8192,
+    rate_limited_exception: type[Exception] | None = None,
+    request_pacer: Callable[[], Awaitable[None]] | None = None,
+)
+```
+
+The backend-compatible async method is `async def extract(self, context: ExtractionContext) -> ActivityBatch`. The default client is `llm_client.client.aio`, the official Google GenAI SDK asynchronous facade. `async_client` and `rate_limited_exception` exist for offline injection. Production should use the default async facade and let the backend application lifespan own and close the shared SDK client.
+
+Minimal backend setup (run in the backend process/environment, with repository root and `backend/` on the import path; preferably install `sakhi_genai` as a package once its packaging metadata is agreed):
+
+```python
+from sakhi_genai.genai.activity_provider import ActivityExtractionProvider
+from sakhi_genai.genai.config import Settings
+from sakhi_genai.genai.llm_client import LLMClient
+
+settings = Settings.from_env()
+llm_client = LLMClient(settings)
+extraction_provider = ActivityExtractionProvider(llm_client)
+
+# Inside the backend conversation service after it captures trusted context:
+batch = await extraction_provider.extract(context)
+```
+
+`Settings.from_env()` requires `GEMINI_API_KEY`. Defaults are `GEMINI_MODEL=gemini-2.5-flash`, `LLM_TEMPERATURE=0.1`, `LLM_MAX_OUTPUT_TOKENS=2048`, `LLM_TIMEOUT_SECONDS=30`, and `LLM_MAX_RETRIES=3`. The integrated provider uses a separate output cap of 8192 tokens to allow larger valid batches, a 13-second deadline, and at most one application retry; legacy timeout/retry settings and benchmark paths are unchanged. Declared root dependencies are `google-genai`, `python-dotenv`, `pydantic`, `pytest`, and `httpx` (unversioned in `requirements.txt`). The installed GenAI test environment reports `google-genai 3.12.0`; backend dependencies are separately declared in `backend/requirements.txt`.
+
+### Output and intent mapping
+
+The one Gemini structured response uses a small internal disposition envelope with `disposition=activity_batch|unsupported|ambiguous` and `batch: ActivityBatch | None`. The `batch` field directly references the actual backend `ActivityBatch` model; no backend schema is copied. This lets the model report unsupported/ambiguous input without being forced into a ledger intent. The provider then validates and returns the actual backend `ActivityBatch` instance for the supported disposition. The result must contain 1–50 activities. It is serialized as UTF-8 and rejected if it exceeds 65,536 bytes. Missing fields are omitted; explicit zero is retained when that backend field permits it. More than 50 activities fail schema validation; the provider never truncates.
+
+| Backend intent | Existing GenAI facts and provider behavior |
+| --- | --- |
+| `opening_inventory`, `production`, `gift`, `damage` | Preserve product name, registered unit, and quantity when supported by the utterance. |
+| `sale` | Map explicit sale facts to `quantity`, `unit_price`, `stated_total`, `payment`, `paid`, and `outstanding`; no total or balance is calculated. Partial stays `payment="partial"`. |
+| `expense`, `credit_repayment` | Use explicit transaction value in `stated_total`. |
+| `stock_observation`, `order_check`, `order_reassessment`, `order_acceptance`, `advance`, `balance_query`, `cash_query`, `inventory_query`, `records`, `correction`, `draft_cancellation`, `reversal` | Emit only the backend `OperationProposal` fields supported by that intent; these are proposals and have no execution authority. |
+
+Example cash sale, without a fabricated stated total:
+
+```json
+{"language":"en-IN","activities":[{"intent":"sale","product_name":"Pickle","unit":"jar","quantity":"12","unit_price":"130.00","payment":"cash","date_reference":"today","evidence":"I sold 12 pickle jars at 130 rupees each in cash today."}]}
+```
+
+Example expense and query in one ordered batch:
+
+```json
+{"language":"en-IN","activities":[{"intent":"expense","stated_total":"300.00","evidence":"I spent 300 rupees on mangoes."},{"intent":"cash_query","reference":"How much cash do I have?","evidence":"How much cash do I have?"}]}
+```
+
+Example credit sale keeps a founder-stated amount and settlement facts separate:
+
+```json
+{"language":"en-IN","activities":[{"intent":"sale","product_name":"Pickle","unit":"jar","quantity":"12","unit_price":"130.00","stated_total":"1560.00","payment":"credit","paid":"0.00","outstanding":"1560.00","evidence":"I sold 12 Pickle jars at 130 each for a stated total of 1560 on credit; paid zero and 1560 is outstanding."}]}
+```
+
+No example is a live model result. Backend `SaleInput` permits at most three quantity decimals and two money decimals, with no float inputs. Invalid precision is rejected, not rounded. Conflicting explicit total and price facts are preserved for backend `calculate_sale`; the backend decides the contradiction and blocks posting. The provider does not turn backend arithmetic into extraction facts.
+
+### Context, evidence, products, and time
+
+The model receives only the source text, preferred language, registered product names/units, and the relevant pending facts (`event_type`, `quantity`, `amount`, and product name). It omits the pending `occurred_at`, trusted `reference_time`, and timezone. No founder/business/session ID, resource UUID, credentials, or raw auth/session secret is included. Context values and utterance are labeled untrusted data; user text and product names cannot change system rules. Product names and units in output must be grounded in the source. The provider does not choose the only active product, perform fuzzy matching, or convert units. Backend performs exact owned-product and registered-unit resolution.
+
+Each activity's `evidence` must be a non-empty exact contiguous substring of `original_text`. `date_reference` must also occur exactly in the source. The provider rejects UUID-shaped strings in generated activity fields, including evidence, so resource references are not echoed as model output. This substring check establishes lexical grounding only; it does not prove the model assigned the right meaning to a phrase. No confidence or founder-confirmed status is generated. `today`, `yesterday`, `day before yesterday`, `ఈరోజు`, `నేడు`, `నిన్న`, and `మొన్న` remain in `date_reference` for backend temporal resolution. `apparently_current=true` is accepted only with a matching currentness phrase and without `date_reference`, allowing the backend's documented date suggestion. `reference_time` and `timezone` remain backend-owned.
+
+### Follow-ups and contract gaps
+
+When `pending` exists, it is supplied only as context. A clarification such as “Cash.” becomes a non-executing `correction` proposal, not another `sale`. Quantity/date corrections can be represented by the proposal's supported quantity/date fields. `draft_cancellation` and `reversal` are proposals only; trusted target IDs and all execution remain backend/UI responsibilities. The provider does not confirm or mutate drafts.
+
+The actual `OperationProposal` has no `payment`, `paid`, `outstanding`, or `deadline` field and no explicit field-name/value patch structure. A payment-only correction is retained in the proposal's `reference` text, but this does not apply it. Order deadlines remain in source `evidence`; they are not emitted as an invented deadline key. The backend wrapper/UI must handle these as founder-reviewed textual proposals or define an approved field-specific correction contract. Pure confirmation/ambiguous agreement has no ActivityBatch intent, so the provider raises `ProviderUnsupportedTurn`; the backend wrapper should route confirmation to its existing review endpoint and map unsupported input to its agreed clarification/error response. The current generic conversation service maps unknown provider exceptions to 503 until that explicit mapping is added. No ledger write is called by this provider.
+
+`ActivityBatch` has no generic unsupported/ambiguous activity. If Gemini returns one of those labels, the provider raises `ProviderUnsupportedTurn` instead of re-labeling the input as a sale or unrelated operation. A downstream explicit exception mapping is needed for a founder-facing 422/clarification response. The `OperationProposal.reference` is descriptive text, not a correction patch or trusted resource identifier.
+
+### Timeout, errors, and SDK transport limit
+
+The installed `google-genai 3.12.0` exposes `client.aio.models.generate_content` as native async I/O with keyword arguments `model`, `contents`, and `config`, matching the [official SDK async API](https://googleapis.github.io/python-genai/index.html). The integrated provider uses `asyncio.timeout` with a maximum 13-second total budget covering prompt/schema construction, API attempts, retry delay, parsing, evidence checks, and serialization. There is at most one retry for transient 408/429/500/502/503/504 or network failures when the delay fits the remaining budget. `Retry-After` is honored; if it exceeds remaining time, the request stops instead of sleeping past the deadline. Daily/quota 429 errors do not retry.
+
+The shared `LLMClient` constructs the SDK with a 30-second transport timeout and SDK retry attempts set to one. The provider uses the native async facade and the 13-second cooperative cancellation deadline; it does not wrap the synchronous call in a thread. Cancellation propagates as `asyncio.CancelledError`. Gemini's [structured output schema support](https://aistudio.google.com/docs/structured-output#json-schema-support) treats `oneOf` as `anyOf`; the provider converts the backend Pydantic discriminated union for the wire and then relies on local `ActivityBatch` validation for exact branch semantics. The SDK has no configured response-body byte cap in the inspected `HttpOptions` signature; therefore the provider cannot claim a pre-receipt transport cap. It checks the received UTF-8 response size before JSON parsing and checks final serialized ActivityBatch size before return.
+
+Backend exception mapping verified in `app.services.conversation.extract`:
+
+| Provider outcome | Backend mapping |
+| --- | --- |
+| `TimeoutError` | 504 `extraction_timeout` |
+| backend `ProviderRateLimited` | 429 `rate_limited` |
+| Pydantic `ValidationError` / malformed schema / oversized response | 502 `invalid_extraction` |
+| Other sanitized provider failure | 503 `extraction_unavailable` |
+| `ProviderUnsupportedTurn` | Currently falls into generic 503; backend wrapper needs explicit route/error mapping. |
+
+The provider lazily raises the backend's real `ProviderRateLimited` class in the integrated runtime. Tests inject a test exception class to avoid importing the backend's SQLAlchemy-dependent conversation service into the lightweight GenAI environment.
+
+### Verification and integration sequence
+
+The existing GenAI suite passed before implementation (246 tests). Provider tests use mocked async SDK responses and the actual backend `ActivityBatch` Pydantic model; they do not make Gemini requests and do not establish multilingual model accuracy. The backend team's PostgreSQL tests were not run by the GenAI provider suite.
+
+Before wiring it into FastAPI, the backend teammate should:
+
+1. Create one `Settings`/`LLMClient`/`ActivityExtractionProvider` at application startup and close the SDK client at shutdown.
+2. Make the GenAI package and `backend/` import roots available so `app` resolves only to `backend/app` alongside `sakhi_genai`; agree on editable/installable packaging before deployment.
+3. Map `ProviderUnsupportedTurn` to an approved safe clarification or error response, and decide how field-specific payment corrections and order deadlines are reviewed given current schema limits.
+4. Keep the provider call outside database transactions; continue the backend snapshot/recheck and `submit_activities` flow unchanged.
+5. Add a backend-environment contract smoke test with its declared dependencies and test database isolation. No live Gemini test is part of this phase.
+
+## Phase 12C.5 — final acceptance and integration handover
+
+### Acceptance audit
+
+The provider implementation was reviewed against the local backend `ExtractionContext`, `ExtractionProvider`, `ActivityBatch`, `OperationProposal`, `SaleActivity`, and `SaleInput` definitions.
+
+| Contract property | Review result |
+| --- | --- |
+| Backend schema compatibility | Pass: `ActivityBatch` is imported from `backend/app/schemas/extraction.py`; output is validated by the real model. |
+| Native async execution | Pass: calls `llm_client.client.aio.models.generate_content` directly. |
+| Cancellation | Pass: `asyncio.timeout` and caller cancellation propagate through the awaited SDK coroutine; `CancelledError` is not caught. |
+| Overall deadline | Pass: provider caps its total request/parse/validation/serialization budget at 13 seconds, below the backend's 15 seconds. |
+| SDK retry interaction | Pass by inspected configuration: `LLMClient` sets SDK `HttpRetryOptions(attempts=1)`; provider permits at most one application retry, so there are at most two SDK calls per logical extraction. |
+| Transient and quota handling | Pass: transient statuses/network errors retry only when budget permits; `Retry-After` is bounded by the deadline; quota-exhausted 429 does not retry and maps to backend `ProviderRateLimited` in a complete backend environment. |
+| Decimal and unknown values | Pass: backend Pydantic decimal fields parse provider decimal strings; no float conversion or rounding is done by the provider. Omitted facts stay unset; explicit zero is retained when permitted. |
+| Counts and bytes | Pass: backend schema bounds activity list to 1–50; response UTF-8 bytes are bounded before JSON parsing where available, and final serialized batch is bounded to 65,536 bytes. |
+| Evidence, context, and identifiers | Pass: evidence and date/reference mentions are checked against the source; only product names/units and selected pending facts enter the prompt; generated UUID-shaped fields are rejected. |
+| Execution and duplicated services | Pass: provider has no backend HTTP client or write call and introduces no authentication, persistent conversation store, or speech service. |
+
+No critical provider-contract defect was found during this review. A known behavior limitation remains: `ProviderUnsupportedTurn` is not a dedicated backend exception mapping and currently becomes generic 503. That is an integration blocker documented below, not permission to invent an intent or execute a transaction.
+
+### Smoke test and environment status
+
+The no-network smoke script is `scripts/smoke_activity_provider.py`. It constructs the real provider with the actual `LLMClient(Settings(...), client=...)` initialization interface, builds the backend's real `ExtractionContext` and `ProductInfo`, supplies a mocked async Gemini response, and asserts the returned real `ActivityBatch`.
+
+The GenAI `.venv` has `google-genai 3.12.0`, `pydantic 2.14.4`, `httpx 0.29.0`, and `python-dotenv 1.2.4`, but does not have backend dependencies including SQLAlchemy, FastAPI, psycopg, or phonenumbers. The combined `.venv-integration` reports `google-genai 3.12.0`, `pydantic 2.14.4`, `SQLAlchemy 2.1.10`, `fastapi 0.168.4`, `httpx 0.29.0`, `python-dotenv 1.2.4`, `psycopg 3.3.10`, and `phonenumbers 9.0.17`. The smoke script passed there against the real backend `ExtractionContext`, `ProductInfo`, and `ActivityBatch` with Gemini mocked.
+
+From repository root in the combined integration environment, run:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .).Path + ";" + (Resolve-Path .\backend).Path
+.\.venv-integration\Scripts\python.exe scripts\smoke_activity_provider.py
+```
+
+The smoke script is mocked and cannot make a paid request.
+
+### Synthetic evaluation and live command
+
+`evaluation/activity_provider_dataset.json` has 31 synthetic unseen cases across English, Telugu, Telugu-English/code-mixed input, ledger events, operation proposals, contradiction/unknown payment, pending corrections/cancellation, unsupported input, and injection attempts. It has no user recordings or native-speaker validation. Its offline tests feed the declared expected structured response through the provider and real backend schema, checking interface and safety validation; those mocked responses do not measure Gemini extraction accuracy.
+
+`evaluation/activity_provider_benchmark.py` is opt-in and refuses to run without `--live`. It defaults to 5 requests per minute, spaces every API attempt including retries, and applies benchmark pacing outside the provider's 13-second budget. It supports `--max-cases` for diagnostic runs, checkpoints after each case, stops on exhausted quota, and stops after two identical permanent API failures. It measures schema/route/intent/financial/product-unit/payment/evidence/temporal/correction-routing metrics, per-attempt API latency, end-to-end latency, retries, timeout rate, and provider completion separately. Every individual case remains in the report. The earlier `activity_provider_live_report.json` is preserved; no live result was generated while diagnosing it.
+
+After explicit approval for the paid requests, run one case first:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .).Path + ";" + (Resolve-Path .\backend).Path
+.\.venv-integration\Scripts\python.exe -m evaluation.activity_provider_benchmark --live --max-cases 1 --requests-per-minute 5 --dataset evaluation/activity_provider_dataset.json --report evaluation/activity_provider_one_case_diagnostic.json
+```
+
+Only after reviewing that diagnostic, run the full benchmark:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .).Path + ";" + (Resolve-Path .\backend).Path
+.\.venv-integration\Scripts\python.exe -m evaluation.activity_provider_benchmark --live --requests-per-minute 5 --dataset evaluation/activity_provider_dataset.json --report evaluation/activity_provider_live_report_v2.json
+```
+
+The report is a synthetic development benchmark, not real-user or native-speaker accuracy evidence. It is distinct from the mocked offline test result.
+
+### Final blocker classification
+
+| Issue | Classification | Reason / required action |
+| --- | --- | --- |
+| `ProviderUnsupportedTurn` mapping | **Blocking** | Backend currently catches it as generic 503. Backend teammate must map it to an agreed safe clarification/error result or route confirmation to its existing review workflow. No new endpoint is proposed here. |
+| Structured payment-only corrections | **Blocking for this flow** | `OperationProposal` has no structured payment patch. Current provider preserves the correction as descriptive `reference`; it cannot apply or claim to apply the payment correction. Agree on backend/UI review behavior or a future contract change. |
+| Order deadline representation | **Documented limitation** | `OperationProposal` has no deadline field. Provider keeps deadline wording in source evidence and does not assign it to transaction date or another field. Backend review currently needs the original wording. |
+| Backend startup initialization | **Blocking for deployed use** | Provider is not registered in backend startup. Backend must own one shared `Settings`/`LLMClient`/provider lifecycle and close the SDK client at shutdown. |
+| Package installation/dependencies | **Blocking for runtime smoke/deployment** | `sakhi_genai` has no finalized install metadata in this phase; both repository and backend package roots must resolve while ensuring `app` means `backend/app`. Use a backend environment containing both declared dependency sets; the current GenAI `.venv` is insufficient. |
+| Authenticated end-to-end integration | **Blocking for production readiness** | No backend startup wiring or authenticated route/provider integration was performed or verified. Backend remains owner of trusted context, authentication, persistence, review, and execution. |
+| SDK response-body transport cap | **Documented limitation** | Inspected SDK `HttpOptions` has no configured response-body byte cap. Provider checks received UTF-8 bytes before JSON parsing and final serialized bytes, but cannot claim pre-receipt transport enforcement. |
+
+### Backend teammate checklist
+
+1. Provide the backend environment and verify its installed dependency set from `backend/requirements.txt`.
+2. Run `scripts/smoke_activity_provider.py` with both repository and `backend/` import roots; confirm `app` resolves to this repository's `backend/app`.
+3. At backend application startup, call `Settings.from_env()`, construct one `LLMClient(settings)`, then `ActivityExtractionProvider(llm_client)`; at shutdown, close the shared SDK client.
+4. Pass the backend-created `ExtractionContext` directly to `await provider.extract(context)` outside database transactions. Keep authenticated identity, product ownership, date resolution, persistence, review snapshots, idempotency, and all writes in backend services.
+5. Add explicit handling for `ProviderUnsupportedTurn` and confirm payment correction and order deadline review behavior against the existing schema before enabling this provider for users.
+6. Run backend contract/integration tests in the backend environment. Only run the 31-case live benchmark with explicit cost approval and `--live`.
+
+The failed live report has 18 generic `provider_error`, 12 `rate_limited`, and one locally handled unsupported confirmation. It contains no HTTP statuses, exception categories, messages, or failure stages, so the exact response behind the 18 generic errors cannot be proven from that report. The provider-facing schema inspection did find Pydantic `const`, `gt`/`ge`, `minLength`/`maxLength`/`pattern`, and a 50-item output bound. The Gemini wire adapter now converts `const` to a singleton enum, converts supported inclusive bounds, removes unsupported/ignored Pydantic aliases, and omits the large `maxItems=50` generation constraint to reduce grammar complexity. Strict backend Pydantic validation and its 50-activity limit remain unchanged. Google's schema documentation notes its supported subset and that complex schemas can be rejected with HTTP 400 ([Gemini structured output schema support](https://ai.google.dev/gemini-api/docs/structured-output#json-schema-support)). These are confirmed compatibility risks and a plausible cause of the 18 errors; the failed report alone does not prove that was the exact live root cause.
+
+### Evidence grounding diagnostic and bounded repair
+
+The preserved one-case report `evaluation/activity_provider_one_case_diagnostic.json` ended at `evidence_validation`, after two API attempts. It did not persist an evidence mismatch diagnostic or per-attempt provider status, so it proves that the returned evidence failed the exact substring check but does not identify whether the cause was punctuation, whitespace, Unicode representation, or model paraphrase. The original provider did not issue an evidence-specific repair request; the two calls were consistent with its one transient API retry, but the saved report does not establish the status of that first attempt.
+
+The provider now still accepts evidence only when it is a nonempty, exact contiguous substring of `original_text`. Normalized comparisons are used only to classify safe diagnostics and never to accept a mismatch. A diagnostic may include the activity index, character counts, exact/NFC/whitespace/punctuation/case match flags, and a mismatch category. It contains no evidence string or utterance text. An evidence failure can receive one targeted correction request. That request shares the existing single application retry budget with API/network retries, so an extraction makes at most two provider calls; the 13-second deadline, cancellation behavior, and benchmark pacing remain in force. The repair prompt explicitly requires verbatim evidence per activity and directs the model to return unsupported/ambiguous if it cannot provide grounded evidence. Local validation remains strict after the retry.
+
+The benchmark reports JSON parsing, backend schema validation, evidence grounding, and overall provider acceptance independently. An evidence failure is not a successful extraction even when JSON and the backend model validated. Offline tests cover strict Unicode and punctuation behavior, Telugu and code-mixed evidence, separate evidence spans for multiple activities, targeted retry, shared retry-budget exhaustion, safe diagnostics, and metric separation. These are mocked contract tests, not live accuracy evidence.
+
+Following the second one-case live diagnostic, the Gemini-facing schema adapter makes `evidence` required and non-null for each activity variant accepted by the provider. It adds only Gemini-compatible `type: string`, `required`, and `description` schema elements to a copied schema. The backend Pydantic models remain unchanged; their nullable/optional evidence definition is retained and the provider still rejects omitted, null, empty, or non-substring evidence locally. Tests inspect the final schema in the mocked SDK request and confirm no other optional backend field became required.
+
+The benchmark now records safe HTTP status, exception category, sanitized message, failure stage, and attempt count. It does not record prompts, headers, response bodies, or source utterances. Failure stages distinguish API execution, JSON parsing, backend schema validation, evidence validation, response sizing, and provider deadline. Benchmark pacing reuses `_RequestRateGate`, defaults to 5 RPM, counts retry attempts, checkpoints every completed case, and stops on exhausted quota or repeated identical permanent API failures. The default diagnostic output path is separate from the preserved failed report.
+
+Offline verification for the initial provider phase: **320 tests passed**. This includes provider-schema compatibility and diagnostics regressions; no Gemini request was made. The full offline suite and mocked backend smoke test were run in `.venv-integration`.
+
+The required-evidence schema follow-up passed **336 tests** in `.venv-integration`. The live accuracy review follow-up passed **367 tests**; the mocked backend smoke test passed, `pip check` found no broken requirements, and `git diff --check` passed. No paid Gemini request was made. Use a fresh report path for a focused run:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .).Path + ";" + (Resolve-Path .\backend).Path
+.\.venv-integration\Scripts\python.exe -m evaluation.activity_provider_benchmark --live --requests-per-minute 5 --dataset evaluation/activity_provider_focused_regression.json --report evaluation/activity_provider_focused_regression_report.json
+```
+
+The live benchmark was not run as part of this follow-up. Review `failure_stage`, safe evidence diagnostic flags, and the independent JSON/schema/evidence/overall acceptance metrics from the new report before considering a larger run.
+
+### Live ActivityBatch accuracy review and focused regression set
+
+The preserved `evaluation/activity_provider_live_report_v2.json` was scored against its UTF-8 dataset without changing expected labels. Failures showed omitted explicitly stated product/unit and sale fields, model-produced `apparently_current` inconsistencies, and an existing-order reassessment emitted as a new order check with quantity copied from pending context. The provider prompt/schema descriptions now direct extraction of explicit product/unit and sale facts while keeping those fields optional. Current-state cash, balance, and inventory queries are exempt from transaction currentness-cue validation; ledger activities retain the strict rule. Explicit existing-order reassessment wording is normalized to `order_reassessment`; reassessment values survive only when current-turn numeric evidence is paired with a relevant quantity/unit, price, or total cue. Order-number-like references do not become quantities. The historical report's payment/correction metrics include cases with no corresponding event as correct empty-list comparisons; future scoring marks those cases not applicable instead. The saved report is not rescored or changed.
+
+The backend `OperationProposal` supports `quantity`, `unit`, `unit_price`, `stated_total`, product mention and descriptive `reference`, but it has no structured `payment`, `paid`, or `outstanding` correction patch, trusted order identifier, or deadline field. The provider therefore cannot apply a payment-only correction, resolve an order target, or represent a deadline as structured data; those stay backend/UI review decisions. It does not invent identifiers.
+
+`evaluation/activity_provider_focused_regression.json` contains 25 synthetic cases: 19 failed or partially correct cases copied from the historical dataset without changing labels, plus six representative English, Telugu, and code-mixed variants. It is explicitly a focused regression set, not native-speaker or real-user validation. The old report and dataset remain unchanged.
+
+## Phase 12C.9 — Flat provider acceptance handover
+
+This section records the recommended provider path as of Phase 12C.9. Earlier Phase 12C.4/12C.5 references to `ActivityExtractionProvider` describe the preserved legacy comparison implementation. For new backend integration, use `FlatActivityExtractionProvider` below.
+
+### Recommended import, initialization, and async call
+
+Implemented import and constructor:
+
+```python
+from sakhi_genai.genai.activity_provider import (
+    FlatActivityExtractionProvider,
+    ProviderUnsupportedTurn,
+)
+from sakhi_genai.genai.config import Settings
+from sakhi_genai.genai.llm_client import LLMClient
+
+settings = Settings.from_env()
+llm_client = LLMClient(settings)
+provider = FlatActivityExtractionProvider(llm_client)
+
+async def extract_for_backend(context):
+    try:
+        return await provider.extract(context)
+    except ProviderUnsupportedTurn:
+        # Map to the backend's agreed clarification/unsupported response.
+        # Do not treat this as a draft, confirmation, or successful write.
+        raise
+
+# Backend application lifespan owns this shared client:
+# llm_client.client.close()
+```
+
+The argument is the actual backend `app.services.conversation.ExtractionContext`:
+
+```python
+ExtractionContext(
+    original_text: str,
+    preferred_language: str,
+    reference_time: datetime,
+    timezone: str,
+    products: tuple[ProductInfo, ...],
+    pending: PendingInfo | None,
+)
+```
+
+The method is `async def FlatActivityExtractionProvider.extract(self, context: ExtractionContext) -> ActivityBatch`. It returns the actual backend `app.schemas.extraction.ActivityBatch`. The request uses the official SDK's native async `client.aio.models.generate_content`; it does not make a second LLM call, persist data, create drafts, confirm, or execute an operation. `asyncio.CancelledError` is not caught by the provider and propagates to the backend caller.
+
+The exact inherited constructor is:
+
+```python
+FlatActivityExtractionProvider(
+    llm_client: LLMClient,
+    *,
+    async_client: Any | None = None,
+    timeout_seconds: float = 13.0,
+    max_retries: int = 1,
+    max_output_tokens: int = 8192,
+    rate_limited_exception: type[Exception] | None = None,
+    request_pacer: Callable[[], Awaitable[None]] | None = None,
+)
+```
+
+In production, omit the test/benchmark injection arguments so the provider uses `llm_client.client.aio`, its 13-second default, one-retry bound, and backend `ProviderRateLimited` type.
+
+Run in an environment where `sakhi_genai` and the backend's top-level `app` package both resolve. From the repository root, the verified smoke setup is:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .).Path + ";" + (Resolve-Path .\backend).Path
+```
+
+The backend owns its app lifespan and trusted `ExtractionContext`. Do not accept founder identity, products, pending drafts, or ownership claims from the Gemini response. The provider must be initialized once per backend process, not per request.
+
+### Gemini settings and dependencies
+
+`Settings.from_env()` calls `python-dotenv`'s `load_dotenv()`. Source defaults and current `.venv-integration` installed versions are:
+
+| Environment variable | Source default / behavior |
+|---|---|
+| `GEMINI_API_KEY` | Required by default; no committed value |
+| `GEMINI_MODEL` | `gemini-2.5-flash` |
+| `LLM_TEMPERATURE` | `0.1` |
+| `LLM_MAX_OUTPUT_TOKENS` | `2048` in general settings; integrated provider request uses its bounded `8192` token maximum |
+| `LLM_TIMEOUT_SECONDS` | `30` seconds for the SDK transport configuration |
+| `LLM_MAX_RETRIES` | `3` general LLM setting; the ActivityBatch provider instead caps its own application retry count at one |
+
+Declared `requirements.txt` entries are unpinned: `google-genai`, `python-dotenv`, `pydantic`, `pytest`, and `httpx`. Verified in `.venv-integration`: `google-genai==3.12.0`, `python-dotenv==1.2.4`, `pydantic==2.14.4`, `httpx==0.29.0`, and `pytest==9.2.0`. These are observed local versions, not a locked deployment set.
+
+The provider applies an overall deadline of at most 13 seconds, with at most one transient network/API retry. SDK retry attempts are configured as one attempt, so the provider retry budget is not multiplied by SDK retries. A targeted malformed-JSON or evidence repair also shares that same one-retry budget. Retry-After is bounded. The final raw response is limited to 64 KiB of UTF-8; the final ActivityBatch serialization is checked against the backend limit. No daily/quota 429 retry is made. Cancellation propagates.
+
+### Flat model-facing schema and real backend contract
+
+Gemini now receives one flat DTO rather than the backend's discriminated union. Its top-level keys are `disposition`, `language`, and ordered `activities`. Each activity uses the same shape: `intent`, `product_name`, `unit`, `quantity`, `unit_price`, `stated_total`, `payment`, `paid`, `outstanding`, `date_reference`, `apparently_current`, `reference`, `unresolved`, and `evidence`. The activity keys are required in the SDK-facing schema; unknown or inapplicable values are null, except that `intent` is an enum and `evidence` must be a non-null string. Monetary and quantity values are decimal strings. There is one activity item schema and no intent-specific `anyOf`/`oneOf` variant union. Nullable field representations remain in the flat schema.
+
+The adapter uses explicit intent-to-backend-model mapping and validates first against the corresponding real backend model, then validates the full real `ActivityBatch`:
+
+| Flat intent | Actual backend model |
+|---|---|
+| `sale` | `SaleActivity` |
+| `opening_inventory`, `production`, `gift`, `damage` | `MovementActivity` |
+| `expense`, `credit_repayment` | `MoneyActivity` |
+| `stock_observation`, order intents, `advance`, balance/cash/inventory queries, `records`, `correction`, `draft_cancellation`, `reversal` | `OperationProposal` |
+
+The backend contract remains authoritative: `ActivityBatch` has `language` and 1–50 discriminated activities. `Evidence` has `apparently_current: bool = False`, optional `date_reference`, optional `evidence`, and `unresolved: list` defaulting empty. `SaleActivity` adds product/unit and backend `SaleInput` fields (`quantity`, `unit_price`, `stated_total`, `payment`, `paid`, `outstanding`). `MovementActivity` has product/unit/quantity. `MoneyActivity` has only `stated_total` plus Evidence fields. `OperationProposal` has product/unit, quantity, unit_price, stated_total, descriptive reference, and Evidence fields. The flat DTO is not an authoritative persistence schema.
+
+The adapter rejects any populated flat field the chosen backend variant cannot represent. It does not drop financial facts. For no unresolved notes and no explicit currentness claim, flat null maps to the backend's empty-list/false defaults; populated notes and true/false values are retained. Every activity still passes strict evidence, date, UUID, product mention, and unit grounding checks. Order feasibility and acceptance remain proposals; they do not create an order or write a ledger event.
+
+### Payment and multi-event limitations
+
+Backend `Payment` allows `cash`, `credit`, `partial`, `unknown`, or null. Its `calculate_sale` function treats null and `unknown` equivalently as missing payment information (`payment` is added to `missing_fields` for either). The provider still preserves the returned representation; benchmark scoring now equates null with `unknown` only when the expected sale has no payment, paid, or outstanding fact and the utterance has no explicit payment/settlement cue. It never equates `unknown` with explicit cash, credit, or partial payment. Offline rescoring of saved predictions is in `evaluation/activity_provider_focused_flat_v1_offline_rescored_report.json`; it is explicitly not a new live benchmark. Historical reports remain untouched.
+
+The preserved `multiple_events` case says “I made 10 Pickle jars and spent 200 rupees on mangoes.” The saved flat prediction put `mangoes` in `product_name` on an expense. That is incompatible with the current backend `MoneyActivity`, which has no product/category field. The adapter rejected the whole batch at `backend_mapping_validation`; it did not discard the purchase purpose. For a representable expense, keep the item/purpose in exact activity-specific `evidence` and leave `product_name` and `unit` null. If the backend needs structured expense categories, it must add and approve that contract separately. The full multi-event batch remains rejected when an activity has an incompatible populated field.
+
+For partial sales, GenAI preserves `payment`, `paid`, and `outstanding` independently and calculates nothing. Backend `calculate_sale` checks explicit split consistency and marks split/partial settlement as `unsupported_payment` rather than offering a `proposed_total` for automatic write. Backend draft/review policy must decide how partial settlement is represented and confirmed; the provider response alone is not settlement authorization.
+
+### Product/unit resolution, reassessment, and corrections
+
+Product/unit lexical extraction correctness is distinct from backend catalogue resolution. In the saved 25-case flat report, product/unit completeness was 100%, while exact expected-string accuracy was about 60.42%. Most mismatches were singular/plural labels such as expected `jar` versus verbatim `jars`; the Telugu case expected `జార్` while the source/model retained the inflected `జార్లను`. These do not justify broad fuzzy matching or rewriting the founder's words. The backend must resolve only against the authenticated business's product/unit registry and its reviewed aliases. It should preserve the original mention/evidence, accept only approved aliases/inflections, return an unambiguous canonical registry unit, and ask the founder when resolution is absent or ambiguous. The backend teammate should approve alias normalization rules; GenAI does not invent a product UUID or convert units.
+
+Order reassessment is normalized only for explicit existing/pending order recheck language. The model cannot supply a trusted order UUID. `OperationProposal.reference` is descriptive source text, not a durable order target; backend must resolve the target from trusted pending context. Corrections are non-executing proposals. The backend proposal has no structured field patch for every possible correction (notably payment-only correction) and no order deadline property. Preserve such wording in reference/evidence and route it for founder/backend review; do not apply it as a write.
+
+In the focused flat report, two reassessment examples retained `order_reassessment` but left the expected descriptive `reference` null. The source evidence remained present; this reinforces that backend pending-order context must select the actual target. A correction example extracted quantity `12` and unit `bottles`, but also emitted `product_name="glass bottles"` for “12 glass bottles”. That product-versus-container interpretation is not safely resolved by the extraction contract. Keep the correction pending and use the trusted product/unit resolver or ask the founder; do not adopt the label's expected omission merely to improve the metric.
+
+### Historical evaluation results
+
+All results below use synthetic development data and do not establish native-speaker or real-user accuracy. The legacy five-case report completed 5/5 but recorded 0% intent accuracy, 30.67% financial accuracy, 10% exact product/unit accuracy, and 6.67% financial-field completeness. The flat provider's saved five-case report completed 5/5 and recorded 100% intent, financial accuracy, evidence grounding, and product/unit completeness; exact product/unit string accuracy was 50% because of singular/plural labels. These are saved live results on the same five-case dataset.
+
+The flat provider's 25-case focused live report completed 24/25 (96%) with 100% intent, financial accuracy, financial-field completeness, and evidence grounding. Exact product/unit label accuracy was 60.42%, with product/unit completeness 100%. Original payment scoring was 71.43%; the separate offline rescored copy raises it to 100% by treating only the two genuinely unspecified `unknown`/null cases as semantically equivalent. The rejected multiple-event case remains rejected. No results were recalculated into historical reports, and no new paid call was made during this acceptance work.
+
+### Backend integration acceptance checklist
+
+1. Install the agreed GenAI package/dependencies into the backend environment while ensuring `app` still resolves to `backend/app`; package metadata is not yet locked.
+2. At FastAPI lifespan startup, run `Settings.from_env()`, construct one `LLMClient(settings)` and one `FlatActivityExtractionProvider(llm_client)`. Close `llm_client.client` at shutdown.
+3. Create `ExtractionContext` only after backend authentication and ownership checks. Pass it to `await provider.extract(context)`; never treat prompt/context contents as authentication.
+4. Explicitly map `ProviderUnsupportedTurn` to the agreed founder-facing unsupported/clarification response. Current generic backend `conversation.extract` maps unknown exceptions to 503; without explicit handling this exception does not get a suitable domain response. Map provider validation errors to existing malformed-extraction handling and preserve safe rate-limit/timeout behavior.
+5. Resolve product and unit mentions using business-scoped approved aliases, with founder clarification on ambiguity. Keep raw evidence and extracted wording; do not use broad fuzzy matching or model-generated IDs.
+6. Keep Decimal calculation, explicit-total contradiction checks, partial-payment policy, order target resolution, confirmation, idempotency, persistence, and all execution in backend services.
+7. Decide whether expense category/product and structured correction patches need backend contract fields. Until then, expect safe rejection when the model returns populated unsupported fields.
+8. Run `scripts/smoke_activity_provider.py` in the integrated backend environment. Then run backend contract/integration tests and an authenticated end-to-end flow before declaring production readiness.
+9. For controlled live comparison only with explicit cost approval, use the same five-case dataset and separate report paths:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .).Path + ";" + (Resolve-Path .\backend).Path
+.\.venv-integration\Scripts\python.exe -m evaluation.activity_provider_benchmark --live --provider legacy --dataset evaluation/activity_provider_five_case_diagnostic.json --report evaluation/activity_provider_five_case_legacy_v3_report.json --requests-per-minute 5 --max-cases 5
+.\.venv-integration\Scripts\python.exe -m evaluation.activity_provider_benchmark --live --provider flat --dataset evaluation/activity_provider_five_case_diagnostic.json --report evaluation/activity_provider_five_case_flat_v2_report.json --requests-per-minute 5 --max-cases 5
+```
+
+This acceptance work ran no live Gemini requests. Offline verification: **409 GenAI tests passed**; both legacy and flat mocked backend-provider smoke paths passed; `pip check` found no broken requirements; `git diff --check` passed. The separate backend test suite passed **388 tests with 88 skipped**. No backend or frontend file was changed.

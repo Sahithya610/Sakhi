@@ -1,0 +1,176 @@
+{
+  "dataset_type": "synthetic_unseen_activity_provider_development",
+  "model": "gemini-2.5-flash",
+  "temperature": 0.1,
+  "completed_cases": 3,
+  "case_count": 3,
+  "complete": true,
+  "stopped_reason": null,
+  "requests_per_minute_cap": 5.0,
+  "successful_provider_cases": 2,
+  "failed_provider_cases": 1,
+  "completion_rate": 0.6666666666666666,
+  "retry_count": 0,
+  "timeout_rate": 0.0,
+  "cases_with_retries_rate": 0.0,
+  "mean_api_latency_ms": 2576.607433341754,
+  "mean_end_to_end_latency_ms": 8813.206766693233,
+  "metrics": {
+    "json_parse_valid": 1.0,
+    "backend_schema_valid": 1.0,
+    "schema_valid": 1.0,
+    "evidence_grounded": 1.0,
+    "overall_provider_accepted": 0.6666666666666666,
+    "route_correct": 0.6666666666666666,
+    "intent_correct": 1.0,
+    "financial_correct": 0.0,
+    "product_unit_correct": 0.0,
+    "payment_correct": 0.0,
+    "temporal_correct": 1.0,
+    "clarification_correction_correct": 1.0
+  },
+  "cases": [
+    {
+      "case_id": "sale_cash_en",
+      "language": "en-IN",
+      "provider_outcome": "invalid_model_output",
+      "error_category": "invalid_model_output",
+      "status_code": null,
+      "failure_stage": "temporal_validation",
+      "sanitized_message": "apparently_current lacks source evidence",
+      "diagnostic": {},
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 0.006500049494206905,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        2565.9278000239283
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 2565.9278000239283
+        }
+      ],
+      "end_to_end_latency_ms": 2589.714300003834,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "evidence_grounded": true,
+        "overall_provider_accepted": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "sale_credit_te",
+      "language": "te-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 9419.601800036617,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        2739.391800016165
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 2739.391800016165
+        }
+      ],
+      "end_to_end_latency_ms": 12169.982500025071,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 0.0,
+        "product_unit_correct": 0.0,
+        "payment_correct": false,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "te-IN",
+        "activities": [
+          {
+            "date_reference": "ఈరోజు",
+            "evidence": "ఈరోజు 5 Pickle జార్లను 200 రూపాయలకు ఒక్కొక్కటి చొప్పున అప్పుగా అమ్మాను",
+            "intent": "sale"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "sale_partial_mix",
+      "language": "mixed",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 9240.988199948333,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        2424.502699985169
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 2424.502699985169
+        }
+      ],
+      "end_to_end_latency_ms": 11679.92350005079,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 0.0,
+        "product_unit_correct": 0.0,
+        "payment_correct": false,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "mixed",
+        "activities": [
+          {
+            "date_reference": "Ninna",
+            "evidence": "Ninna 3 Pickle jars 100 each, customer paid 100 and balance 200 pending.",
+            "intent": "sale"
+          }
+        ]
+      }
+    }
+  ],
+  "methodology": "Provider-only synthetic evaluation; mocked tests are separate. Every case is a single logical provider call with bounded provider retries. Failed calls remain in completion reporting; no human or native-speaker validation is claimed."
+}
