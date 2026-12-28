@@ -91,8 +91,25 @@ def _gemini_developer_json_schema(response_schema: Any) -> dict[str, Any]:
         if isinstance(value, list):
             return [adapt(item) for item in value]
         if isinstance(value, dict):
-            return {key: adapt(item) for key, item in value.items()
-                    if key not in {"additionalProperties", "default"}}
+            converted = {key: adapt(item) for key, item in value.items()
+                         if key not in {"additionalProperties", "default", "gt", "ge", "lt", "le",
+                                        "minLength", "maxLength", "pattern"}}
+            # Pydantic emits these Python/JSON-Schema-adjacent constraints for
+            # Literal and Decimal fields. The Gemini wire subset has enum and
+            # inclusive minimum/maximum; strict exclusivity and all omitted
+            # validation rules remain enforced by local Pydantic validation.
+            if "const" in value:
+                converted["enum"] = [adapt(value["const"])]
+                converted.pop("const", None)
+            if "ge" in value:
+                converted["minimum"] = adapt(value["ge"])
+            if "le" in value:
+                converted["maximum"] = adapt(value["le"])
+            # Large maxItems bounds expand Gemini's constrained-decoding
+            # grammar. Backend ActivityBatch still enforces its 50 item cap.
+            if converted.get("maxItems", 0) > 12:
+                converted.pop("maxItems", None)
+            return converted
         return value
 
     return adapt(schema)
