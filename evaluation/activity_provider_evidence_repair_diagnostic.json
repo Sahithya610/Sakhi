@@ -1,0 +1,94 @@
+{
+  "dataset_type": "synthetic_unseen_activity_provider_development",
+  "model": "gemini-2.5-flash",
+  "temperature": 0.1,
+  "completed_cases": 1,
+  "case_count": 1,
+  "complete": true,
+  "stopped_reason": null,
+  "requests_per_minute_cap": 5.0,
+  "successful_provider_cases": 0,
+  "failed_provider_cases": 1,
+  "completion_rate": 0.0,
+  "retry_count": 1,
+  "timeout_rate": 0.0,
+  "cases_with_retries_rate": 1.0,
+  "mean_api_latency_ms": 1387.2980999876745,
+  "mean_end_to_end_latency_ms": 13441.332100017462,
+  "metrics": {
+    "json_parse_valid": 1.0,
+    "backend_schema_valid": 1.0,
+    "schema_valid": 1.0,
+    "evidence_grounded": 0.0,
+    "overall_provider_accepted": 0.0,
+    "route_correct": 0.0,
+    "intent_correct": null,
+    "financial_correct": null,
+    "product_unit_correct": null,
+    "payment_correct": null,
+    "temporal_correct": null,
+    "clarification_correction_correct": null
+  },
+  "cases": [
+    {
+      "case_id": "sale_cash_en",
+      "language": "en-IN",
+      "provider_outcome": "invalid_model_output",
+      "error_category": "invalid_model_output",
+      "status_code": null,
+      "failure_stage": "evidence_validation",
+      "sanitized_message": "activity evidence is not grounded in the utterance",
+      "diagnostic": {
+        "field": "evidence",
+        "activity_index": 0,
+        "failure_kind": "missing",
+        "evidence_char_count": 0,
+        "original_text_char_count": 55,
+        "exact_substring_match": false,
+        "unicode_nfc_match": false,
+        "whitespace_normalized_match": false,
+        "punctuation_trim_match": false,
+        "casefold_match": false
+      },
+      "attempt_count": 2,
+      "rate_limit_wait_ms": 10650.293999991845,
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        1349.6859999722801,
+        1424.910200003069
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1349.6859999722801
+        },
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1424.910200003069
+        }
+      ],
+      "end_to_end_latency_ms": 13441.332100017462,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "evidence_grounded": false,
+        "overall_provider_accepted": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    }
+  ],
+  "methodology": "Provider-only synthetic evaluation; mocked tests are separate. Every case is a single logical provider call with bounded provider retries. Failed calls remain in completion reporting; no human or native-speaker validation is claimed."
+}

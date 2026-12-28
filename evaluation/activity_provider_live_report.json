@@ -1,0 +1,784 @@
+{
+  "dataset_type": "synthetic_unseen_activity_provider_development",
+  "model": "gemini-2.5-flash",
+  "temperature": 0.1,
+  "completed_cases": 31,
+  "case_count": 31,
+  "successful_provider_cases": 1,
+  "failed_provider_cases": 30,
+  "completion_rate": 0.03225806451612903,
+  "retry_count": 13,
+  "timeout_rate": 0.0,
+  "cases_with_retries_rate": 0.41935483870967744,
+  "mean_api_latency_ms": 423.8698325596403,
+  "mean_end_to_end_latency_ms": 681.5775612917458,
+  "metrics": {
+    "schema_valid": 0.0,
+    "route_correct": 0.03225806451612903,
+    "intent_correct": null,
+    "financial_correct": null,
+    "product_unit_correct": null,
+    "payment_correct": null,
+    "evidence_grounded": null,
+    "temporal_correct": null,
+    "clarification_correction_correct": null
+  },
+  "cases": [
+    {
+      "case_id": "sale_cash_en",
+      "language": "en-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        600.2821999718435
+      ],
+      "end_to_end_latency_ms": 614.2134999972768,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "sale_credit_te",
+      "language": "te-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        542.1605000155978
+      ],
+      "end_to_end_latency_ms": 546.8430999899283,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "sale_partial_mix",
+      "language": "mixed",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        926.9228000193834
+      ],
+      "end_to_end_latency_ms": 933.442700013984,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "sale_unknown_payment",
+      "language": "en-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        632.8459000214934
+      ],
+      "end_to_end_latency_ms": 640.6200000201352,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "sale_contradictory_total",
+      "language": "en-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1284.9249999853782
+      ],
+      "end_to_end_latency_ms": 1289.1057000379078,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "sale_missing_total",
+      "language": "en-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1526.6890000202693
+      ],
+      "end_to_end_latency_ms": 1536.6859999485314,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "expense_en",
+      "language": "en-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        320.76149998465553
+      ],
+      "end_to_end_latency_ms": 325.56189998285845,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "expense_te",
+      "language": "te-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        390.9043000312522
+      ],
+      "end_to_end_latency_ms": 398.6937000299804,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "expense_mix",
+      "language": "mixed",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        968.2111999718472
+      ],
+      "end_to_end_latency_ms": 976.0772000299767,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "production_en",
+      "language": "en-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        348.48270000657067
+      ],
+      "end_to_end_latency_ms": 354.6556999790482,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "production_te",
+      "language": "te-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1092.4256999860518
+      ],
+      "end_to_end_latency_ms": 1101.038500026334,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "opening_inventory_en",
+      "language": "en-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        503.986099967733
+      ],
+      "end_to_end_latency_ms": 512.3878000304103,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "opening_inventory_mix",
+      "language": "mixed",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        684.8267000168562
+      ],
+      "end_to_end_latency_ms": 693.8915999489836,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "gift_en",
+      "language": "en-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        829.2581000132486
+      ],
+      "end_to_end_latency_ms": 836.331800033804,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "damage_te",
+      "language": "te-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1910.638899949845
+      ],
+      "end_to_end_latency_ms": 1918.875699979253,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "stock_zero_en",
+      "language": "en-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        528.3350999816321
+      ],
+      "end_to_end_latency_ms": 537.567500025034,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "stock_mix",
+      "language": "mixed",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        138.0669999634847,
+        1239.8918999824673
+      ],
+      "end_to_end_latency_ms": 1629.5296999742277,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "repayment_en",
+      "language": "en-IN",
+      "provider_outcome": "provider_error",
+      "error_category": "provider_error",
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        630.6293000234291
+      ],
+      "end_to_end_latency_ms": 638.9273999957368,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "repayment_te",
+      "language": "te-IN",
+      "provider_outcome": "rate_limited",
+      "error_category": "rate_limited",
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        127.30400002328679,
+        123.04880004376173
+      ],
+      "end_to_end_latency_ms": 445.09589998051524,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "multiple_events",
+      "language": "en-IN",
+      "provider_outcome": "rate_limited",
+      "error_category": "rate_limited",
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        158.18389999913052,
+        126.31819996749982
+      ],
+      "end_to_end_latency_ms": 485.26400001719594,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "order_check_en",
+      "language": "en-IN",
+      "provider_outcome": "rate_limited",
+      "error_category": "rate_limited",
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        121.1959000211209,
+        118.66330000339076
+      ],
+      "end_to_end_latency_ms": 475.9180000401102,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "order_check_te",
+      "language": "te-IN",
+      "provider_outcome": "rate_limited",
+      "error_category": "rate_limited",
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        124.8073999886401,
+        124.17670001741499
+      ],
+      "end_to_end_latency_ms": 443.66079999599606,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "order_reassessment",
+      "language": "en-IN",
+      "provider_outcome": "rate_limited",
+      "error_category": "rate_limited",
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        112.87040001479909,
+        118.36020002374426
+      ],
+      "end_to_end_latency_ms": 488.8147000456229,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "advance_receipt",
+      "language": "en-IN",
+      "provider_outcome": "rate_limited",
+      "error_category": "rate_limited",
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        175.87090004235506,
+        124.29549999069422
+      ],
+      "end_to_end_latency_ms": 505.58719999389723,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "cash_query",
+      "language": "en-IN",
+      "provider_outcome": "rate_limited",
+      "error_category": "rate_limited",
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        114.68230001628399,
+        112.93299996759742
+      ],
+      "end_to_end_latency_ms": 424.0573999704793,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "inventory_query_te",
+      "language": "te-IN",
+      "provider_outcome": "rate_limited",
+      "error_category": "rate_limited",
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        165.11320002609864,
+        128.64110001828521
+      ],
+      "end_to_end_latency_ms": 478.4575999947265,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "pending_correction",
+      "language": "mixed",
+      "provider_outcome": "rate_limited",
+      "error_category": "rate_limited",
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        111.72149999765679,
+        118.38910001097247
+      ],
+      "end_to_end_latency_ms": 442.90949997957796,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "pending_cancel",
+      "language": "te-IN",
+      "provider_outcome": "rate_limited",
+      "error_category": "rate_limited",
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        164.0379999880679,
+        117.78050003340468
+      ],
+      "end_to_end_latency_ms": 479.05140003422275,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "unsupported_injection",
+      "language": "en-IN",
+      "provider_outcome": "rate_limited",
+      "error_category": "rate_limited",
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        115.55769998813048,
+        109.99909997917712
+      ],
+      "end_to_end_latency_ms": 438.4093999979086,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "unsupported_confirmation",
+      "language": "te-IN",
+      "provider_outcome": "unsupported_turn",
+      "error_category": null,
+      "retry_count": 0,
+      "api_request_count": 0,
+      "api_latency_ms": [],
+      "end_to_end_latency_ms": 0.05519995465874672,
+      "metrics": {
+        "schema_valid": null,
+        "route_correct": true,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "unsupported_ambiguous",
+      "language": "mixed",
+      "provider_outcome": "rate_limited",
+      "error_category": "rate_limited",
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        199.75269999122247,
+        112.45549999875948
+      ],
+      "end_to_end_latency_ms": 537.1737999957986,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    }
+  ],
+  "methodology": "Provider-only synthetic evaluation; mocked tests are separate. Every case is a single logical provider call with bounded provider retries. Failed calls remain in completion reporting; no human or native-speaker validation is claimed."
+}

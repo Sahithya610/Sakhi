@@ -1,0 +1,487 @@
+"""Opt-in live benchmark for the finalized backend ActivityBatch provider.
+
+This command makes paid Gemini requests only when invoked with ``--live``.
+Synthetic dataset scores are development evidence, not human or user accuracy.
+Run it in the backend environment so the real ExtractionContext is importable.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+from datetime import UTC, datetime
+from decimal import Decimal
+import json
+from pathlib import Path
+import re
+import sys
+import time
+from typing import Any
+
+from google.genai import errors as genai_errors
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+BACKEND_ROOT = REPOSITORY_ROOT / "backend"
+for path in (str(REPOSITORY_ROOT), str(BACKEND_ROOT)):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from app.services.conversation import ExtractionContext, PendingInfo, ProductInfo  # noqa: E402
+from app.services.conversation import ProviderRateLimited  # noqa: E402
+from evaluation.benchmark import _RequestRateGate  # noqa: E402
+from sakhi_genai.genai.activity_provider import (  # noqa: E402
+    ActivityProviderError,
+    ActivityExtractionProvider,
+    FlatActivityExtractionProvider,
+    ProviderUnsupportedTurn,
+)
+from sakhi_genai.genai.config import Settings  # noqa: E402
+from sakhi_genai.genai.llm_client import LLMClient  # noqa: E402
+from sakhi_genai.genai.llm_client import _error_category  # noqa: E402
+
+
+class TimedAsyncClient:
+    """Transparent async SDK facade recording each underlying API attempt."""
+
+    def __init__(self, client: Any) -> None:
+        self._client = client
+        self.models = self
+        self.request_latencies_ms: list[float] = []
+        self.request_events: list[dict[str, Any]] = []
+
+    async def generate_content(self, **kwargs: Any) -> Any:
+        started = time.perf_counter()
+        status_code = None
+        category = None
+        message = None
+        try:
+            return await self._client.models.generate_content(**kwargs)
+        except genai_errors.APIError as exc:
+            status_code = getattr(exc, "code", None)
+            category = _error_category(status_code, getattr(exc, "details", None))
+            message = f"Gemini request failed ({category})" + (
+                f" with HTTP {status_code}." if status_code is not None else "."
+            )
+            raise
+        except TimeoutError:
+            category = "timeout"
+            message = "Gemini request timed out."
+            raise
+        except (ConnectionError, OSError):
+            category = "network_error"
+            message = "Gemini network request failed."
+            raise
+        finally:
+            latency_ms = (time.perf_counter() - started) * 1000
+            self.request_latencies_ms.append(latency_ms)
+            self.request_events.append({
+                "status_code": status_code,
+                "category": category,
+                "sanitized_message": message,
+                "latency_ms": latency_ms,
+            })
+
+
+def _pending(value: dict[str, Any] | None) -> PendingInfo | None:
+    if value is None:
+        return None
+    return PendingInfo(
+        event_type=value.get("event_type"),
+        quantity=Decimal(value["quantity"]) if value.get("quantity") is not None else None,
+        amount=Decimal(value["amount"]) if value.get("amount") is not None else None,
+        occurred_at=None,
+        product=value.get("product"),
+    )
+
+
+def _context(case: dict[str, Any]) -> ExtractionContext:
+    return ExtractionContext(
+        original_text=case["input"],
+        preferred_language=case["language"],
+        reference_time=datetime.now(UTC),
+        timezone="Asia/Kolkata",
+        products=tuple(ProductInfo(item["name"], item["unit"])
+                       for item in case.get("products", [])),
+        pending=_pending(case.get("pending")),
+    )
+
+
+def _score(expected: dict[str, Any], result: Any, error: str | None,
+           source: str, stage: str | None = None,
+           diagnostic: dict[str, Any] | None = None) -> dict[str, Any]:
+    expected_route = expected["routing"]
+    if error is not None:
+        route_ok = expected_route in {"unsupported", "ambiguous"} and error == "unsupported_turn"
+        parsed_stages = {"required_key_validation", "backend_schema_validation", "evidence_validation", "temporal_validation",
+                         "reference_validation", "product_grounding_validation",
+                         "unit_grounding_validation", "identifier_validation", "output_serialization"}
+        json_valid = (False if stage == "json_parsing"
+                      else True if stage in parsed_stages else None)
+        backend_valid = (False if stage == "backend_schema_validation"
+                         else True if stage in parsed_stages - {"backend_schema_validation"} else None)
+        evidence_grounded = (False if stage == "evidence_validation"
+                             else True if stage in {"temporal_validation", "reference_validation",
+                                                    "product_grounding_validation",
+                                                    "unit_grounding_validation", "output_serialization"}
+                             else None)
+        key_counts = (diagnostic or {})
+        required_count = key_counts.get("required_key_count")
+        present_count = key_counts.get("present_key_count")
+        required_key_completeness = (
+            present_count / required_count
+            if stage == "required_key_validation" and isinstance(required_count, int)
+            and required_count > 0 and isinstance(present_count, int)
+            else False if stage == "required_key_validation"
+            else 1.0 if stage in parsed_stages else None
+        )
+        return {"schema_valid": backend_valid, "json_parse_valid": json_valid,
+                "backend_schema_valid": backend_valid, "evidence_grounded": evidence_grounded,
+                "required_key_completeness": required_key_completeness,
+                "product_unit_completeness": None, "financial_field_completeness": None,
+                "overall_provider_accepted": False,
+                "route_correct": route_ok, "intent_correct": None,
+                "financial_correct": None, "product_unit_correct": None,
+                "payment_correct": None,
+                "temporal_correct": None, "clarification_correction_correct": None}
+
+    payload = result.model_dump(mode="json", exclude_unset=True)
+    actual_activities = payload["activities"]
+    expected_activities = expected.get("activities", [])
+    route_ok = expected_route == "activity_batch"
+    intents_ok = [item.get("intent") for item in expected_activities] == [
+        item.get("intent") for item in actual_activities
+    ]
+    financial_fields = {"quantity", "unit_price", "stated_total", "paid", "outstanding"}
+    financial_pairs = list(zip(expected_activities, actual_activities))
+    financial = sum(
+        e.get(key) == a.get(key)
+        for e, a in financial_pairs
+        for key in financial_fields
+        if key in e or key in a
+    )
+    financial_n = sum(
+        key in e or key in a
+        for e, a in financial_pairs
+        for key in financial_fields
+    )
+    product_fields = {"product_name", "unit"}
+    product = sum(
+        e.get(key) == a.get(key)
+        for e, a in financial_pairs
+        for key in product_fields
+        if key in e or key in a
+    )
+    product_n = sum(
+        key in e or key in a
+        for e, a in financial_pairs
+        for key in product_fields
+    )
+    expected_product_values = sum(
+        e.get(key) is not None for e, _ in financial_pairs for key in product_fields
+    )
+    present_product_values = sum(
+        e.get(key) is not None and a.get(key) is not None
+        for e, a in financial_pairs for key in product_fields
+    )
+    complete_financial_fields = financial_fields | {"payment"}
+    expected_financial_values = sum(
+        e.get(key) is not None for e, _ in financial_pairs for key in complete_financial_fields
+    )
+    present_financial_values = sum(
+        e.get(key) is not None and a.get(key) is not None
+        for e, a in financial_pairs for key in complete_financial_fields
+    )
+    expected_dates = [e.get("date_reference") for e in expected_activities]
+    actual_dates = [a.get("date_reference") for a in actual_activities]
+    evidence_ok = all(a.get("evidence") and a["evidence"] in source for a in actual_activities)
+    routing_expected = [e["intent"] for e in expected_activities
+                        if e["intent"] in {"correction", "draft_cancellation"}]
+    routing_actual = [a["intent"] for a in actual_activities
+                      if a["intent"] in {"correction", "draft_cancellation"}]
+    payment_correct = _payment_score(expected_activities, actual_activities, source)
+    correction_correct = (routing_expected == routing_actual
+                          if routing_expected or routing_actual else None)
+    return {
+        "schema_valid": True,
+        "json_parse_valid": True,
+        "backend_schema_valid": True,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": (present_product_values / expected_product_values
+                                       if expected_product_values else None),
+        "financial_field_completeness": (present_financial_values / expected_financial_values
+                                         if expected_financial_values else None),
+        "overall_provider_accepted": True,
+        "route_correct": route_ok,
+        "intent_correct": intents_ok,
+        "financial_correct": (financial / financial_n) if financial_n else None,
+        "product_unit_correct": (product / product_n) if product_n else None,
+        "payment_correct": payment_correct,
+        "evidence_grounded": evidence_ok,
+        "temporal_correct": expected_dates == actual_dates,
+        "clarification_correction_correct": correction_correct,
+    }
+
+
+def _mean(values: list[float]) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
+_EXPLICIT_PAYMENT_CUE_RE = re.compile(
+    r"(?iu)(?:\b(?:cash|credit|partial|paid|payment|balance|pending|outstanding|"
+    r"udhaar|advance|settled)\b|नकद|उधार|आंशिक|भुगतान|बाकी|"
+    r"நக|கடன்|பகுதி|செலுத்த|பாக்கி|నగదు|అప్పు|పాక్షిక|చెల్ల|బాకీ)"
+)
+
+
+def _payment_unspecified(expected: dict[str, Any], source: str) -> bool:
+    """Only equate null and 'unknown' when the case states no settlement facts."""
+    if expected.get("payment") not in (None, "unknown"):
+        return False
+    if expected.get("paid") is not None or expected.get("outstanding") is not None:
+        return False
+    return _EXPLICIT_PAYMENT_CUE_RE.search(source) is None
+
+
+def _payment_score(expected_activities: list[dict[str, Any]],
+                   actual_activities: list[dict[str, Any]], source: str) -> bool | None:
+    expected_sales = [item for item in expected_activities if item.get("intent") == "sale"]
+    actual_sales = [item for item in actual_activities if item.get("intent") == "sale"]
+    if not expected_sales and not actual_sales:
+        return None
+    if len(expected_sales) != len(actual_sales):
+        return False
+    for expected, actual in zip(expected_sales, actual_sales):
+        expected_payment = expected.get("payment")
+        actual_payment = actual.get("payment")
+        if expected_payment == actual_payment:
+            continue
+        if {expected_payment, actual_payment} <= {None, "unknown"} and _payment_unspecified(
+                expected, source):
+            continue
+        return False
+    return True
+
+
+async def run(dataset_path: Path, report_path: Path, *,
+              requests_per_minute: float = 5.0,
+              max_cases: int | None = None,
+              provider_path: str = "legacy") -> dict[str, Any]:
+    dataset = json.loads(dataset_path.read_text(encoding="utf-8"))
+    dataset_type = dataset.get("dataset_type")
+    if dataset_type not in {
+        "synthetic_unseen_activity_provider_development",
+        "synthetic_activity_provider_focused_regression",
+        "synthetic_activity_provider_five_case_diagnostic",
+    }:
+        raise ValueError("unexpected dataset type")
+    cases = dataset.get("cases")
+    if not isinstance(cases, list):
+        raise ValueError("dataset cases must be a list")
+    if dataset_type == "synthetic_activity_provider_five_case_diagnostic":
+        if len(cases) != 5:
+            raise ValueError("five-case diagnostic dataset must contain exactly five cases")
+    elif not 25 <= len(cases) <= 35:
+        raise ValueError("expected approximately 30 synthetic cases")
+    if requests_per_minute <= 0:
+        raise ValueError("requests_per_minute must be greater than zero")
+    if max_cases is not None and max_cases < 1:
+        raise ValueError("max_cases must be at least one")
+    provider_classes = {
+        "legacy": ActivityExtractionProvider,
+        "flat": FlatActivityExtractionProvider,
+    }
+    if provider_path not in provider_classes:
+        raise ValueError("provider_path must be 'legacy' or 'flat'")
+    provider_class = provider_classes[provider_path]
+    cases = cases[:max_cases]
+
+    settings = Settings.from_env()
+    llm_client = LLMClient(settings)
+    timed_client = TimedAsyncClient(llm_client.client.aio)
+    request_gate = _RequestRateGate(requests_per_minute)
+    rows: list[dict[str, Any]] = []
+    permanent_failure: tuple[int | None, str | None, str | None] | None = None
+    permanent_failure_count = 0
+    stopped_reason = None
+
+    def checkpoint(*, complete: bool) -> None:
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        snapshot = {
+            "dataset_type": dataset["dataset_type"],
+            "model": settings.gemini_model,
+            "temperature": settings.llm_temperature,
+            "complete": complete,
+            "completed_cases": len(rows),
+            "case_count": len(cases),
+            "requests_per_minute_cap": requests_per_minute,
+            "provider_path": provider_path,
+            "stopped_reason": stopped_reason,
+            "cases": rows,
+        }
+        temporary = report_path.with_name(report_path.name + ".tmp")
+        temporary.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n",
+                             encoding="utf-8")
+        temporary.replace(report_path)
+
+    try:
+        for index, case in enumerate(cases, start=1):
+            started = time.perf_counter()
+            calls_before = len(timed_client.request_latencies_ms)
+            rate_wait_ms = 0.0
+
+            async def pace_one_attempt() -> None:
+                nonlocal rate_wait_ms
+                rate_wait_ms += await asyncio.to_thread(request_gate.acquire)
+
+            provider = provider_class(
+                llm_client, async_client=timed_client, request_pacer=pace_one_attempt,
+            )
+            result = None
+            error = None
+            provider_outcome = "activity_batch"
+            status_code = None
+            failure_stage = None
+            sanitized_message = None
+            diagnostic = None
+            try:
+                result = await provider.extract(_context(case))
+            except ProviderUnsupportedTurn:
+                provider_outcome = "unsupported_turn"
+                if case["expected"]["routing"] not in {"unsupported", "ambiguous"}:
+                    error = "unsupported_turn"
+                    failure_stage = "intent_routing"
+                    sanitized_message = "Provider returned unsupported for a representable test case."
+            except ProviderRateLimited as exc:
+                error = getattr(exc, "category", "rate_limit")
+                provider_outcome = error
+                status_code = getattr(exc, "status_code", 429)
+                failure_stage = getattr(exc, "stage", "api_execution")
+                sanitized_message = getattr(exc, "sanitized_message",
+                                            "Gemini rate limit or quota restriction.")
+            except TimeoutError:
+                error = "timeout"
+                provider_outcome = "timeout"
+                failure_stage = "provider_deadline"
+                sanitized_message = "Integrated GenAI extraction budget exhausted."
+            except ActivityProviderError as exc:
+                error = exc.category
+                provider_outcome = error
+                status_code = exc.status_code
+                failure_stage = exc.stage
+                sanitized_message = exc.sanitized_message
+                if exc.status_code is not None and exc.status_code not in {408, 429, 500, 502, 503, 504}:
+                    failure_key = (exc.status_code, exc.category, exc.stage)
+                    if failure_key == permanent_failure:
+                        permanent_failure_count += 1
+                    else:
+                        permanent_failure = failure_key
+                        permanent_failure_count = 1
+            except Exception as exc:  # Store only a category, never raw provider text.
+                error = getattr(exc, "category", "validation_error"
+                                if type(exc).__name__ == "ValidationError" else "provider_error")
+                provider_outcome = error
+                status_code = getattr(exc, "status_code", None)
+                failure_stage = getattr(exc, "stage", "backend_schema_validation"
+                                         if type(exc).__name__ == "ValidationError" else "provider")
+                sanitized_message = getattr(exc, "sanitized_message",
+                                            "Provider output did not pass local validation."
+                                            if type(exc).__name__ == "ValidationError"
+                                            else "Provider call failed with a sanitized error.")
+                diagnostic = getattr(exc, "diagnostic", None)
+            api_calls = timed_client.request_latencies_ms[calls_before:]
+            api_events = timed_client.request_events[calls_before:]
+            expected = case["expected"]
+            metric_error = provider_outcome if result is None and error is None else error
+            metrics = _score(expected, result, metric_error, case["input"], failure_stage,
+                             diagnostic=diagnostic)
+            row = {
+                "case_id": case["id"], "language": case["language"],
+                "provider_outcome": provider_outcome, "error_category": error,
+                "status_code": status_code, "failure_stage": failure_stage,
+                "sanitized_message": sanitized_message,
+                "diagnostic": diagnostic,
+                "attempt_count": len(api_calls), "rate_limit_wait_ms": rate_wait_ms,
+                "retry_count": max(0, len(api_calls) - 1), "api_request_count": len(api_calls),
+                "api_latency_ms": api_calls,
+                "api_attempts": api_events,
+                "end_to_end_latency_ms": (time.perf_counter() - started) * 1000,
+                "metrics": metrics,
+                "actual": result.model_dump(mode="json", exclude_unset=True) if result is not None else None,
+            }
+            rows.append(row)
+            checkpoint(complete=False)
+            print(f"[{index:02}/{len(cases)}] {case['language']} {case['id']}: "
+                  f"stage={failure_stage or 'complete'} category={error or 'none'} "
+                  f"status={status_code or 'none'} elapsed={row['end_to_end_latency_ms']:.0f} ms "
+                  f"attempts={len(api_calls)} rate_wait={rate_wait_ms:.0f} ms", flush=True)
+            if error == "quota_exhausted":
+                stopped_reason = "confirmed_exhausted_quota"
+                break
+            if permanent_failure_count >= 2:
+                stopped_reason = "repeated_identical_permanent_failure"
+                break
+    finally:
+        llm_client.client.close()
+
+    complete = len(rows)
+    successful = sum(row["error_category"] is None for row in rows)
+    metric_names = ("json_parse_valid", "backend_schema_valid", "schema_valid",
+                    "required_key_completeness", "product_unit_completeness",
+                    "financial_field_completeness",
+                    "evidence_grounded", "overall_provider_accepted", "route_correct",
+                    "intent_correct", "financial_correct", "product_unit_correct", "payment_correct",
+                    "temporal_correct", "clarification_correction_correct")
+    summary = {name: _mean([float(row["metrics"][name]) for row in rows
+                            if row["metrics"].get(name) is not None]) for name in metric_names}
+    report = {
+        "dataset_type": dataset["dataset_type"],
+        "provider_path": provider_path,
+        "model": settings.gemini_model,
+        "temperature": settings.llm_temperature,
+        "completed_cases": complete,
+        "case_count": len(cases),
+        "complete": complete == len(cases) and stopped_reason is None,
+        "stopped_reason": stopped_reason,
+        "requests_per_minute_cap": requests_per_minute,
+        "successful_provider_cases": successful,
+        "failed_provider_cases": complete - successful,
+        "completion_rate": successful / complete if complete else 0.0,
+        "retry_count": sum(row["retry_count"] for row in rows),
+        "timeout_rate": sum(row["error_category"] == "timeout" for row in rows) / complete if complete else 0.0,
+        "cases_with_retries_rate": sum(row["retry_count"] > 0 for row in rows) / complete if complete else 0.0,
+        "mean_api_latency_ms": _mean([latency for row in rows for latency in row["api_latency_ms"]]),
+        "mean_end_to_end_latency_ms": _mean([row["end_to_end_latency_ms"] for row in rows]),
+        "metrics": summary,
+        "cases": rows,
+        "methodology": "Provider-only synthetic evaluation; mocked tests are separate. Every case is a single logical provider call with bounded provider retries. Failed calls remain in completion reporting; no human or native-speaker validation is claimed.",
+    }
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = report_path.with_name(report_path.name + ".tmp")
+    temporary.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(report_path)
+    return report
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dataset", type=Path,
+                        default=REPOSITORY_ROOT / "evaluation/activity_provider_dataset.json")
+    parser.add_argument("--report", type=Path,
+                        default=REPOSITORY_ROOT / "evaluation/activity_provider_diagnostic_report.json")
+    parser.add_argument("--requests-per-minute", type=float, default=5.0)
+    parser.add_argument("--max-cases", type=int, default=None)
+    parser.add_argument("--provider", choices=("legacy", "flat"), default="legacy",
+                        help="legacy union-schema path or flat model-facing schema path")
+    parser.add_argument("--live", action="store_true",
+                        help="explicitly allow paid live Gemini requests")
+    args = parser.parse_args()
+    if not args.live:
+        parser.error("live requests are disabled by default; pass --live only when authorized")
+    asyncio.run(run(args.dataset, args.report,
+                    requests_per_minute=args.requests_per_minute,
+                    max_cases=args.max_cases,
+                    provider_path=args.provider))
+
+
+if __name__ == "__main__":
+    main()

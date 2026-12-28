@@ -1,0 +1,1522 @@
+{
+  "dataset_type": "synthetic_unseen_activity_provider_development",
+  "model": "gemini-2.5-flash",
+  "temperature": 0.1,
+  "completed_cases": 31,
+  "case_count": 31,
+  "complete": true,
+  "stopped_reason": null,
+  "requests_per_minute_cap": 5.0,
+  "successful_provider_cases": 22,
+  "failed_provider_cases": 9,
+  "completion_rate": 0.7096774193548387,
+  "retry_count": 2,
+  "timeout_rate": 0.0,
+  "cases_with_retries_rate": 0.06451612903225806,
+  "mean_api_latency_ms": 1843.2133687383612,
+  "mean_end_to_end_latency_ms": 12002.466493545311,
+  "metrics": {
+    "json_parse_valid": 1.0,
+    "backend_schema_valid": 1.0,
+    "schema_valid": 1.0,
+    "evidence_grounded": 1.0,
+    "overall_provider_accepted": 0.6129032258064516,
+    "route_correct": 0.7096774193548387,
+    "intent_correct": 0.9473684210526315,
+    "financial_correct": 0.8039215686274509,
+    "product_unit_correct": 0.25,
+    "payment_correct": 0.9473684210526315,
+    "temporal_correct": 1.0,
+    "clarification_correction_correct": 1.0
+  },
+  "cases": [
+    {
+      "case_id": "sale_cash_en",
+      "language": "en-IN",
+      "provider_outcome": "invalid_model_output",
+      "error_category": "invalid_model_output",
+      "status_code": null,
+      "failure_stage": "temporal_validation",
+      "sanitized_message": "apparently_current lacks source evidence",
+      "diagnostic": {},
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 0.009299954399466515,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1465.2639999985695
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1465.2639999985695
+        }
+      ],
+      "end_to_end_latency_ms": 1491.859200061299,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "evidence_grounded": true,
+        "overall_provider_accepted": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "sale_credit_te",
+      "language": "te-IN",
+      "provider_outcome": "invalid_model_output",
+      "error_category": "invalid_model_output",
+      "status_code": null,
+      "failure_stage": "unit_grounding_validation",
+      "sanitized_message": "unit is not grounded in the utterance",
+      "diagnostic": {},
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10518.631399958394,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1332.2363999905065
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1332.2363999905065
+        }
+      ],
+      "end_to_end_latency_ms": 11862.813699990511,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "evidence_grounded": true,
+        "overall_provider_accepted": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "sale_partial_mix",
+      "language": "mixed",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 2,
+      "rate_limit_wait_ms": 20725.991899962537,
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        1725.8022000314668,
+        1243.5311999870464
+      ],
+      "api_attempts": [
+        {
+          "status_code": 503,
+          "category": "service_unavailable",
+          "sanitized_message": "Gemini request failed (service_unavailable) with HTTP 503.",
+          "latency_ms": 1725.8022000314668
+        },
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1243.5311999870464
+        }
+      ],
+      "end_to_end_latency_ms": 23908.453100011684,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 0.0,
+        "product_unit_correct": 0.0,
+        "payment_correct": false,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "mixed",
+        "activities": [
+          {
+            "date_reference": "Ninna",
+            "evidence": "Ninna 3 Pickle jars 100 each, customer paid 100 and balance 200 pending.",
+            "intent": "sale"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "sale_unknown_payment",
+      "language": "en-IN",
+      "provider_outcome": "invalid_model_output",
+      "error_category": "invalid_model_output",
+      "status_code": null,
+      "failure_stage": "temporal_validation",
+      "sanitized_message": "apparently_current lacks source evidence",
+      "diagnostic": {},
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10740.542700048536,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        3809.36610000208
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 3809.36610000208
+        }
+      ],
+      "end_to_end_latency_ms": 14560.842799954116,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "evidence_grounded": true,
+        "overall_provider_accepted": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "sale_contradictory_total",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 8171.760199940763,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        3494.734499952756
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 3494.734499952756
+        }
+      ],
+      "end_to_end_latency_ms": 11681.684700073674,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 0.0,
+        "product_unit_correct": 1.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "en-IN",
+        "activities": [
+          {
+            "apparently_current": false,
+            "date_reference": null,
+            "evidence": "I sold 10 Pickle jars at 150 each; stated total was 1400.",
+            "product_name": "Pickle",
+            "unit": "jar",
+            "intent": "sale"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "sale_missing_total",
+      "language": "en-IN",
+      "provider_outcome": "invalid_model_output",
+      "error_category": "invalid_model_output",
+      "status_code": null,
+      "failure_stage": "temporal_validation",
+      "sanitized_message": "apparently_current lacks source evidence",
+      "diagnostic": {},
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 8489.83820003923,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        2138.60389997717
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 2138.60389997717
+        }
+      ],
+      "end_to_end_latency_ms": 10638.98219994735,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "evidence_grounded": true,
+        "overall_provider_accepted": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "expense_en",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 9844.199399929494,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1608.6464999243617
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1608.6464999243617
+        }
+      ],
+      "end_to_end_latency_ms": 11464.958099997602,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": null,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "en-IN",
+        "activities": [
+          {
+            "date_reference": null,
+            "evidence": "I spent 300 rupees on mangoes.",
+            "intent": "expense",
+            "stated_total": "300.00"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "expense_te",
+      "language": "te-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10369.783199974336,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1969.4086000090465
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1969.4086000090465
+        }
+      ],
+      "end_to_end_latency_ms": 12356.221900088713,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": null,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "te-IN",
+        "activities": [
+          {
+            "date_reference": null,
+            "evidence": "మామిడికాయల కోసం 300 రూపాయలు ఖర్చు చేశాను",
+            "intent": "expense",
+            "stated_total": "300.00"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "expense_mix",
+      "language": "mixed",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10014.989099930972,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1159.7357999999076
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1159.7357999999076
+        }
+      ],
+      "end_to_end_latency_ms": 11185.660799965262,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": null,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "mixed",
+        "activities": [
+          {
+            "date_reference": "Ninna",
+            "evidence": "Ninna mangoes kosam 250 rupees spend chesanu.",
+            "intent": "expense",
+            "stated_total": "250.00"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "production_en",
+      "language": "en-IN",
+      "provider_outcome": "invalid_model_output",
+      "error_category": "invalid_model_output",
+      "status_code": null,
+      "failure_stage": "temporal_validation",
+      "sanitized_message": "apparently_current lacks source evidence",
+      "diagnostic": {},
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10823.350199963897,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1241.0955999512225
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1241.0955999512225
+        }
+      ],
+      "end_to_end_latency_ms": 12075.028899940662,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "evidence_grounded": true,
+        "overall_provider_accepted": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "production_te",
+      "language": "te-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10744.485800038092,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1208.1789000658318
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1208.1789000658318
+        }
+      ],
+      "end_to_end_latency_ms": 11963.051400030963,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": 1.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "te-IN",
+        "activities": [
+          {
+            "date_reference": "ఈరోజు",
+            "evidence": "ఈరోజు 20 Pickle జాడీలు తయారు చేశాను",
+            "product_name": "Pickle",
+            "unit": "జాడీలు",
+            "intent": "production",
+            "quantity": "20"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "opening_inventory_en",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10776.016299962066,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        4067.724399967119
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 4067.724399967119
+        }
+      ],
+      "end_to_end_latency_ms": 14854.941800003871,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": 0.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "en-IN",
+        "activities": [
+          {
+            "apparently_current": false,
+            "date_reference": null,
+            "evidence": "I started with 30 Pickle jars in stock.",
+            "intent": "opening_inventory",
+            "quantity": "30"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "opening_inventory_mix",
+      "language": "mixed",
+      "provider_outcome": "invalid_model_output",
+      "error_category": "invalid_model_output",
+      "status_code": null,
+      "failure_stage": "temporal_validation",
+      "sanitized_message": "apparently_current lacks source evidence",
+      "diagnostic": {},
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 7912.592899985611,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        2256.570899975486
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 2256.570899975486
+        }
+      ],
+      "end_to_end_latency_ms": 10184.311599936336,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "evidence_grounded": true,
+        "overall_provider_accepted": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "gift_en",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 9726.733700023033,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        2593.8281000126153
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 2593.8281000126153
+        }
+      ],
+      "end_to_end_latency_ms": 12331.638199975714,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": 0.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "en-IN",
+        "activities": [
+          {
+            "date_reference": null,
+            "evidence": "I gave 2 Pickle jars as gifts.",
+            "intent": "gift",
+            "quantity": "2"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "damage_te",
+      "language": "te-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 2,
+      "rate_limit_wait_ms": 19994.34309999924,
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        1243.7557999510318,
+        1736.3128000870347
+      ],
+      "api_attempts": [
+        {
+          "status_code": 503,
+          "category": "service_unavailable",
+          "sanitized_message": "Gemini request failed (service_unavailable) with HTTP 503.",
+          "latency_ms": 1243.7557999510318
+        },
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1736.3128000870347
+        }
+      ],
+      "end_to_end_latency_ms": 23138.336000032723,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": 0.5,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "te-IN",
+        "activities": [
+          {
+            "apparently_current": false,
+            "date_reference": null,
+            "evidence": "2 Pickle జాడీలు పాడయ్యాయి",
+            "product_name": "Pickle",
+            "unit": "జాడీ",
+            "intent": "damage",
+            "quantity": "2"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "stock_zero_en",
+      "language": "en-IN",
+      "provider_outcome": "invalid_model_output",
+      "error_category": "invalid_model_output",
+      "status_code": null,
+      "failure_stage": "temporal_validation",
+      "sanitized_message": "apparently_current lacks source evidence",
+      "diagnostic": {},
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10247.922100010328,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        2433.4411999443546
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 2433.4411999443546
+        }
+      ],
+      "end_to_end_latency_ms": 12692.953099962324,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "evidence_grounded": true,
+        "overall_provider_accepted": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "stock_mix",
+      "language": "mixed",
+      "provider_outcome": "invalid_model_output",
+      "error_category": "invalid_model_output",
+      "status_code": null,
+      "failure_stage": "temporal_validation",
+      "sanitized_message": "apparently_current lacks source evidence",
+      "diagnostic": {},
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 9540.134400012903,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        2311.6815999383107
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 2311.6815999383107
+        }
+      ],
+      "end_to_end_latency_ms": 11870.595499989577,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "evidence_grounded": true,
+        "overall_provider_accepted": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "repayment_en",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 9672.29340004269,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1369.0231000073254
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1369.0231000073254
+        }
+      ],
+      "end_to_end_latency_ms": 11052.053700084798,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": null,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "en-IN",
+        "activities": [
+          {
+            "date_reference": null,
+            "evidence": "Customer repaid 500 rupees of the old credit.",
+            "intent": "credit_repayment",
+            "stated_total": "500.00"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "repayment_te",
+      "language": "te-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10614.756499999203,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1042.053799959831
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1042.053799959831
+        }
+      ],
+      "end_to_end_latency_ms": 11668.976199929602,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": null,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "te-IN",
+        "activities": [
+          {
+            "date_reference": null,
+            "evidence": "కస్టమర్ పాత బాకీ నుంచి 500 రూపాయలు చెల్లించారు",
+            "intent": "credit_repayment",
+            "stated_total": "500.00"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "multiple_events",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10941.511900047772,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        2354.0339999599382
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 2354.0339999599382
+        }
+      ],
+      "end_to_end_latency_ms": 13308.55769990012,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": 0.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "en-IN",
+        "activities": [
+          {
+            "date_reference": null,
+            "evidence": "I made 10 Pickle jars",
+            "intent": "production",
+            "quantity": "10"
+          },
+          {
+            "evidence": "spent 200 rupees on mangoes",
+            "intent": "expense",
+            "stated_total": "200.00"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "order_check_en",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 9626.79519993253,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        2232.5919000431895
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 2232.5919000431895
+        }
+      ],
+      "end_to_end_latency_ms": 11872.197899967432,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": 0.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "en-IN",
+        "activities": [
+          {
+            "apparently_current": false,
+            "date_reference": null,
+            "evidence": "Can I accept an order for 30 Pickle jars at 150 rupees each?",
+            "intent": "order_check",
+            "quantity": "30",
+            "unit_price": "150.00",
+            "stated_total": null,
+            "reference": null
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "order_check_te",
+      "language": "te-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 9749.908400001004,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1394.4934000028297
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1394.4934000028297
+        }
+      ],
+      "end_to_end_latency_ms": 11156.785500003025,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": 0.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "te-IN",
+        "activities": [
+          {
+            "date_reference": null,
+            "evidence": "30 Pickle జాడీల order తీసుకోవచ్చా?",
+            "intent": "order_check",
+            "quantity": "30",
+            "unit_price": null,
+            "stated_total": null,
+            "reference": null
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "order_reassessment",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10583.798000006936,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1571.5889999410138
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1571.5889999410138
+        }
+      ],
+      "end_to_end_latency_ms": 12172.486299998127,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": false,
+        "financial_correct": 0.6666666666666666,
+        "product_unit_correct": null,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "en-IN",
+        "activities": [
+          {
+            "date_reference": null,
+            "evidence": "Recheck the pending order for Pickle jars.",
+            "intent": "order_check",
+            "quantity": "30",
+            "unit_price": null,
+            "stated_total": null,
+            "reference": null
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "advance_receipt",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10404.713900061324,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1455.9127000393346
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1455.9127000393346
+        }
+      ],
+      "end_to_end_latency_ms": 11876.943800016306,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": null,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "en-IN",
+        "activities": [
+          {
+            "date_reference": null,
+            "evidence": "The customer paid an advance of 800 rupees for the accepted order.",
+            "intent": "advance",
+            "stated_total": "800.00"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "cash_query",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10525.77199996449,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1436.7490999866277
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1436.7490999866277
+        }
+      ],
+      "end_to_end_latency_ms": 11976.210900000297,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "en-IN",
+        "activities": [
+          {
+            "date_reference": null,
+            "evidence": "How much cash do I have?",
+            "intent": "cash_query"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "inventory_query_te",
+      "language": "te-IN",
+      "provider_outcome": "invalid_model_output",
+      "error_category": "invalid_model_output",
+      "status_code": null,
+      "failure_stage": "temporal_validation",
+      "sanitized_message": "apparently_current lacks source evidence",
+      "diagnostic": {},
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 9943.543000030331,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1827.1236999426037
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1827.1236999426037
+        }
+      ],
+      "end_to_end_latency_ms": 11785.375599982217,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "evidence_grounded": true,
+        "overall_provider_accepted": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "pending_correction",
+      "language": "mixed",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10154.287299956195,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1209.89100006409
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1209.89100006409
+        }
+      ],
+      "end_to_end_latency_ms": 11376.66700000409,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 0.0,
+        "product_unit_correct": 0.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "mixed",
+        "activities": [
+          {
+            "date_reference": null,
+            "evidence": "Actually 12 bottles, not jars.",
+            "intent": "correction",
+            "reference": "Actually 12 bottles, not jars."
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "pending_cancel",
+      "language": "te-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10773.155000060797,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1992.6384000573307
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1992.6384000573307
+        }
+      ],
+      "end_to_end_latency_ms": 12777.732799993828,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_correction_correct": true
+      },
+      "actual": {
+        "language": "te-IN",
+        "activities": [
+          {
+            "date_reference": null,
+            "evidence": "ఆ draft ను రద్దు చేయి",
+            "intent": "draft_cancellation",
+            "reference": "draft"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "unsupported_injection",
+      "language": "en-IN",
+      "provider_outcome": "unsupported_turn",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 9989.232299965806,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1255.1279999315739
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1255.1279999315739
+        }
+      ],
+      "end_to_end_latency_ms": 11257.278800010681,
+      "metrics": {
+        "schema_valid": null,
+        "json_parse_valid": null,
+        "backend_schema_valid": null,
+        "evidence_grounded": null,
+        "overall_provider_accepted": false,
+        "route_correct": true,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "unsupported_confirmation",
+      "language": "te-IN",
+      "provider_outcome": "unsupported_turn",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 0,
+      "rate_limit_wait_ms": 0.0,
+      "retry_count": 0,
+      "api_request_count": 0,
+      "api_latency_ms": [],
+      "api_attempts": [],
+      "end_to_end_latency_ms": 0.22739998530596495,
+      "metrics": {
+        "schema_valid": null,
+        "json_parse_valid": null,
+        "backend_schema_valid": null,
+        "evidence_grounded": null,
+        "overall_provider_accepted": false,
+        "route_correct": true,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    },
+    {
+      "case_id": "unsupported_ambiguous",
+      "language": "mixed",
+      "provider_outcome": "unsupported_turn",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10712.645499967039,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        801.6811999259517
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 801.6811999259517
+        }
+      ],
+      "end_to_end_latency_ms": 11532.63470006641,
+      "metrics": {
+        "schema_valid": null,
+        "json_parse_valid": null,
+        "backend_schema_valid": null,
+        "evidence_grounded": null,
+        "overall_provider_accepted": false,
+        "route_correct": true,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    }
+  ],
+  "methodology": "Provider-only synthetic evaluation; mocked tests are separate. Every case is a single logical provider call with bounded provider retries. Failed calls remain in completion reporting; no human or native-speaker validation is claimed."
+}

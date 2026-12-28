@@ -1,0 +1,62 @@
+{
+  "dataset_type": "synthetic_unseen_activity_provider_development",
+  "model": "gemini-2.5-flash",
+  "temperature": 0.1,
+  "completed_cases": 1,
+  "case_count": 1,
+  "complete": true,
+  "stopped_reason": null,
+  "requests_per_minute_cap": 5.0,
+  "successful_provider_cases": 0,
+  "failed_provider_cases": 1,
+  "completion_rate": 0.0,
+  "retry_count": 1,
+  "timeout_rate": 0.0,
+  "cases_with_retries_rate": 1.0,
+  "mean_api_latency_ms": 2671.1255999980494,
+  "mean_end_to_end_latency_ms": 13363.680100010242,
+  "metrics": {
+    "schema_valid": 0.0,
+    "route_correct": 0.0,
+    "intent_correct": null,
+    "financial_correct": null,
+    "product_unit_correct": null,
+    "payment_correct": null,
+    "evidence_grounded": null,
+    "temporal_correct": null,
+    "clarification_correction_correct": null
+  },
+  "cases": [
+    {
+      "case_id": "sale_cash_en",
+      "language": "en-IN",
+      "provider_outcome": "invalid_model_output",
+      "error_category": "invalid_model_output",
+      "status_code": null,
+      "failure_stage": "evidence_validation",
+      "sanitized_message": "activity evidence is not grounded in the utterance",
+      "attempt_count": 2,
+      "rate_limit_wait_ms": 7836.621999973431,
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        4001.80550001096,
+        1340.445699985139
+      ],
+      "end_to_end_latency_ms": 13363.680100010242,
+      "metrics": {
+        "schema_valid": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": null,
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      },
+      "actual": null
+    }
+  ],
+  "methodology": "Provider-only synthetic evaluation; mocked tests are separate. Every case is a single logical provider call with bounded provider retries. Failed calls remain in completion reporting; no human or native-speaker validation is claimed."
+}
