@@ -11,7 +11,7 @@ const badges = {
   payment: { icon: HandCoins, color: 'bg-support' },
 }
 
-function ReviewForm({ fields, products, onUpdate, onCancel, disabled }) {
+export function ReviewForm({ fields, products, onUpdate, onCancel, disabled }) {
   const [draft, setDraft] = useState(fields)
   const [errors, setErrors] = useState({})
 

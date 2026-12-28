@@ -1,0 +1,147 @@
+import { useCallback, useRef, useState } from 'react'
+import { useReducedMotion } from 'motion/react'
+import { Gift, HandCoins, Mic, PackageMinus, PackagePlus, ShoppingBag } from 'lucide-react'
+import Button from '../../components/ui/Button'
+import MessageBubble from '../../components/ui/MessageBubble'
+import TypingReply from '../../components/ui/TypingReply'
+import { ReviewForm } from '../../components/ui/TransactionReviewCard'
+import { Evidence } from '../understand/DraftReview'
+import Clarification from '../understand/Clarification'
+import { activities, isPartial } from '../understand/clarifications'
+import { formatDecimal } from '../business/format'
+import { canReview, direction, problem, question } from './rules'
+
+const icons = { cash_sale: ShoppingBag, credit_sale: HandCoins, production: PackagePlus, gift: Gift, damage: PackageMinus }
+const link = 'min-h-12 cursor-pointer rounded-xl px-2 font-bold text-action hover:bg-accent'
+
+function Reply({ text }) {
+  const log = useRef(null)
+  const [done, setDone] = useState(false)
+  const finish = useCallback(() => setDone(true), [])
+  const reduced = useReducedMotion()
+  if (done || reduced) return <MessageBubble role="assistant" text={text} />
+  return <><span className="sr-only" role="status">{text}</span><TypingReply text={text} log={log} onFinish={finish} /></>
+}
+
+function Composer({ state, check, locale, example }) {
+  const input = useRef(null)
+  const [mic, setMic] = useState(false)
+  const shortage = direction(state.review.discrepancy.value) === 'missing'
+  const choices = shortage ? ['I sold ', 'I gave away ', 'I had damage to '] : ['I produced ']
+  const prompt = shortage ? 'What happened to the missing stock? Tell me in your own words.'
+    : 'Did you make more stock? Tell me what you produced.'
+  const reading = state.busy === 'Reading your explanation'
+  return <section className="grid grid-cols-1 gap-3">
+    <div className="grid min-h-20 items-start">
+      {/* Reserve the full reply height so typing never moves the controls below it. */}
+      <div aria-hidden="true" className="invisible col-start-1 row-start-1">
+        <MessageBubble role="assistant" text={prompt} />
+      </div>
+      <div className="col-start-1 row-start-1">
+        {reading ? <Reply key="pending" text="" /> : <Reply key={prompt} text={prompt} />}
+      </div>
+    </div>
+    <p className="text-sm">Include the product, quantity and date. For sales, include the total and whether it was fully paid or all on Udhaar.</p>
+    {!state.source && <div className="flex flex-wrap gap-2">
+      {[...choices, ...(example && shortage ? [example] : [])].map(choice =>
+        <button key={choice} className="min-h-12 cursor-pointer rounded-full border border-ink/20 bg-white px-4 text-sm font-semibold hover:bg-accent"
+          onClick={() => { check.input({ text: choice }); input.current.focus() }}>
+          {choice === example ? 'Use sample explanation' : choice + '…'}
+        </button>)}
+    </div>}
+    <form onSubmit={e => { e.preventDefault(); check.extract(locale) }} className="rounded-3xl border border-ink/20 bg-white p-4">
+      <textarea ref={input} aria-label="Your stock explanation" placeholder="Tell me what happened…" rows={3}
+        className="w-full resize-y rounded-lg p-1" value={state.text} maxLength={4000} readOnly={Boolean(state.source)}
+        onChange={e => check.input({ text: e.target.value })} />
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+        <button type="button" className="stock-mic grid size-12 cursor-pointer place-items-center rounded-full bg-accent"
+          aria-label="Voice input information" onClick={() => setMic(true)}><Mic aria-hidden="true" size={21} /></button>
+        <Button type="submit" disabled={!state.text.trim()}>{state.source ? 'Retry extraction' : 'Read explanation'}</Button>
+      </div>
+      {mic && <p role="status" className="mt-2 text-sm">Recording isn’t connected yet. Please type your explanation.</p>}
+      {state.source && !reading && <button type="button" className={link} onClick={() => {
+        if (window.confirm('Set this message aside? Any pending drafts will remain on the server.')) check.input({ source: null, text: '', error: '' })
+      }}>Set message aside</button>}
+    </form>
+  </section>
+}
+
+function TimeForm({ onSave }) {
+  return <form className="flex flex-wrap items-end gap-3" onSubmit={event => {
+    event.preventDefault()
+    onSave({ occurred_at: event.currentTarget.elements.when.value + ':00+05:30' })
+  }}>
+    <label className="min-w-0 text-sm">Exact activity time (India)
+      <input type="datetime-local" name="when" required className="mt-1 block min-h-12 w-full min-w-0 rounded-xl border border-ink/30 px-2" />
+    </label>
+    <button className={link}>Apply time</button>
+  </form>
+}
+
+export function Explanation({ item, state, check, final = false }) {
+  const { draft, batch } = item
+  const { fields, id } = draft
+  const editing = state.editor === id
+  const setEditing = value => check.input({ editor: value ? id : null })
+  const { review, product } = state
+  const unit = /^1(?:\.0+)?$/.test(fields.quantity) && /^(jars|pieces)$/i.test(product.unit)
+    ? product.unit.slice(0, -1) : product.unit
+  const linked = review.draft_ids.includes(id)
+  const Icon = icons[fields.event_type] ?? ShoppingBag
+  const sale = batch?.original_sales[id]
+  const blocked = item.partial || isPartial(draft, sale) || !batch || draft.status !== 'pending'
+  const issue = problem(item, review)
+  const ask = batch && !blocked && question(item)
+  const products = [product]
+  function save(changes) {
+    setEditing(false)
+    check.edit(id, changes)
+  }
+  return <article className="stock-entry grid grid-cols-1 gap-3 rounded-panel border border-ink/10 bg-white p-4 sm:p-6">
+    <div className="flex items-center gap-3">
+      <Icon aria-hidden="true" className={`size-11 shrink-0 rounded-full p-2.5 ${linked ? 'bg-support' : 'bg-accent'}`} />
+      <div>
+        <h3 className="text-lg">{fields.event_type === 'cash_sale' ? 'Cash sale · paid in full' : activities[fields.event_type] || 'Activity to check'}</h3>
+        <p className="text-sm">{linked ? 'Linked' : 'Not linked'} · {fields.occurred_at ?? 'Date needed'}</p>
+      </div>
+    </div>
+    <p className="font-bold">{formatDecimal(fields.quantity)} {fields.product_id === product.id ? unit + ' · ' + product.name : '· Check product'}
+      {(fields.event_type?.endsWith('_sale') || fields.amount != null) && ' · ' + formatDecimal(fields.amount, true)}</p>
+    {draft.potential_duplicates?.map((note, i) => <p key={i} className="rounded-xl bg-highlight p-2">Possible duplicate · {note}</p>)}
+    {draft.ambiguities?.map((note, i) => <p key={i}>Original uncertainty · {note}</p>)}
+    {draft.contradictions?.map((note, i) => <p key={i} className="text-action">{note}</p>)}
+    <Evidence draft={draft} original={item.original} sale={sale} />
+    {issue && <p className="font-semibold text-action">{issue}</p>}
+    {!final && <>
+      {ask?.field && !editing && <Clarification key={id + ask.field} question={ask} catalog={{ products, reload: check.refresh }}
+        busy={Boolean(state.busy)} answer={(_, field, value) => save({ [field]: value })} />}
+      {editing && <div className="stock-edit grid min-w-0 grid-cols-1 gap-4">
+        <ReviewForm fields={fields} products={products} onUpdate={save} onCancel={() => setEditing(false)} />
+        <TimeForm onSave={save} />
+      </div>}
+      <div className="flex flex-wrap justify-between gap-1">
+        {!blocked && !editing && <button className={link} onClick={() => setEditing(true)}>Edit details</button>}
+        {!editing && <button className={link} onClick={() => check.remove(id)}>Remove explanation</button>}
+      </div>
+    </>}
+  </article>
+}
+
+export default function Explanations({ state, check, locale, example }) {
+  const { review, items, removed } = state
+  const ready = canReview(state)
+  const match = direction(review.discrepancy.value) === 'matching'
+  const unsaved = state.dirty || items.some(i => !review.draft_ids.includes(i.draft.id))
+  return <>
+    {!match && <Composer state={state} check={check} locale={locale} example={example} />}
+    {items.map(item => <Explanation key={item.draft.id} item={item} state={state} check={check} />)}
+    {removed.length > 0 && <details>
+      <summary className="cursor-pointer py-3 font-semibold">Removed from selection · drafts kept</summary>
+      {removed.map(item => <button key={item.draft.id} className={link} onClick={() => check.restore(item)}>
+        Add back · {activities[item.draft.fields.event_type] || 'Activity'} {item.draft.fields.quantity}</button>)}
+    </details>}
+    {match && <p>No adjustment events are needed. You can confirm the matching count.</p>}
+    {unsaved && <Button disabled={Boolean(state.editor) || !items.length || items.some(i => problem(i, review))} onClick={check.save}>Save explanations</Button>}
+    <Button disabled={!ready} onClick={check.review}>Review corrections</Button>
+  </>
+}

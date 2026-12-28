@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { createBusinessData } from './features/business/data'
 import MyBusiness from './pages/MyBusiness'
+import Reconcile from './pages/Reconcile'
+import { createCheck } from './features/reconcile/flow'
 import { createAuthFlow, startSessionCheck, watchExpiry } from './features/auth/authFlow'
 import { resolveDestination } from './features/auth/navigation'
 import Onboarding from './pages/Onboarding'
@@ -32,6 +34,8 @@ export default function App() {
   useEffect(() => watchExpiry(session.identity, flow.expire), [session.identity, flow])
   const business = useMemo(() => createBusinessData(session.identity), [session.identity])
   useEffect(() => business?.clear, [business])
+  const check = useMemo(() => business && createCheck(business), [business])
+  useEffect(() => check?.clear, [check])
 
   const account = session.identity && {
     name: session.identity.display_name || 'My account',
@@ -54,6 +58,7 @@ export default function App() {
   ) : null
 
   function navigate(page, entry) {
+    if (check?.snapshot().busy) return
     setView({ page, entry })
     window.scrollTo(0, 0)
     main.current?.focus({ preventScroll: true })
@@ -105,8 +110,9 @@ export default function App() {
       {checking ? <span role="status" className="sr-only">Checking your session…</span> : feedback}
       {page === 'Home' && <Home navigate={navigate} business={session.identity?.onboarding_required ? null : business} />}
       {page === 'My Business' && <MyBusiness business={business} />}
+      {page === 'Reconcile' && <Reconcile check={check} business={business} locale={locale} navigate={navigate} />}
       {page === 'Understand' && <Understand business={business} entry={entry} locale={locale} onHome={() => navigate('Home')} />}
-      {!['Home', 'Understand', 'Setup', 'My Business'].includes(page) &&
+      {!['Home', 'Understand', 'Setup', 'My Business', 'Reconcile'].includes(page) &&
         <Placeholder item={navigation.find(item => item.name === page)} navigate={navigate} />}
       {extra}
     </AppLayout>

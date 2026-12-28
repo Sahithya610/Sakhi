@@ -1,0 +1,38 @@
+.stock-track { height: .5rem; }
+.stock-entry > div > svg { width: 2.75rem; height: 2.75rem; }
+.stock-box svg { width: clamp(2rem, 6vw, 4rem); height: auto; }
+.stock-check > ol li { display: flex; flex-direction: column; align-items: center; }
+.stock-check > ol li > div { height: .25rem; width: 100%; margin-top: auto; }
+.stock-check > ol li > span { flex-shrink: 0; }
+.stock-check > ol li > div > div { transform-origin: left; }
+.stock-check button {
+  cursor: pointer;
+  max-width: 100%;
+  white-space: normal;
+}
+.stock-check button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.stock-check fieldset:disabled button { cursor: wait; }
+.stock-check input, .stock-check select { min-width: 0; max-width: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .stock-check button, .stock-check button svg {
+    transition: transform .18s ease, background-color .18s ease;
+  }
+  .stock-check button:enabled:hover svg { transform: translateY(-2px); }
+  .stock-check button:enabled:active { transform: scale(.97); }
+  .stock-check > fieldset > div > section.rounded-panel,
+  .stock-check .stock-entry, .stock-check .stock-edit {
+    animation: arrive .36s ease-out backwards;
+  }
+  .stock-check .stock-edit { animation-name: stock-open; }
+  .stock-box { animation: stock-float 4s ease-in-out infinite; }
+  .stock-mic { animation: stock-breathe 3s ease-in-out infinite; }
+}
+@keyframes stock-open {
+  from { opacity: .4; clip-path: inset(0 0 70%); }
+  to { opacity: 1; clip-path: inset(0); }
+}
+@keyframes stock-float { 50% { transform: translateY(-5px) rotate(3deg); } }
+@keyframes stock-breathe { 50% { box-shadow: 0 0 0 7px #c7685022, 0 0 0 12px #c7685011; } }

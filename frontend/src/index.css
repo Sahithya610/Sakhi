@@ -1,4 +1,7 @@
 @import "tailwindcss";
+@source "./features/reconcile";
+@source "./pages/Reconcile.jsx";
+@source "./previews/ReconcilePreview.jsx";
 
 .voice-orb::before {
   content: "";

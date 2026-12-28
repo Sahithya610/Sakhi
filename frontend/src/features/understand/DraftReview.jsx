@@ -1,7 +1,7 @@
 import TransactionReviewCard from '../../components/ui/TransactionReviewCard'
 import { reviewPolicy, selectedDraft } from './review'
 
-function Evidence({ draft, original, sale }) {
+export function Evidence({ draft, original, sale }) {
   const entries = Object.entries(original?.provenance ?? draft.provenance ?? {})
   const supplied = Object.entries(sale?.supplied ?? {}).filter(([, value]) => value != null)
   return (

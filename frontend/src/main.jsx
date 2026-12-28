@@ -10,6 +10,10 @@ if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('prev
   import('./previews/MyBusinessPreview.jsx').then(({ default: Preview }) => {
     root.render(<StrictMode><Preview /></StrictMode>)
   })
+} else if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'reconcile') {
+  import('./previews/ReconcilePreview.jsx').then(({ default: Preview }) => {
+    root.render(<StrictMode><Preview /></StrictMode>)
+  })
 } else {
   root.render(<StrictMode><App /></StrictMode>)
 }
