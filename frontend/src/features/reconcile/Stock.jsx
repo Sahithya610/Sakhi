@@ -19,7 +19,7 @@ export function Comparison({ recorded, actual, unit, proposed }) {
   const t = useTranslation()
   // Approximate proportions are only used for the decorative bars.
   const max = Math.max(Number(recorded) || 0, Number(actual) || 0, 0.001)
-  return <div className="grid grid-cols-2 gap-3">
+  return <div className="stock-comparison grid grid-cols-2 gap-3">
     {['Recorded', proposed ? 'Proposed stock' : 'Actual'].map((label, index) => {
       const value = index ? actual : recorded
       return <div key={label} className={`rounded-2xl p-3 sm:p-5 ${index ? 'bg-accent' : 'bg-support'}`}>

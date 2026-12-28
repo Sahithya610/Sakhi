@@ -12,7 +12,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .voice-level i { transition: transform 80ms linear; }
+  .voice-level i { opacity: calc(.62 + var(--level, 0) * .38); transition: transform 80ms ease-out, opacity 100ms linear; }
   .voice-review { animation: voice-review 250ms ease-out; }
   .voice-orb[data-mode="processing"]::before { animation: voice-pulse 1.6s ease-in-out infinite alternate; }
   .voice-orb[data-mode="error"]::before { animation: voice-pulse 350ms ease-out; }

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/animations.css";
 
 /* Allow room for vowel marks and longer words in narrow controls. */
 :is(:lang(te), :lang(hi)):is(button, label, h1, h2, h3, p, select) {
@@ -62,10 +63,10 @@
   .conversation-log button:enabled:active,
   .conversation-log + form button:enabled:active { transform: scale(.98); }
 
-  .demo-card { animation: card-in 240ms ease-out; }
+  .demo-card { animation: arrive 240ms ease-out; }
   .demo-card :is(form, dl) { animation: detail-in 180ms ease-out; }
-  .demo-summary { animation: detail-in 220ms 520ms backwards; }
-  .demo-card [data-reveal="true"] .grid > div { animation: card-in 200ms 70ms backwards; }
+  .demo-summary { animation: detail-in 220ms 240ms backwards; }
+  .demo-card [data-reveal="true"] .grid > div { animation: arrive 200ms 70ms backwards; }
   .demo-card [data-reveal="true"] .grid > div:nth-child(2) { animation-delay: 130ms; }
   .demo-card [data-reveal="true"] .grid > div:nth-child(3) { animation-delay: 190ms; }
 }
@@ -75,9 +76,6 @@
   to { transform: scaleY(1); }
 }
 
-@keyframes card-in {
-  from { opacity: 0; transform: translateY(5px); }
-}
 
 @keyframes detail-in {
   from { opacity: 0; }

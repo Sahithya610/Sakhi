@@ -12,7 +12,7 @@ export function Feedback({ request, label }) {
     </div>
   )
   if (request.loading) return (
-    <div role="status" className="rounded-panel bg-ink/5 p-6 motion-safe:animate-pulse">{t("Loading")} {t(label)}…</div>
+    <div role="status" className="loading-panel rounded-panel bg-ink/5 p-6">{t("Loading")} {t(label)}…</div>
   )
 }
 
@@ -20,7 +20,7 @@ function Metric({ icon: Icon, title, reading, color, unit, children }) {
   const t = useTranslation()
   const unknown = reading?.state === 'unknown' || reading?.value == null
   return (
-    <article className={`rounded-panel p-4 xl:p-6 motion-safe:animate-[arrive_350ms_ease-out] ${color}`}>
+    <article className={`balance-card rounded-panel p-4 xl:p-6 ${color}`}>
       <h3 className={`flex flex-wrap items-center gap-2 font-bold ${Icon !== Wallet ? 'min-[380px]:max-md:flex-col min-[380px]:max-md:items-start' : ''}`}>
         <Icon className="size-9 shrink-0 rounded-full bg-white/60 p-2" aria-hidden="true" />{t(title)}
       </h3>

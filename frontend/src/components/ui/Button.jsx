@@ -8,7 +8,7 @@ export default function Button({ variant = 'primary', type = 'button', onClick, 
       type={type}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full px-5 font-bold transition-colors motion-reduce:transition-none ${colors} ${className}`}
+      className={`sakhi-action inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full px-5 font-bold transition-colors motion-reduce:transition-none ${colors} ${className}`}
     >
       {children}
     </button>

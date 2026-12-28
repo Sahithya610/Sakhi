@@ -12,7 +12,7 @@ export default function Verified({ identity, pending, error, onLogout }) {
           strokeLinecap="round" strokeLinejoin="round" initial={reduced ? false : { pathLength: 0 }}
           animate={{ pathLength: 1 }} transition={{ duration: 0.45, ease: 'easeOut' }} />
       </svg>
-      <div role="status">
+      <div role="status" className="success-copy">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{t("You're verified!")}</h1>
         <p className="mt-3 text-balance sm:text-lg">{t("You're one step closer to growing your business with Sakhi.")}</p>
         {identity.onboarding_required && <p className="mt-4 font-bold">{t("Next step: set up your business.")}</p>}

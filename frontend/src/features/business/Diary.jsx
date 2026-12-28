@@ -24,7 +24,7 @@ function Entry({ event, report }) {
   const tone = outgoing ? 'bg-accent' : ['credit_sale', 'order_acceptance', 'reversal'].includes(event.event_type)
     ? 'bg-highlight' : 'bg-support'
   return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-xl py-4 hover:bg-canvas motion-safe:transition-colors sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,40%)]">
+    <li className="diary-entry grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-xl py-4 hover:bg-canvas motion-safe:transition-colors sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,40%)]">
       <Icon aria-hidden="true" className={`size-10 rounded-full p-2.5 ${tone}`} />
       <div>
         <p className="font-bold">{t(title)}{product && ' · ' + product}</p>

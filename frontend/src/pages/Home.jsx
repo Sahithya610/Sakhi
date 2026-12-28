@@ -32,7 +32,7 @@ export default function Home({ navigate, business }) {
   const t = useTranslation()
 
   return (
-    <div className="grid gap-8 motion-safe:animate-[arrive_350ms_ease-out]">
+    <div className="grid gap-8">
       <section className="grid items-center rounded-panel bg-accent px-6 sm:px-8 md:grid-cols-[1.3fr_1fr] xl:px-12">
         <div className="pt-6 pb-3 sm:pt-8 md:pb-8">
           <h1 className="text-3xl leading-tight font-extrabold tracking-tight sm:text-4xl xl:text-5xl">
@@ -55,7 +55,7 @@ export default function Home({ navigate, business }) {
 
       <section>
         <h2 className="mb-4 text-2xl tracking-tight">{t("How can I help?")}</h2>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="feature-grid grid gap-4 sm:grid-cols-3">
           {features.map(item => (
             <button key={item.name} onClick={() => navigate(item.name)}
               className={`flex cursor-pointer flex-col items-start rounded-panel p-5 text-left hover:shadow-panel motion-safe:transition motion-safe:hover:-translate-y-1 ${item.color}`}>

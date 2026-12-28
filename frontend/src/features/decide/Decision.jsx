@@ -78,7 +78,7 @@ function Funding({ result }) {
       {Number(reserve) > 0 && <div><dt>{t("Earlier orders · reserved")}</dt><dd>{formatDecimal(reserve, true)}</dd></div>}
     </dl>
     <Meter value={cash} total={total} color="bg-ink" />
-    <dl className={`rounded-2xl p-4 ${gap == null || Number(gap) > 0 ? 'bg-highlight' : 'bg-support'}`}>
+    <dl className={`funding-result rounded-2xl p-4 ${gap == null || Number(gap) > 0 ? 'bg-highlight' : 'bg-support'}`}>
       <Reading label={t("Funding shortfall")} reading={result.cash_shortfall} alert={Number(gap) > 0} />
     </dl>
     <p className="text-sm">{t("Material costs are for planning. No expense has been recorded.")}</p>
@@ -91,7 +91,7 @@ function Recommendation({ result }) {
   return <section className={`advisor-card advisor-rise ${status === 'feasible' ? 'bg-support' : 'bg-highlight'}`}
     style={{ animationDelay: '180ms' }}>
     <h2><Signpost aria-hidden="true" />{t(advice[status])}</h2>
-    {conditions.length > 0 && <ul className="space-y-2">
+    {conditions.length > 0 && <ul className="advisor-conditions space-y-2">
       {conditions.map((condition, i) => <li className="flex gap-2" key={i}>
         <span className="mt-2 size-2 shrink-0 rounded-full bg-action" />{decisionText(t, condition)}</li>)}
     </ul>}
