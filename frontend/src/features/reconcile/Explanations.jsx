@@ -14,7 +14,7 @@ import { canReview, direction, problem, question } from './rules'
 const icons = { cash_sale: ShoppingBag, credit_sale: HandCoins, production: PackagePlus, gift: Gift, damage: PackageMinus }
 const link = 'min-h-12 cursor-pointer rounded-xl px-2 font-bold text-action hover:bg-accent'
 
-function Reply({ text }) {
+export function Reply({ text }) {
   const log = useRef(null)
   const [done, setDone] = useState(false)
   const finish = useCallback(() => setDone(true), [])

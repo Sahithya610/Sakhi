@@ -7,7 +7,7 @@ import Clarification from './Clarification'
 const accents = ['bg-accent', 'bg-support', 'bg-highlight']
 const navButton = 'inline-flex min-h-12 items-center gap-1 rounded-xl px-2 font-bold text-action enabled:cursor-pointer enabled:hover:bg-accent disabled:opacity-40'
 
-export function Proposals({ proposals }) {
+export function Proposals({ proposals, onOrder }) {
   if (!proposals.length) return null
   return (
     <aside className="mt-3 rounded-2xl bg-highlight/50 p-3 text-sm">
@@ -17,6 +17,10 @@ export function Proposals({ proposals }) {
           <li key={index}>
             {proposalLabels[proposal.intent] ?? 'Separate request'}
             {proposal.unresolved?.map((note, i) => <p key={i}>{note}</p>)}
+            {onOrder && proposal.intent === 'order_check' && <button className={navButton}
+              onClick={() => onOrder(proposal)}>Review order in Decide <ArrowRight size={16} aria-hidden="true" /></button>}
+            {['advance', 'order_acceptance', 'order_reassessment'].includes(proposal.intent) &&
+              <p>Open the checked order in Decide. A description alone can’t identify the order.</p>}
           </li>
         ))}
       </ul>
@@ -50,7 +54,7 @@ function ActivityRow({ draft, batch, products, issue, position, selected }) {
   )
 }
 
-export default function ActivityReview({ message, session, issues, busy, cooling, catalog }) {
+export default function ActivityReview({ message, session, issues, busy, cooling, catalog, onOrder }) {
   const { batch, selectedId, question } = message
   const { drafts, proposals } = batch
   const index = drafts.findIndex(item => item.id === selectedId)
@@ -105,7 +109,7 @@ export default function ActivityReview({ message, session, issues, busy, cooling
             </Button>
           </>
         )}
-        {!draft && <Proposals proposals={proposals} />}
+        {!draft && <Proposals proposals={proposals} onOrder={!busy && onOrder} />}
       </div>
       {question && (
         <div className="space-y-2">

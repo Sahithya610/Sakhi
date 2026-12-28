@@ -54,7 +54,7 @@ function VoiceCard({ onSpeak }) {
   )
 }
 
-export default function Understand({ entry, locale, onHome, business }) {
+export default function Understand({ entry, locale, onHome, business, onOrder }) {
   const speech = useSpeech(locale)
   const input = useRef(null)
   const log = useRef(null)
@@ -192,7 +192,7 @@ export default function Understand({ entry, locale, onHome, business }) {
             <TransactionConfirmationCard key={message.id} event={message.event} products={message.products} />
           ) : (
             <MessageBubble key={message.id} id={message.id} role={message.role} text={message.text} speech={speech}>
-              {message.batch?.drafts.length <= 1 && <Proposals proposals={message.batch.proposals} />}
+              {message.batch?.drafts.length <= 1 && <Proposals proposals={message.batch.proposals} onOrder={!locked && !typing && onOrder} />}
               {message.failed && (
                 <div className="mt-3 space-y-2">
                   {message === last && message.retryable && (
@@ -214,7 +214,7 @@ export default function Understand({ entry, locale, onHome, business }) {
                   onClick={session.retrySummary}>Refresh balances</button>
               </p>}
               {multiple && (
-                <ActivityReview catalog={catalog} message={last} session={session} issues={issues}
+                <ActivityReview catalog={catalog} message={last} session={session} issues={issues} onOrder={onOrder}
                   busy={locked} cooling={cooling || review?.reserved} />
               )}
               {!multiple && last.question && !review?.reserved && (

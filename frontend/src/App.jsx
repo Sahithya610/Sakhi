@@ -10,8 +10,8 @@ import SetupGate from './features/onboarding/SetupGate'
 import AppLayout from './components/layout/AppLayout'
 import Home from './pages/Home'
 import Understand from './pages/Understand'
-import Placeholder from './pages/Placeholder'
-import { navigation } from './constants/navigation'
+import { createAdvisor } from './features/decide/advisor'
+import Decide from './pages/Decide'
 
 const MobileAuth = lazy(() => import('./pages/MobileAuth'))
 
@@ -36,6 +36,8 @@ export default function App() {
   useEffect(() => business?.clear, [business])
   const check = useMemo(() => business && createCheck(business), [business])
   useEffect(() => check?.clear, [check])
+  const advisor = useMemo(() => business && createAdvisor(business), [business])
+  useEffect(() => advisor?.clear, [advisor])
 
   const account = session.identity && {
     name: session.identity.display_name || 'My account',
@@ -58,7 +60,7 @@ export default function App() {
   ) : null
 
   function navigate(page, entry) {
-    if (check?.snapshot().busy) return
+    if (check?.snapshot().busy || advisor?.snapshot().busy) return
     setView({ page, entry })
     window.scrollTo(0, 0)
     main.current?.focus({ preventScroll: true })
@@ -111,9 +113,13 @@ export default function App() {
       {page === 'Home' && <Home navigate={navigate} business={session.identity?.onboarding_required ? null : business} />}
       {page === 'My Business' && <MyBusiness business={business} />}
       {page === 'Reconcile' && <Reconcile check={check} business={business} locale={locale} navigate={navigate} />}
-      {page === 'Understand' && <Understand business={business} entry={entry} locale={locale} onHome={() => navigate('Home')} />}
-      {!['Home', 'Understand', 'Setup', 'My Business', 'Reconcile'].includes(page) &&
-        <Placeholder item={navigation.find(item => item.name === page)} navigate={navigate} />}
+      {page === 'Decide' && <Decide advisor={advisor} business={business} locale={locale} />}
+      {page === 'Understand' && <Understand business={business} entry={entry} locale={locale} onHome={() => navigate('Home')}
+        onOrder={proposal => {
+          if (check?.snapshot().busy || advisor.snapshot().busy) return
+          advisor.propose(proposal)
+          navigate('Decide')
+        }} />}
       {extra}
     </AppLayout>
   )

@@ -1,5 +1,8 @@
 @import "tailwindcss";
 @source "./features/reconcile";
+@source "./features/decide";
+@source "./pages/Decide.jsx";
+@source "./previews/DecidePreview.jsx";
 @source "./pages/Reconcile.jsx";
 @source "./previews/ReconcilePreview.jsx";
 

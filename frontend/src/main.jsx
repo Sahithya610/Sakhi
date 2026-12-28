@@ -14,6 +14,10 @@ if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('prev
   import('./previews/ReconcilePreview.jsx').then(({ default: Preview }) => {
     root.render(<StrictMode><Preview /></StrictMode>)
   })
+} else if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'decide') {
+  import('./previews/DecidePreview.jsx').then(({ default: Preview }) => {
+    root.render(<StrictMode><Preview /></StrictMode>)
+  })
 } else {
   root.render(<StrictMode><App /></StrictMode>)
 }
