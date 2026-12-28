@@ -8,7 +8,7 @@ const cashProgress = 'Saving your opening cash...'
 
 // The backend flag checks business existence only. An active product is also
 // required, including after a reload between the two creation requests.
-export default function SetupGate({ identity, account, verifySetup, page, children, ...screen }) {
+export default function SetupGate({ identity, account, verifySetup, page, children, business, ...screen }) {
   const [records, setRecords] = useState(null)
   const [mode, setMode] = useState('loading')
   const [message, setMessage] = useState('')
@@ -25,7 +25,7 @@ export default function SetupGate({ identity, account, verifySetup, page, childr
     const { signal } = controller
     const timer = setTimeout(async () => {
       try {
-        const saved = await readSetup(owner, signal)
+        const saved = await business.setup()
         if (signal.aborted) return
         setRecords(saved)
         setMode(!required && saved.product ? 'ready' : 'form')
@@ -41,7 +41,7 @@ export default function SetupGate({ identity, account, verifySetup, page, childr
       clearTimeout(timer)
       controller.abort()
     }
-  }, [mode, owner, required])
+  }, [mode, business, required])
 
   useEffect(() => () => request.current?.abort(), [])
 
@@ -77,6 +77,7 @@ export default function SetupGate({ identity, account, verifySetup, page, childr
         setMode('form')
         return
       }
+      business.clear()
       const saved = await submitSetup(answers, owner, signal, report)
       signal.throwIfAborted()
       await verifySetup(signal)

@@ -1,0 +1,154 @@
+import test from 'node:test'
+import { setImmediate as settle } from 'node:timers/promises'
+import assert from 'node:assert/strict'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { createServer } from 'vite'
+import { createBusinessData, readRecords } from '../src/features/business/data.js'
+import { describe, formatDecimal, dateLabel } from '../src/features/business/format.js'
+import { setApiSession, watchSessionIssues } from '../src/services/api.js'
+
+const identity = { user_id: 'u' }
+const business = { id: 'b', owner_id: 'u', name: 'Kitchen', opening_cash: null }
+const product = { id: 'p', business_id: 'b', is_active: true, name: 'Pickle', unit: 'Jars' }
+const summary = {
+  product_id: 'p', available_cash: { state: 'unknown', value: null },
+  outstanding_receivables: { state: 'confirmed', value: '0.00' },
+  recorded_inventory: { state: 'estimated', value: '2.125' },
+}
+function mock(t, ...queue) {
+  setApiSession('test')
+  t.after(() => setApiSession(null))
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ url: new URL(url), options })
+    const result = await queue.shift()
+    return result instanceof Response ? result : Response.json(result)
+  })
+  return calls
+}
+
+test('Indian grouping keeps exact fractional digits, negative totals and unknown values', () => {
+  assert.equal(formatDecimal('123456789012345678.01', true), '₹1,23,45,67,89,01,23,45,678.01')
+  assert.equal(formatDecimal('-1200.00', true), '−₹1,200.00')
+  assert.equal(formatDecimal(null, true), 'Unknown')
+  assert.equal(formatDecimal('0'), '0')
+  assert.equal(formatDecimal('2.125'), '2.125')
+  assert.match(dateLabel('2026-01-01T23:10:00Z', 'Asia/Kolkata'), /2 Jan/)
+  assert.match(dateLabel('2026-01-01', 'America/New_York'), /1 Jan/)
+})
+
+test('diary effects separate cash, inventory, orders and corrections', () => {
+  const effects = {
+    cash_sale: ['+₹5.00 cash', '−2 Jars'], credit_sale: ['+₹5.00 Udhaar', '−2 Jars'],
+    credit_repayment: ['+₹5.00 cash', '−₹5.00 Udhaar'], expense: ['−₹5.00 cash'],
+    advance: ['+₹5.00 cash'], gift: ['−2 Jars'], damage: ['−2 Jars'],
+    opening_stock: ['+2 Jars'], production: ['+2 Jars'], reversal: ['Earlier entry reversed'],
+    order_acceptance: ['No cash movement'],
+  }
+  for (const [event_type, lines] of Object.entries(effects)) {
+    const row = describe({ event_type, amount: '5.00', product_id: 'p', quantity: '2' },
+      [{ product_id: 'p', name: 'Pickle', unit: 'Jars' }])
+    assert.deepEqual(row.lines, lines)
+    assert.equal(row.product, 'Pickle')
+    assert.ok(row.title)
+  }
+})
+
+test('Home, setup gate and dashboard share private reads, including in-flight reads', async t => {
+  const calls = mock(t, business, [product], summary)
+  assert.equal(createBusinessData(null), null)
+  assert.equal(calls.length, 0)
+  const data = createBusinessData(identity)
+  const [setup, home, dashboard] = await Promise.all([data.setup(), data.summary(), data.summary()])
+  assert.deepEqual(setup, { business, product })
+  assert.equal(home, dashboard)
+  assert.deepEqual(await data.summary(), summary)
+  assert.deepEqual(calls.map(call => call.url.pathname), ['/api/v1/businesses/me', '/api/v1/products', '/api/v1/summary'])
+  for (const { options } of calls) {
+    assert.equal(options.method, 'GET')
+    assert.equal(options.credentials, 'include')
+    assert.equal(options.cache, 'no-store')
+    assert.equal(options.headers['X-Timezone'], 'Asia/Kolkata')
+  }
+})
+
+test('late balances cannot replace refreshed data even if fetch ignores cancellation', async t => {
+  const delayed = Promise.withResolvers()
+  mock(t, business, [product], delayed.promise, summary)
+  const data = createBusinessData(identity)
+  await data.setup()
+  const old = data.summary()
+  await settle()
+  data.invalidate()
+  const fresh = await data.summary()
+  delayed.resolve({ ...summary, recorded_inventory: { state: 'confirmed', value: '0' } })
+  await assert.rejects(old, { name: 'AbortError' })
+  assert.equal(await data.summary(), fresh)
+})
+
+test('session expiry triggers private cleanup and a new account cannot reuse the old business', async t => {
+  const calls = mock(t, business, [product], Response.json({}, { status: 401 }), business)
+  const data = createBusinessData(identity)
+  let expired
+  t.after(watchSessionIssues(status => { expired = status; data.clear() }))
+  // The listener receives the 401 and immediately cancels all outstanding reads.
+  await assert.rejects(data.summary(), { name: 'AbortError' })
+  assert.equal(expired, 401)
+  await assert.rejects(data.setup(), { status: 401 })
+  setApiSession('next')
+  await assert.rejects(createBusinessData({ user_id: 'another' }).setup(), /Unexpected business/)
+  assert.equal(calls.length, 4)
+})
+
+test('logout rejects pending reads and clears resolved setup', async t => {
+  const delayed = Promise.withResolvers()
+  mock(t, business, [product], delayed.promise)
+  const data = createBusinessData(identity)
+  await data.setup()
+  const pending = data.summary()
+  await settle()
+  setApiSession(null)
+  data.clear()
+  delayed.resolve(summary)
+  await assert.rejects(pending)
+  await assert.rejects(data.setup(), { status: 401 })
+})
+
+test('inclusive filters and non-overlapping newest-first windows preserve full period totals', async t => {
+  const page = (offset, limit) => ({
+    offset, limit, total_events: 3, business_id: 'b', products: [],
+    confirmed_activity: { expenses: '-5.00' },
+    events: Array.from({ length: limit }, (_, i) => ({ id: i + offset, business_id: 'b' })),
+  })
+  const calls = mock(t, page(0, 2), page(1, 2), page(0, 1))
+  const signal = new AbortController().signal
+  const filter = { start: '2026-01-01', end: '2026-01-31', size: 2 }
+  const first = await readRecords('b', filter, signal)
+  const next = await readRecords('b', { ...filter, before: first.offset, total: first.total_events }, signal)
+  assert.deepEqual([...first.events, ...next.events].map(e => e.id), [2, 1, 0])
+  assert.equal(next.confirmed_activity.expenses, '-5.00')
+  for (const { url } of calls) {
+    assert.equal(url.pathname, '/api/v1/records')
+    assert.equal(url.searchParams.get('start_date'), filter.start)
+    assert.equal(url.searchParams.get('end_date'), filter.end)
+  }
+  assert.equal(calls[2].url.searchParams.get('limit'), '1')
+})
+
+test('public invitation, loading, retry, estimated stock, unknown cash and empty diary render distinctly', async t => {
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+    optimizeDeps: { noDiscovery: true } })
+  t.after(() => server.close())
+  const { HomeOverview, Snapshot, Feedback } = await server.ssrLoadModule('/src/features/business/Snapshot.jsx')
+  const { Entries } = await server.ssrLoadModule('/src/features/business/Diary.jsx')
+  const render = (component, props) => renderToStaticMarkup(createElement(component, props))
+  assert.match(render(HomeOverview, {}), /get started/)
+  assert.match(render(Feedback, { request: { loading: true } }), /Loading/)
+  assert.match(render(Feedback, { request: { failed: true } }), /Try again/)
+  const cards = render(Snapshot, { product, request: { data: summary } })
+  for (const label of ['Unknown', 'Estimated', '₹0.00', '2.125', 'Jars', 'Pickle']) assert.ok(cards.includes(label))
+  const report = { events: [], total_events: 0, offset: 0, generated_at: '2026-12-01T00:00:00Z', timezone: 'Asia/Kolkata' }
+  assert.match(render(Entries, { report }), /Your diary is ready/)
+  assert.match(render(Entries, { report: { ...report, end_date: '2026-12-01' } }), /No entries in this period/)
+})

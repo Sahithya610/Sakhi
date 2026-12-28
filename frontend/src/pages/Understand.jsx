@@ -54,13 +54,13 @@ function VoiceCard({ onSpeak }) {
   )
 }
 
-export default function Understand({ entry, locale, onHome }) {
+export default function Understand({ entry, locale, onHome, business }) {
   const speech = useSpeech(locale)
   const input = useRef(null)
   const log = useRef(null)
   const reducedMotion = useReducedMotion()
   const [{ messages, phase, correction, issues, review, summaryError }, setConversation] = useState(idle)
-  const [session] = useState(() => createConversation(setConversation))
+  const [session] = useState(() => createConversation(setConversation, { business }))
   const [revealed, setRevealed] = useState(null)
   const last = messages.at(-1)
   const multiple = last?.batch?.drafts.length > 1

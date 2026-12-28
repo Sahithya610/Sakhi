@@ -1,4 +1,5 @@
-import { ArrowUpRight, BookOpen, Keyboard, Mic, Sprout } from 'lucide-react'
+import { ArrowUpRight, Keyboard, Mic } from 'lucide-react'
+import { HomeOverview } from '../features/business/Snapshot'
 import sakhiGrowth from '../assets/sakhi-growth.gif'
 import Button from '../components/ui/Button'
 import { features } from '../constants/navigation'
@@ -26,7 +27,7 @@ function FeatureArt({ name }) {
   )
 }
 
-export default function Home({ navigate }) {
+export default function Home({ navigate, business }) {
 
   return (
     <div className="grid gap-8 motion-safe:animate-[arrive_350ms_ease-out]">
@@ -67,18 +68,7 @@ export default function Home({ navigate }) {
         </div>
       </section>
 
-      <section>
-        <h2 className="mb-4 text-2xl tracking-tight">Business overview</h2>
-        <div className="flex flex-wrap items-center gap-5 rounded-panel border border-ink/15 bg-white/60 p-6">
-          <div aria-hidden="true" className="relative grid size-16 place-items-center rounded-full bg-support">
-            <BookOpen size={32} /><Sprout className="absolute -top-1 right-0 bg-support rounded-full" />
-          </div>
-          <div>
-            <h3 className="text-lg">No confirmed transactions yet</h3>
-            <p>Once you confirm a transaction, it will appear here.</p>
-          </div>
-        </div>
-      </section>
+      <HomeOverview business={business} navigate={navigate} />
     </div>
   )
 }

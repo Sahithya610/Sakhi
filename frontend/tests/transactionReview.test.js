@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import { setApiSession, watchSessionIssues } from '../src/services/api.js'
 import { createConversation } from '../src/features/understand/conversation.js'
+import { createBusinessData } from '../src/features/business/data.js'
 import { reviewPolicy, reviewRows, selectedDraft, validateChanges } from '../src/features/understand/review.js'
 
 const products = [{ id: 'p', name: 'Pickle', unit: 'Jars', is_active: true }]
@@ -197,6 +198,22 @@ test('only the selected activity is posted and sibling statuses and proposals su
   session.selectActivity('pending')
   assert.equal(selectedDraft(last()).status, 'pending')
   assert.equal(calls.length, 4)
+})
+
+test('confirmation replaces the shared Home balance even after a failed refresh', async t => {
+  const business = createBusinessData({ user_id: 'owner' })
+  const { act, calls, last, session } = await start(t, [
+    { id: 'b', owner_id: 'owner', name: 'Kitchen', opening_cash: null },
+    [{ ...products[0], business_id: 'b' }],
+    { ...summary, recorded_inventory: { state: 'confirmed', value: '7.125' } },
+    event, new Error(), summary,
+  ], batch, { business })
+  assert.equal((await business.summary()).recorded_inventory.value, '7.125')
+  await act('confirm')
+  assert.deepEqual(last().event, event)
+  await session.retrySummary()
+  assert.deepEqual(await business.summary(), summary)
+  assert.deepEqual(calls.slice(5).map(c => c.path), ['/drafts/d/confirm', '/summary', '/summary'])
 })
 
 test('summary failure keeps confirmed event and retry reads only balances', async t => {

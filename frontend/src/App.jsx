@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { createBusinessData } from './features/business/data'
+import MyBusiness from './pages/MyBusiness'
 import { createAuthFlow, startSessionCheck, watchExpiry } from './features/auth/authFlow'
 import { resolveDestination } from './features/auth/navigation'
 import Onboarding from './pages/Onboarding'
@@ -28,6 +30,8 @@ export default function App() {
     if (!offline) return startSessionCheck(flow)
   }, [flow, offline])
   useEffect(() => watchExpiry(session.identity, flow.expire), [session.identity, flow])
+  const business = useMemo(() => createBusinessData(session.identity), [session.identity])
+  useEffect(() => business?.clear, [business])
 
   const account = session.identity && {
     name: session.identity.display_name || 'My account',
@@ -99,9 +103,10 @@ export default function App() {
         Your session has ended. Sign in again when you’re ready to continue.
       </p>}
       {checking ? <span role="status" className="sr-only">Checking your session…</span> : feedback}
-      {page === 'Home' && <Home navigate={navigate} />}
-      {page === 'Understand' && <Understand entry={entry} locale={locale} onHome={() => navigate('Home')} />}
-      {page !== 'Home' && page !== 'Understand' && page !== 'Setup' &&
+      {page === 'Home' && <Home navigate={navigate} business={session.identity?.onboarding_required ? null : business} />}
+      {page === 'My Business' && <MyBusiness business={business} />}
+      {page === 'Understand' && <Understand business={business} entry={entry} locale={locale} onHome={() => navigate('Home')} />}
+      {!['Home', 'Understand', 'Setup', 'My Business'].includes(page) &&
         <Placeholder item={navigation.find(item => item.name === page)} navigate={navigate} />}
       {extra}
     </AppLayout>
@@ -109,7 +114,7 @@ export default function App() {
   if (page === 'Home') return layout()
 
   return (
-    <SetupGate key={session.identity.user_id} identity={session.identity} account={account}
+    <SetupGate key={session.identity.user_id} identity={session.identity} account={account} business={business}
       verifySetup={flow.verifySetup} locale={locale} onLocaleChange={setLocale}
       onHome={() => navigate('Home')} page={page}>
       {layout}

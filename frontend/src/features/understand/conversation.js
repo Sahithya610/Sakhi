@@ -64,7 +64,7 @@ function failure(error, saved) {
 export const idle = { phase: 'idle', messages: [] }
 
 // One controller per mounted conversation. Lock immediately, before React renders.
-export function createConversation(publish, { reconciliation = false } = {}) {
+export function createConversation(publish, { reconciliation = false, business } = {}) {
   let state = idle
   let current
   const savedAnswers = new Map()
@@ -210,7 +210,7 @@ export function createConversation(publish, { reconciliation = false } = {}) {
 
   async function refreshSummary(signal) {
     try {
-      const summary = await getSummary({ signal })
+      const summary = business ? await business.summary() : await getSummary({ signal })
       if (!summary?.product_id) throw new Error('Missing summary')
       if (!signal.aborted) update({ ...state, summary, summaryError: false, phase: 'received' })
     } catch (error) {
@@ -244,7 +244,10 @@ export function createConversation(publish, { reconciliation = false } = {}) {
     const { signal } = current
     update({ ...state, phase: kind, review: undefined })
     try {
+      // Even an interrupted confirmation can have reached the server.
+      if (action.intent) business?.invalidate()
       const result = await performReview(action, last.batch, draft, { signal })
+      if (result.event) business?.invalidate()
       if (signal.aborted) return
       const reply = responseMessage(result.batch, last.utteranceId, last.selectedId)
       if (result.event || result.rejected) {
