@@ -1,0 +1,148 @@
+{
+  "report_type": "synthetic_controlled_live_gemini_backend_smoke",
+  "status": "completed",
+  "started_at": "2026-12-28T06:48:11.131618+00:00",
+  "provider": "FlatActivityExtractionProvider",
+  "model": "gemini-2.5-flash",
+  "database_target": {
+    "host": "localhost",
+    "port": 5433,
+    "database": "sakhi_test",
+    "user": "sakhi_user",
+    "isolation": "guarded random schema in sakhi_test"
+  },
+  "limits": {
+    "max_logical_requests": 1,
+    "max_provider_attempts": 16,
+    "requests_per_minute": 5,
+    "provider_timeout_seconds": 13.0,
+    "provider_retry_limit": 1,
+    "execution": "sequential"
+  },
+  "attempt_budget_used": 1,
+  "case_count": 1,
+  "cases": [
+    {
+      "case_number": 1,
+      "case_id": "cash_sale_en",
+      "language": "en",
+      "provider_language": "en-IN",
+      "expected_intents": [
+        "sale"
+      ],
+      "expected_fields": [
+        {
+          "product_name": "Pickle",
+          "unit": "jar",
+          "quantity": "12",
+          "unit_price": "130",
+          "payment": "cash"
+        }
+      ],
+      "status": "response_received",
+      "backend_response_status": 200,
+      "actual_intents": [
+        "sale"
+      ],
+      "actual_language": "en-IN",
+      "actual_fields": [
+        {
+          "intent": "sale",
+          "product_name": "Pickle",
+          "unit": "jars",
+          "quantity": "12",
+          "unit_price": "130.00",
+          "stated_total": null,
+          "payment": "cash",
+          "paid": null,
+          "outstanding": null,
+          "evidence_valid": true
+        }
+      ],
+      "intent_correct": true,
+      "extraction_success": true,
+      "safe_rejection": false,
+      "product_unit_resolution": {
+        "product_name_match": true,
+        "registered_unit_match": true,
+        "backend_product_id_resolved": true
+      },
+      "financial_field_correctness": {
+        "activity_0.quantity": true,
+        "activity_0.unit_price": true,
+        "activity_0.payment": true
+      },
+      "entity_field_correctness": {
+        "activity_0.product_name": true,
+        "activity_0.unit": true
+      },
+      "backend_amount_correctness": [
+        true
+      ],
+      "clarification_correctness": true,
+      "evidence_valid": true,
+      "backend_workflow_success": true,
+      "api_latency_ms": [
+        1545.47
+      ],
+      "understand_endpoint_latency_ms": 1592.36,
+      "end_to_end_latency_ms": 1697.18,
+      "provider_attempts": 1,
+      "provider_failures": [],
+      "database_effects": {
+        "event_count_before": 1,
+        "event_count_after_understand": 1,
+        "no_effect_before_confirmation": true,
+        "summary_before": {
+          "inventory": "100.000",
+          "cash": "0.00",
+          "net_cash_movement": "0"
+        },
+        "summary_after_understand": {
+          "inventory": "88.000",
+          "cash": "1560.00",
+          "net_cash_movement": "1560.00"
+        },
+        "confirmation": {
+          "review_snapshot_matched": true,
+          "status": 201,
+          "event_id_replayed": true,
+          "cash_after": "1560.00",
+          "inventory_after": "88.000",
+          "sale_event_count": 1,
+          "sale_amount": "1560.00",
+          "sale_quantity": "12.000",
+          "stored_result_replay_status": 200,
+          "stored_result_replay_draft_status": "confirmed",
+          "stored_result_replay_skipped_model": true
+        }
+      },
+      "failure_reason": null
+    }
+  ],
+  "metrics": {
+    "supported_cases_run": 1,
+    "supported_intent_accuracy": 1.0,
+    "successful_supported_extractions": 1,
+    "financial_field_count": 3,
+    "financial_field_accuracy": 1.0,
+    "backend_calculation_count": 1,
+    "backend_calculation_accuracy": 1.0,
+    "product_unit_field_accuracy": 1.0,
+    "clarification_accuracy": 1.0,
+    "evidence_validity_rate": 1.0,
+    "unsupported_cases_run": 0,
+    "safe_unsupported_rejections": 0,
+    "backend_workflow_successes": 1,
+    "api_attempts": 1,
+    "retries": 0,
+    "api_latency_ms_mean": 1545.47,
+    "api_latency_ms_median": 1545.47,
+    "api_latency_ms_p95": 1545.47,
+    "end_to_end_ms_mean": 1697.18,
+    "end_to_end_ms_median": 1697.18,
+    "end_to_end_ms_p95": 1697.18
+  },
+  "stopped_reason": null,
+  "finished_at": "2026-12-28T06:48:12.844898+00:00"
+}

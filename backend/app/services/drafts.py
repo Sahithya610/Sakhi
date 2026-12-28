@@ -10,7 +10,7 @@ from app.schemas.common import time_context
 from app.schemas.events import DraftFields, DraftResponse, DraftUpdate, ExtractedDraft, ExtractionResult
 from app.schemas.extraction import ActivityBatch, OperationProposal
 from app.services.business import BusinessService, transactional
-from app.services.extraction import prepare_batch, reviewed_sale
+from app.services.extraction import normalize_product_name, prepare_batch, reviewed_sale
 from app.services.ledger import LedgerError
 
 
@@ -127,7 +127,7 @@ class DraftService(BusinessService):
             self._references(business.id, draft.fields)
             if draft.fields.product_id is not None and draft.product_name:
                 product = self._owned(Product, business.id, draft.fields.product_id)
-                if product.name.strip().casefold() != draft.product_name.strip().casefold():
+                if normalize_product_name(product.name) != normalize_product_name(draft.product_name):
                     raise LedgerError(422, "product_mismatch", "Extracted name does not match the product")
             data = draft.model_dump(mode="json", exclude={"product_name"})
             sources = data.pop("provenance")

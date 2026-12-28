@@ -2,7 +2,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime
+import json
 from threading import Barrier
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
@@ -19,10 +21,14 @@ from app.schemas.business import UtteranceCreate
 from app.schemas.events import DraftUpdate
 from app.schemas.extraction import ActivityBatch
 from app.services.auth import AuthService
+from app.services.conversation import ConversationService
+from sakhi_genai.genai.activity_provider import FlatActivityExtractionProvider, ProviderUnsupportedTurn
+from sakhi_genai.genai.config import Settings as GenAISettings
+from sakhi_genai.genai.llm_client import LLMClient
 from tests.test_auth_postgres import BASE, browser, cfg, writers
 from tests.test_extraction import JARS, SALE, batch
 from tests.test_integration_postgres import founder
-from tests.test_ledger_postgres import setup_owner
+from tests.test_ledger_postgres import post, setup_owner
 
 
 def source(founder):
@@ -45,6 +51,50 @@ def provider(browser):
         yield mock
 
 
+@contextmanager
+def app_provider(value):
+    previous = (
+        getattr(app.state, "genai_provider", None),
+        getattr(app.state, "genai_initialized", False),
+        getattr(app.state, "genai_status", "not_started"),
+    )
+    app.state.genai_provider = value
+    app.state.genai_initialized = True
+    app.state.genai_status = "initialized_not_wired"
+    try:
+        yield
+    finally:
+        app.state.genai_provider, app.state.genai_initialized, app.state.genai_status = previous
+
+
+class MockGeminiModels:
+    def __init__(self, text):
+        self.text = text
+        self.calls = []
+
+    async def generate_content(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(text=self.text)
+
+
+def flat_provider_for_sale(source_text, *, unit="jar"):
+    activity = {
+        "intent": "sale", "product_name": "Pickle", "unit": unit,
+        "quantity": "12", "unit_price": "130.00", "stated_total": None,
+        "payment": "cash", "paid": None, "outstanding": None,
+        "date_reference": "today", "apparently_current": None,
+        "reference": None, "unresolved": None, "evidence": source_text,
+    }
+    models = MockGeminiModels(json.dumps({
+        "disposition": "activity_batch", "language": "en-IN", "activities": [activity],
+    }, ensure_ascii=False))
+    sdk = SimpleNamespace(models=models)
+    llm_client = LLMClient(GenAISettings("mock-key"), client=SimpleNamespace(aio=sdk))
+    return FlatActivityExtractionProvider(
+        llm_client, async_client=sdk, max_retries=0,
+    ), models
+
+
 def test_security_and_disabled_provider(founder):
     client, headers, service = founder
     url, _ = source(founder)
@@ -61,6 +111,130 @@ def test_security_and_disabled_provider(founder):
     assert client.post(path, headers=headers, json={}).status_code == 404
     draft, = other.submit_extraction(foreign.id, result(SALE), timezone_name="UTC")
     assert client.post(url, headers=headers, json={"pending_draft_id": str(draft.id)}).status_code == 404
+
+
+def test_app_scoped_flat_provider_authenticated_cash_sale_confirmation_and_replay(founder):
+    client, headers, service = founder
+    source_text = "I sold 12 Pickle jars at 130 rupees each in cash today."
+    assert client.get(BASE + "/products", headers=headers).json()[0]["name"] == "Pickle"
+    product = service.get_product()
+    assert (product.name, product.unit) == ("Pickle", "jar")
+    assert client.put(
+        BASE + "/businesses/me/opening-cash", headers=headers,
+        json={"opening_cash": "0.00"},
+    ).status_code == 200
+    opening_event = post(service, "opening_stock", quantity=20)
+    before = service.summary()
+    assert before.recorded_inventory.value == 20
+    assert before.available_cash.value == 0
+
+    saved = client.post(BASE + "/utterances", headers=headers, json={
+        "original_text": source_text, "language": "en-IN",
+    })
+    assert saved.status_code == 201 and saved.json()["draft_ids"] == []
+    url = BASE + "/utterances/" + saved.json()["id"] + "/understand"
+    provider_instance, models = flat_provider_for_sale(source_text, unit="jars")
+
+    with app_provider(provider_instance):
+        first = client.post(url, headers=headers, json={})
+        assert first.status_code == 200
+        body = first.json()
+        assert body["status"] == "review_required"
+        assert len(body["drafts"]) == 1
+        assert body["drafts"][0]["fields"]["event_type"] == "cash_sale"
+        assert body["drafts"][0]["fields"]["amount"] == "1560.00"
+        assert body["drafts"][0]["fields"]["product_id"] == str(product.id)
+        assert body["drafts"][0]["fields"]["quantity"] == "12"
+        assert models.calls and len(models.calls) == 1
+        assert source_text in models.calls[0]["contents"]
+        assert "Pickle" in models.calls[0]["contents"]
+        assert [event.id for event in service.events()] == [opening_event.id]
+        assert service.summary() == before
+
+        replay = client.post(url, headers=headers, json={})
+        assert replay.status_code == 200 and replay.json() == body
+        assert len(models.calls) == 1
+        assert service.summary() == before
+
+        draft_id = UUID(body["drafts"][0]["id"])
+        reviewed = client.get(f"{BASE}/drafts/{draft_id}", headers=headers)
+        assert reviewed.status_code == 200
+        assert reviewed.json()["status"] == "pending"
+        assert reviewed.json()["fields"] == body["drafts"][0]["fields"]
+        confirmation = {
+            "idempotency_key": "phase12d5b-sale-confirmation",
+            "fields": reviewed.json()["fields"],
+        }
+        confirmed = client.post(
+            f"{BASE}/drafts/{draft_id}/confirm", headers=headers, json=confirmation,
+        )
+        assert confirmed.status_code == 201
+        assert confirmed.json()["event_type"] == "cash_sale"
+        assert confirmed.json()["amount"] == "1560.00"
+        assert confirmed.json()["quantity"] == "12"
+        assert confirmed.json()["product_id"] == str(product.id)
+
+        repeated = client.post(
+            f"{BASE}/drafts/{draft_id}/confirm", headers=headers, json=confirmation,
+        )
+        assert repeated.status_code == 201
+        assert repeated.json()["id"] == confirmed.json()["id"]
+        assert service.get_draft(draft_id).status == "confirmed"
+        final = service.summary()
+        assert final.recorded_inventory.value == 8
+        assert final.available_cash.value == 1560
+        assert final.net_cash_movement.value == 1560
+        events = service.events()
+        assert len(events) == 2
+        sales = [event for event in events if event.event_type == "cash_sale"]
+        assert len(sales) == 1
+        assert sales[0].amount == 1560 and sales[0].quantity == 12
+
+        after_confirmation_replay = client.post(url, headers=headers, json={})
+        assert after_confirmation_replay.status_code == 200
+        assert after_confirmation_replay.json()["drafts"][0]["status"] == "confirmed"
+        assert after_confirmation_replay.json()["status"] == "closed"
+        assert len(models.calls) == 1
+        assert len([event for event in service.events() if event.event_type == "cash_sale"]) == 1
+
+
+def test_unsupported_turn_maps_to_safe_422_without_creating_draft(founder, writers):
+    class UnsupportedProvider:
+        async def extract(self, context):
+            raise ProviderUnsupportedTurn("private model details must not escape")
+
+    client, headers, service = founder
+    saved = client.post(BASE + "/utterances", headers=headers, json={
+        "original_text": "Maybe do something with that one.", "language": "en-IN",
+    })
+    assert saved.status_code == 201
+    utterance_id = UUID(saved.json()["id"])
+    url = BASE + "/utterances/" + str(utterance_id) + "/understand"
+
+    with app_provider(UnsupportedProvider()):
+        response = client.post(url, headers=headers, json={})
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "unsupported_utterance"
+    assert "private model details" not in response.text
+    with writers() as db:
+        assert db.scalar(select(EventDraft.id).filter_by(utterance_id=utterance_id)) is None
+    assert service.events() == []
+
+
+def test_trusted_extraction_context_excludes_another_business_product(founder, writers):
+    client, headers, service = founder
+    saved = client.post(BASE + "/utterances", headers=headers, json={
+        "original_text": "I made 2 Cake pieces today.", "language": "en-IN",
+    })
+    assert saved.status_code == 201
+    with writers() as db:
+        foreign_service = setup_owner(db)
+        foreign_product = foreign_service.get_product()
+        snapshot = ConversationService(db, service.owner_id).capture(
+            UUID(saved.json()["id"]), None, "Asia/Kolkata",
+        )
+        assert foreign_product.name == "Cake"
+        assert all(product.name != foreign_product.name for product in snapshot.context.products)
 
 
 def test_review_retry_and_correction(founder, provider, writers):
