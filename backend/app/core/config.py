@@ -4,16 +4,52 @@ from typing import Literal
 
 from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
 from sqlalchemy import URL
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+
+
+# These settings belong to sakhi_genai.genai.config.Settings. The backend dotenv
+# file is shared with the app-scoped GenAI runtime, so keep these documented
+# names out of backend model validation while continuing to reject every other
+# unknown dotenv key.
+_GENAI_DOTENV_KEYS = frozenset({
+    "gemini_api_key",
+    "gemini_model",
+    "llm_temperature",
+    "llm_max_output_tokens",
+    "llm_timeout_seconds",
+    "llm_max_retries",
+})
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[2] / ".env",
         env_file_encoding="utf-8",
+        extra="forbid",
         str_strip_whitespace=True,
         hide_input_in_errors=True,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        def backend_dotenv_only() -> dict[str, object]:
+            values = dotenv_settings()
+            return {
+                key: value
+                for key, value in values.items()
+                if key.casefold() not in _GENAI_DOTENV_KEYS
+            }
+
+        # Filter only explicitly GenAI-owned dotenv keys. Unknown backend keys
+        # remain visible to Pydantic and fail because extra="forbid".
+        return init_settings, env_settings, backend_dotenv_only, file_secret_settings
 
     app_name: str = Field("Sakhi", min_length=1)
     app_version: str = Field("0.1.0", min_length=1)

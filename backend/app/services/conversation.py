@@ -16,10 +16,13 @@ from app.schemas.events import DraftResponse
 from app.schemas.extraction import ActivityBatch, OperationProposal, ProductMention, SaleActivity
 from app.services.auth import AuthService
 from app.services.drafts import draft_response
-from app.services.extraction import original_sale, submit_activities
+from app.services.extraction import (
+    normalize_product_name, normalize_unit, original_sale, submit_activities,
+)
 from app.services.financial import SaleCalculation
 from app.services.ledger import LedgerError
 from app.services.transactions import LedgerService
+from sakhi_genai.genai.activity_provider import ProviderUnsupportedTurn
 
 TIMEOUT_SECONDS = 15
 MAX_BYTES = 65536
@@ -78,6 +81,11 @@ async def extract(provider: ExtractionProvider | None, context: ExtractionContex
         raise LedgerError(504, "extraction_timeout", "Understanding timed out") from None
     except ProviderRateLimited:
         raise LedgerError(429, "rate_limited", "Please retry later") from None
+    except ProviderUnsupportedTurn:
+        raise LedgerError(
+            422, "unsupported_utterance",
+            "I could not safely understand this request. Please clarify or rephrase it.",
+        ) from None
     except ValidationError:
         raise malformed() from None
     except Exception:
@@ -132,7 +140,24 @@ class Snapshot:
 def review(snapshot: Snapshot, drafts: list[DraftResponse], batch: ActivityBatch | None,
            zone: str) -> Understanding:
     activities = batch.activities if batch else []
-    proposals = [a for a in activities if isinstance(a, OperationProposal)]
+    proposals = []
+    for activity in activities:
+        if not isinstance(activity, OperationProposal):
+            continue
+        if activity.intent != "correction" or not (activity.product_name or activity.unit):
+            proposals.append(activity)
+            continue
+        product_key = normalize_product_name(activity.product_name or "")
+        matches = [p for p in snapshot.context.products
+                   if normalize_product_name(p.name) == product_key and product_key]
+        unresolved = list(activity.unresolved)
+        if len(matches) != 1:
+            unresolved.append("Clarify which registered product this correction refers to")
+        elif (not activity.unit
+              or normalize_unit(activity.unit) != normalize_unit(matches[0].unit)):
+            unresolved.append("Clarify the correction unit using the registered product unit")
+        proposals.append(activity.model_copy(update={"unresolved": unresolved})
+                         if unresolved != activity.unresolved else activity)
     facts = [a for a in activities if not isinstance(a, OperationProposal)]
     help_items = []
     sales = {}

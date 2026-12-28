@@ -1,0 +1,482 @@
+{
+  "dataset_type": "synthetic_e2e_acceptance_plan",
+  "version": 1,
+  "provider": "FlatActivityExtractionProvider",
+  "note": "Synthetic acceptance scenarios. Test references below are offline test evidence, not live-model or native-speaker accuracy. Only cases marked executed_e2e ran as one authenticated provider-to-PostgreSQL workflow; other cases have split or partial contract coverage as described in coverage_note.",
+  "cases": [
+    {
+      "id": "cash_sale_en",
+      "scenario": "English cash sale",
+      "input": "I sold 12 Pickle jars at 130 rupees each in cash today.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "sale",
+        "product_name": "Pickle",
+        "unit": "jar",
+        "quantity": "12",
+        "unit_price": "130",
+        "stated_total": null,
+        "payment": "cash",
+        "paid": null,
+        "outstanding": null,
+        "date_reference": "today"
+      },
+      "expected_backend_behavior": "Resolve Pickle and registered jar unit from authenticated business context; calculate 1560.00 using backend Decimal logic; persist a pending cash-sale draft for review.",
+      "clarification_required": false,
+      "explicit_confirmation_required": true,
+      "expected_database_effects": "With initial confirmed stock of 20 jars and opening cash 0, extraction leaves balances unchanged and creates no cash-sale event. After explicit confirmation, exactly one sale event is recorded; cash becomes 1560.00 and inventory becomes 8. Duplicate confirmation leaves those effects unchanged.",
+      "coverage_status": "executed_e2e",
+      "coverage_note": "Passed as an authenticated PostgreSQL workflow with mock Gemini: product and unit resolution, Decimal amount, pending draft, zero pre-confirm sale events, one confirmed sale, cash/inventory effects, duplicate-confirm replay, and stored-result replay.",
+      "executed_tests": [
+        "backend/tests/test_conversation_postgres.py::test_app_scoped_flat_provider_authenticated_cash_sale_confirmation_and_replay"
+      ]
+    },
+    {
+      "id": "credit_sale_te",
+      "scenario": "Telugu credit sale",
+      "input": "నిన్న 3 ఊరగాయ సీసాలు అప్పుగా అమ్మాను.",
+      "language": "te-IN",
+      "expected_extraction": {
+        "intent": "sale",
+        "product_name": "ఊరగాయ",
+        "unit": "సీసా",
+        "quantity": "3",
+        "unit_price": null,
+        "stated_total": null,
+        "payment": "credit",
+        "paid": null,
+        "outstanding": null,
+        "date_reference": "నిన్న"
+      },
+      "expected_backend_behavior": "Preserve Telugu evidence; resolve only an exact registered product/unit or ask for clarification; create a review draft only when backend requirements can be satisfied.",
+      "clarification_required": "If price/total or exact product/unit is missing or unresolved under backend validation.",
+      "explicit_confirmation_required": true,
+      "expected_database_effects": "No ledger event before confirmation; if unresolved, no complete transaction draft is posted.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Provider multilingual field semantics and backend credit-sale posting are tested separately. A single authenticated Telugu provider-to-confirmation flow is not covered.",
+      "executed_tests": [
+        "tests/test_activity_provider_flat.py::test_flat_telugu_credit_sale_and_code_mixed_partial_payment",
+        "backend/tests/test_extraction_postgres.py::test_unknown_payment_and_unresolved_input",
+        "tests/test_ledger_extraction.py::test_opening_stock_production_and_credit_sale_are_distinct"
+      ]
+    },
+    {
+      "id": "production_code_mixed",
+      "scenario": "Telugu-English code-mixed production",
+      "input": "ఈరోజు 10 Pickle jars production చేశాను.",
+      "language": "te-IN",
+      "expected_extraction": {
+        "intent": "production",
+        "product_name": "Pickle",
+        "unit": "jar",
+        "quantity": "10",
+        "date_reference": "ఈరోజు"
+      },
+      "expected_backend_behavior": "Resolve product and exact registered unit from trusted business context; prepare a production draft.",
+      "clarification_required": "If product or unit resolution is absent or ambiguous.",
+      "explicit_confirmation_required": true,
+      "expected_database_effects": "Pending production draft only before confirmation; one production ledger event after confirmation.",
+      "coverage_status": "executed_partial_coverage",
+      "coverage_note": "Production, multi-event mapping, and multilingual extraction contracts pass in separate tests. The exact code-mixed production utterance is not exercised through the authenticated route.",
+      "executed_tests": [
+        "tests/test_e2e_acceptance_mocked.py::test_ordered_production_and_expense_prepare_as_two_drafts_without_lossy_mapping",
+        "tests/test_activity_provider.py::test_multilingual_sale_and_multiple_activities_keep_nullable_fields_separate",
+        "backend/tests/test_extraction.py::test_multiple_activities_resolve_each_registered_unit_independently"
+      ]
+    },
+    {
+      "id": "missing_payment",
+      "scenario": "Sale with missing payment information",
+      "input": "I sold 2 Pickle jars for 200 rupees today.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "sale",
+        "product_name": "Pickle",
+        "unit": "jar",
+        "quantity": "2",
+        "unit_price": null,
+        "stated_total": "200",
+        "payment": "unknown",
+        "paid": null,
+        "outstanding": null
+      },
+      "expected_backend_behavior": "Treat unknown/null payment as missing, withhold executable event type/amount as the backend calculation dictates, and ask whether this was full cash, full credit, or another supported status.",
+      "clarification_required": true,
+      "explicit_confirmation_required": "After a supported payment classification and complete backend review.",
+      "expected_database_effects": "No ledger event; incomplete/clarification draft behavior follows backend adapter contract.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Unknown payment remains non-executable until an explicit correction; no cash inference. The full multilingual clarification round-trip is not part of one route test.",
+      "executed_tests": [
+        "tests/test_e2e_acceptance_mocked.py::test_missing_payment_stays_unknown_and_does_not_become_cash",
+        "backend/tests/test_extraction_postgres.py::test_unknown_payment_and_unresolved_input"
+      ]
+    },
+    {
+      "id": "contradictory_amounts",
+      "scenario": "Contradictory financial amounts",
+      "input": "I sold 10 Pickle jars at 150 rupees each, total 1,200 rupees, for cash.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "sale",
+        "quantity": "10",
+        "unit_price": "150",
+        "stated_total": "1200",
+        "payment": "cash"
+      },
+      "expected_backend_behavior": "Preserve each stated value; backend Decimal calculation detects the contradiction and withholds a ready amount pending correction.",
+      "clarification_required": true,
+      "explicit_confirmation_required": "Only after backend contradiction is resolved and current review is explicitly confirmed.",
+      "expected_database_effects": "No ledger event while contradictory; corrected draft revision invalidates stale review.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Extraction preserves the stated conflict; backend financial validation blocks confirmation until corrected.",
+      "executed_tests": [
+        "tests/test_activity_provider_flat.py::test_contradictory_total_is_preserved_without_calculation",
+        "backend/tests/test_extraction_postgres.py::test_contradiction_direct_and_reconciliation_guard"
+      ]
+    },
+    {
+      "id": "partial_payment",
+      "scenario": "Partial payment requiring review",
+      "input": "I sold 5 Pickle jars for 1,000 rupees; the customer paid 400 and owes 600.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "sale",
+        "quantity": "5",
+        "stated_total": "1000",
+        "payment": "partial",
+        "paid": "400",
+        "outstanding": "600"
+      },
+      "expected_backend_behavior": "Preserve total, paid and outstanding separately. Current backend policy marks partial settlement unsupported; do not relabel it cash or credit.",
+      "clarification_required": "Review/replace through an explicitly supported backend flow; do not ask a question that implies automatic conversion.",
+      "explicit_confirmation_required": "No confirmation can make unsupported settlement executable without an approved backend contract.",
+      "expected_database_effects": "No sale ledger event under current unsupported partial-settlement policy.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Partial facts are preserved and the backend rejects cash/credit relabelling. Posting a partial settlement remains unsupported by contract.",
+      "executed_tests": [
+        "tests/test_activity_provider_flat.py::test_flat_telugu_credit_sale_and_code_mixed_partial_payment",
+        "backend/tests/test_extraction_postgres.py::test_partial_cannot_be_relabelled"
+      ]
+    },
+    {
+      "id": "multiple_activities",
+      "scenario": "Multiple activities in one utterance",
+      "input": "I made 10 Pickle jars and spent 200 rupees on mangoes.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "activities": [
+          {
+            "intent": "production",
+            "product_name": "Pickle",
+            "unit": "jar",
+            "quantity": "10"
+          },
+          {
+            "intent": "expense",
+            "product_name": null,
+            "unit": null,
+            "stated_total": "200"
+          }
+        ]
+      },
+      "expected_backend_behavior": "Keep source-specific evidence on both ordered activities. Expense purpose remains in verbatim evidence because MoneyActivity has no product/category field. Reject the entire batch if any populated field is incompatible.",
+      "clarification_required": "If either activity cannot be mapped safely, clarify or reject the complete batch; never persist a valid prefix.",
+      "explicit_confirmation_required": true,
+      "expected_database_effects": "No partial batch. On valid integration, pending drafts are inserted atomically and no ledger events exist before confirmation.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Ordered provider output and pure adapter mapping pass; backend rollback tests verify no partially committed batch on failure. There is no single provider-to-route multi-event confirmation workflow.",
+      "executed_tests": [
+        "tests/test_activity_provider_flat.py::test_multiple_flat_events_preserve_order_and_activity_specific_evidence",
+        "tests/test_e2e_acceptance_mocked.py::test_ordered_production_and_expense_prepare_as_two_drafts_without_lossy_mapping",
+        "backend/tests/test_extraction_postgres.py::test_proposals_only_and_atomic_rollback",
+        "backend/tests/test_reconciliation_postgres.py::test_batch_rolls_back_after_first_insert"
+      ]
+    },
+    {
+      "id": "opening_inventory",
+      "scenario": "Opening inventory",
+      "input": "I started with 20 Pickle jars yesterday.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "opening_inventory",
+        "product_name": "Pickle",
+        "unit": "jar",
+        "quantity": "20",
+        "date_reference": "yesterday"
+      },
+      "expected_backend_behavior": "Map to opening_stock draft after exact active product and unit resolution.",
+      "clarification_required": "For missing/ambiguous catalogue match or invalid date.",
+      "explicit_confirmation_required": true,
+      "expected_database_effects": "Pending opening-stock draft before confirmation; event only after confirmation.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Intent/schema and backend opening-stock ledger effects pass separately; no provider-backed route confirmation for opening inventory.",
+      "executed_tests": [
+        "tests/test_activity_provider.py::test_supported_backend_intents_are_validated_without_execution",
+        "tests/test_ledger_extraction.py::test_opening_stock_production_and_credit_sale_are_distinct",
+        "backend/tests/test_ledger_postgres.py::test_golden_with_observation"
+      ]
+    },
+    {
+      "id": "physical_stock_reconciliation",
+      "scenario": "Physical stock reconciliation",
+      "input": "I counted 8 Pickle jars in stock at 5 pm today.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "stock_observation",
+        "product_name": "Pickle",
+        "unit": "jar",
+        "quantity": "8",
+        "date_reference": "today",
+        "reference": "5 pm"
+      },
+      "expected_backend_behavior": "Treat as proposal/observation. Backend reconciliation requires trusted product resolution and exact observation time, then separate review and confirmation.",
+      "clarification_required": "If exact observation time, product or unit is unresolved.",
+      "explicit_confirmation_required": true,
+      "expected_database_effects": "No stock adjustment until reconciliation workflow is explicitly confirmed.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Observation and reconciliation API safeguards are tested separately. A provider proposal is not automatically converted into a reconciliation.",
+      "executed_tests": [
+        "tests/test_activity_provider.py::test_supported_backend_intents_are_validated_without_execution",
+        "tests/test_ledger_extraction.py::test_observation_and_explanations_remain_separate_without_reconciliation",
+        "backend/tests/test_reconciliation_postgres.py::test_golden",
+        "backend/tests/test_reconciliation_postgres.py::test_protected_api"
+      ]
+    },
+    {
+      "id": "expense",
+      "scenario": "Expense recording",
+      "input": "I spent 250 rupees on packaging today.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "expense",
+        "stated_total": "250",
+        "date_reference": "today",
+        "evidence": "I spent 250 rupees on packaging today."
+      },
+      "expected_backend_behavior": "Create a pending MoneyActivity expense draft. Keep category/purpose in evidence; do not populate unsupported product fields.",
+      "clarification_required": "If amount/date requirements remain missing under backend validation.",
+      "explicit_confirmation_required": true,
+      "expected_database_effects": "No expense ledger event before confirmation; one event after successful confirmed backend request.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Expense mapping and authenticated backend confirmation are covered separately; no single provider-backed expense route flow.",
+      "executed_tests": [
+        "tests/test_e2e_acceptance_mocked.py::test_ordered_production_and_expense_prepare_as_two_drafts_without_lossy_mapping",
+        "backend/tests/test_ledger_postgres.py::test_authenticated_routes",
+        "backend/tests/test_integration_postgres.py::test_golden_reassessment_is_read_only"
+      ]
+    },
+    {
+      "id": "credit_repayment",
+      "scenario": "Credit repayment",
+      "input": "The customer repaid 300 rupees today.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "credit_repayment",
+        "stated_total": "300",
+        "date_reference": "today"
+      },
+      "expected_backend_behavior": "Map to a credit_repayment MoneyActivity; any related sale/order linkage must be backend-resolved rather than invented.",
+      "clarification_required": "If backend needs a target and trusted context cannot resolve it.",
+      "explicit_confirmation_required": true,
+      "expected_database_effects": "No repayment event before explicit confirmation.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Extraction routing and backend repayment effects/constraints pass separately; provider-to-route linkage resolution is not exercised end to end.",
+      "executed_tests": [
+        "tests/test_payment_order_extraction.py::test_credit_repayment_is_not_classified_as_a_new_sale",
+        "backend/tests/test_ledger_postgres.py::test_golden_with_observation",
+        "backend/tests/test_ledger_postgres.py::test_repaid_credit_sale_cannot_be_reversed_first"
+      ]
+    },
+    {
+      "id": "new_order_feasibility",
+      "scenario": "New order feasibility",
+      "input": "Can I accept an order for 30 Pickle jars at 150 rupees each by Friday?",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "order_check",
+        "product_name": "Pickle",
+        "unit": "jar",
+        "quantity": "30",
+        "unit_price": "150",
+        "reference": "by Friday"
+      },
+      "expected_backend_behavior": "Route only through the authorized backend order-check operation, which creates a pending order under the documented contract. Do not treat the check as read-only or create it directly from provider output.",
+      "clarification_required": "Resolve product, deadline and any backend-required inputs using trusted context and founder clarification.",
+      "explicit_confirmation_required": "Backend order-check authorization/review is required; no order acceptance is implied.",
+      "expected_database_effects": "No ledger sale event. A pending order may be created only by the authorized backend check route.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "GenAI remains an inert order_check proposal; the authorized backend order-check route is tested separately and creates its own pending order. Provider-to-route handoff is not wired into this test.",
+      "executed_tests": [
+        "tests/test_e2e_acceptance_mocked.py::test_order_check_remains_inert_proposal_during_adapter_preparation",
+        "tests/test_activity_provider_flat.py::test_order_intent_safeguards_remain_after_flat_mapping",
+        "backend/tests/test_orders_postgres.py::test_authenticated_routes"
+      ]
+    },
+    {
+      "id": "existing_order_reassessment",
+      "scenario": "Existing order reassessment",
+      "input": "Please recheck the pending Pickle order.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "order_reassessment",
+        "reference": "Please recheck the pending Pickle order."
+      },
+      "expected_backend_behavior": "Resolve exactly one pending order from authenticated backend context; call the existing decision workflow. Provider reference is descriptive, not an order UUID.",
+      "clarification_required": "If no unique trusted pending order can be selected.",
+      "explicit_confirmation_required": "Reassessment is separate from accepting or changing the order.",
+      "expected_database_effects": "Decision read/reassessment only as documented; no sale ledger event or invented order ID.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Classification and backend reassessment are separately covered; trusted target resolution from a GenAI proposal is not exercised as one flow.",
+      "executed_tests": [
+        "tests/test_activity_provider.py::test_pending_order_reassessment_does_not_become_new_order_check",
+        "backend/tests/test_integration_postgres.py::test_golden_reassessment_is_read_only"
+      ]
+    },
+    {
+      "id": "pending_draft_correction",
+      "scenario": "Pending draft correction",
+      "input": "Actually, it was 12 jars, not 10.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "correction",
+        "quantity": "12",
+        "unit": "jar",
+        "reference": "Actually, it was 12 jars, not 10."
+      },
+      "expected_backend_behavior": "Resolve the pending draft from trusted context, apply only supported founder-reviewed patch fields, and return a new review snapshot. Do not execute the correction proposal as a ledger event.",
+      "clarification_required": "If correction target or field mapping is ambiguous/unsupported.",
+      "explicit_confirmation_required": "A fresh explicit confirmation is required after corrected read-back.",
+      "expected_database_effects": "Pending draft revision changes; prior review/idempotency snapshot is stale; no ledger event until new confirmation.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Correction proposal remains non-executing; backend correction invalidates the old snapshot and requires fresh review. No correction utterance is routed by the provider inside that route test.",
+      "executed_tests": [
+        "tests/test_activity_provider_flat.py::test_correction_and_cancellation_remain_non_executing_proposals",
+        "backend/tests/test_conversation_postgres.py::test_review_retry_and_correction",
+        "backend/tests/test_integration_postgres.py::test_mock_batch_review_retry_cancel_and_confirm"
+      ]
+    },
+    {
+      "id": "draft_cancellation",
+      "scenario": "Draft cancellation",
+      "input": "Cancel that pending draft.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "draft_cancellation",
+        "reference": "Cancel that pending draft."
+      },
+      "expected_backend_behavior": "Resolve and cancel an owned pending draft through the existing cancellation route; never map cancellation to stock or ledger activity.",
+      "clarification_required": "If the user has multiple pending drafts and no unique target.",
+      "explicit_confirmation_required": "Follow backend cancellation UX policy; cancellation cannot authorize a write transaction.",
+      "expected_database_effects": "Draft status becomes cancelled; no financial or inventory event is created.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Cancellation intent remains a proposal; backend cancellation changes draft state without creating a ledger event. Provider-to-cancel route dispatch remains unverified.",
+      "executed_tests": [
+        "tests/test_activity_provider_flat.py::test_correction_and_cancellation_remain_non_executing_proposals",
+        "backend/tests/test_integration_postgres.py::test_mock_batch_review_retry_cancel_and_confirm"
+      ]
+    },
+    {
+      "id": "explicit_confirmation",
+      "scenario": "Explicit confirmation",
+      "input": "Yes, record this sale.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "confirmation_reply",
+        "reference": "Current reviewed pending draft only"
+      },
+      "expected_backend_behavior": "Confirmation is not an ActivityBatch write intent. Backend accepts only authenticated current draft fields and idempotency key after explicit review.",
+      "clarification_required": "If no current confirmed read-back/session binding exists.",
+      "explicit_confirmation_required": true,
+      "expected_database_effects": "Exactly one ledger event only after backend confirmation passes current validation.",
+      "coverage_status": "executed_e2e",
+      "coverage_note": "The new authenticated provider-backed cash sale test confirms the exact fetched draft fields through the existing authenticated confirmation endpoint.",
+      "executed_tests": [
+        "backend/tests/test_conversation_postgres.py::test_app_scoped_flat_provider_authenticated_cash_sale_confirmation_and_replay",
+        "backend/tests/test_integration_postgres.py::test_mock_batch_review_retry_cancel_and_confirm"
+      ]
+    },
+    {
+      "id": "duplicate_confirmation",
+      "scenario": "Duplicate confirmation and idempotency",
+      "input": "Retry the same confirm request with the original idempotency key.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "no_new_extraction",
+        "reference": "Existing draft and same idempotency key"
+      },
+      "expected_backend_behavior": "Backend returns the existing result for a matching idempotency replay; conflicting/stale fields are rejected.",
+      "clarification_required": false,
+      "explicit_confirmation_required": "Initial confirmation required; replay does not create new authorization.",
+      "expected_database_effects": "One transaction maximum for the idempotency scope; no duplicate event.",
+      "coverage_status": "executed_e2e",
+      "coverage_note": "Repeated same-key confirmation returns the same event ID; exactly one cash-sale event remains.",
+      "executed_tests": [
+        "backend/tests/test_conversation_postgres.py::test_app_scoped_flat_provider_authenticated_cash_sale_confirmation_and_replay",
+        "backend/tests/test_ledger_postgres.py::test_retries_and_reversal"
+      ]
+    },
+    {
+      "id": "cross_user_access",
+      "scenario": "Cross-user access rejection",
+      "input": "Founder B attempts to review or confirm Founder A's draft ID.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "not_applicable",
+        "reference": "Resource ID is supplied to backend route, never trusted from model"
+      },
+      "expected_backend_behavior": "Authenticate Founder B and scope every resource lookup to verified ownership; return the documented non-enumerating 404 for foreign resources.",
+      "clarification_required": false,
+      "explicit_confirmation_required": "Founder A's confirmation cannot be supplied by Founder B.",
+      "expected_database_effects": "No read disclosure, draft mutation or transaction for Founder A.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Authenticated identity and foreign resource isolation are exercised against PostgreSQL; no cross-user GenAI output has authority to supply IDs.",
+      "executed_tests": [
+        "backend/tests/test_conversation_postgres.py::test_security_and_disabled_provider",
+        "backend/tests/test_integration_postgres.py::test_foreign_batch_rolls_back_and_routes_isolate",
+        "backend/tests/test_auth_postgres.py::test_cookie_authentication_business_and_logout"
+      ]
+    },
+    {
+      "id": "provider_failure_timeout",
+      "scenario": "Provider failure and timeout",
+      "input": "A supported sale utterance is submitted while Gemini times out or returns a transient error.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "intent": "no_valid_batch",
+        "reference": "No partial parse accepted"
+      },
+      "expected_backend_behavior": "Backend maps timeout to 504, rate limiting to 429, malformed schema to 502, and unavailable provider to 503; no `prepare_batch`/persistence for failed extraction.",
+      "clarification_required": false,
+      "explicit_confirmation_required": "No failure path is confirmable.",
+      "expected_database_effects": "No drafts or ledger events for failed extraction.",
+      "coverage_status": "executed_split_coverage",
+      "coverage_note": "Timeout/provider failures map to safe errors and create no draft; live provider availability is not measured.",
+      "executed_tests": [
+        "backend/tests/test_conversation_postgres.py::test_failure_then_proposal_only_retry",
+        "backend/tests/test_conversation_postgres.py::test_unsupported_turn_maps_to_safe_422_without_creating_draft",
+        "tests/test_e2e_acceptance_mocked.py::test_provider_failure_maps_to_backend_unavailable_without_batch",
+        "backend/tests/test_conversation.py::test_safe_provider_errors"
+      ]
+    },
+    {
+      "id": "unsupported_ambiguous",
+      "scenario": "Unsupported or ambiguous utterance",
+      "input": "Maybe do something with that one, and make the records look better.",
+      "language": "en-IN",
+      "expected_extraction": {
+        "disposition": "unsupported_or_ambiguous",
+        "activities": []
+      },
+      "expected_backend_behavior": "Provider raises ProviderUnsupportedTurn or returns explicitly unresolved supported proposal only when safely representable. Backend needs a deliberate mapping; current generic wrapper maps unknown exception to 503.",
+      "clarification_required": true,
+      "explicit_confirmation_required": false,
+      "expected_database_effects": "No drafts, proposal execution or ledger changes.",
+      "coverage_status": "executed_safe_rejection",
+      "coverage_note": "Unsupported provider output maps to 422 and no draft or ledger event is created.",
+      "executed_tests": [
+        "tests/test_activity_provider_flat.py::test_flat_unsupported_turn_stays_unsupported",
+        "backend/tests/test_conversation_postgres.py::test_unsupported_turn_maps_to_safe_422_without_creating_draft"
+      ]
+    }
+  ]
+}

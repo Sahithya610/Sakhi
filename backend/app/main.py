@@ -1,5 +1,5 @@
 ﻿import logging
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -15,6 +15,7 @@ from app.schemas.common import Health, Root
 from app.services.ledger import LedgerError
 from app.services.speech import speech_pool
 from app.services.transcription import transcription_pool
+from app.services.genai_runtime import genai_provider_pool
 
 settings = Settings()
 logger = logging.getLogger("uvicorn.error.sakhi")
@@ -23,9 +24,22 @@ logger = logging.getLogger("uvicorn.error.sakhi")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting Sakhi in %s", settings.environment)
-    async with (speech_pool(app.state.settings) as pool,
-                transcription_pool(app.state.settings) as stt):
-        yield {"speech": pool, "transcription": stt}
+    app.state.genai_provider = None
+    app.state.genai_initialized = False
+    app.state.genai_status = "starting"
+    try:
+        async with AsyncExitStack() as stack:
+            genai_runtime = await stack.enter_async_context(genai_provider_pool())
+            pool = await stack.enter_async_context(speech_pool(app.state.settings))
+            stt = await stack.enter_async_context(transcription_pool(app.state.settings))
+            app.state.genai_provider = genai_runtime.provider
+            app.state.genai_initialized = genai_runtime.initialized
+            app.state.genai_status = genai_runtime.status
+            yield {"speech": pool, "transcription": stt}
+    finally:
+        app.state.genai_provider = None
+        app.state.genai_initialized = False
+        app.state.genai_status = "stopped"
     logger.info("Stopping Sakhi")
 
 
@@ -36,6 +50,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.state.settings = settings
+app.state.genai_provider = None
+app.state.genai_initialized = False
+app.state.genai_status = "not_started"
 
 
 @app.middleware("http")

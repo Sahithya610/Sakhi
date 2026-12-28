@@ -1,0 +1,75 @@
+{
+  "report_type": "synthetic_controlled_live_gemini_backend_smoke",
+  "status": "running",
+  "started_at": "2026-12-28T06:36:45.942710+00:00",
+  "provider": "FlatActivityExtractionProvider",
+  "model": "gemini-2.5-flash",
+  "database_target": {
+    "host": "localhost",
+    "port": 5433,
+    "database": "sakhi_test",
+    "user": "sakhi_user",
+    "isolation": "guarded random schema in sakhi_test"
+  },
+  "limits": {
+    "max_logical_requests": 8,
+    "max_provider_attempts": 16,
+    "requests_per_minute": 5,
+    "provider_timeout_seconds": 13.0,
+    "provider_retry_limit": 1,
+    "execution": "sequential"
+  },
+  "attempt_budget_used": 1,
+  "case_count": 1,
+  "cases": [
+    {
+      "case_number": 1,
+      "case_id": "cash_sale_en",
+      "language": "en",
+      "provider_language": "en-IN",
+      "expected_intents": [
+        "sale"
+      ],
+      "expected_fields": [
+        {
+          "product_name": "Pickle",
+          "unit": "jar",
+          "quantity": "12",
+          "unit_price": "130",
+          "payment": "cash"
+        }
+      ],
+      "status": "running",
+      "backend_response_status": 200,
+      "provider_attempts": 1,
+      "api_latency_ms": [
+        1503.76
+      ],
+      "end_to_end_latency_ms": 1568.47
+    }
+  ],
+  "metrics": {
+    "supported_cases_run": 1,
+    "supported_intent_accuracy": 0.0,
+    "successful_supported_extractions": 0,
+    "financial_field_count": 0,
+    "financial_field_accuracy": null,
+    "backend_calculation_count": 0,
+    "backend_calculation_accuracy": null,
+    "product_unit_field_accuracy": null,
+    "clarification_accuracy": null,
+    "evidence_validity_rate": null,
+    "unsupported_cases_run": 0,
+    "safe_unsupported_rejections": 0,
+    "backend_workflow_successes": 0,
+    "api_attempts": 1,
+    "retries": 0,
+    "api_latency_ms_mean": 1503.76,
+    "api_latency_ms_median": 1503.76,
+    "api_latency_ms_p95": 1503.76,
+    "end_to_end_ms_mean": 1568.47,
+    "end_to_end_ms_median": 1568.47,
+    "end_to_end_ms_p95": 1568.47
+  },
+  "stopped_reason": null
+}

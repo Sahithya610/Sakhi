@@ -34,8 +34,12 @@ class ConversationRoute(APIRoute):
 router = APIRouter(tags=["Conversation"], route_class=ConversationRoute)
 
 
-def extraction_provider() -> ExtractionProvider | None:
-    return None
+def extraction_provider(request: Request) -> ExtractionProvider | None:
+    """Return the lifespan-owned provider only after successful initialization."""
+    state = request.app.state
+    if not getattr(state, "genai_initialized", False):
+        return None
+    return getattr(state, "genai_provider", None)
 
 
 @router.post("/utterances/{id}/understand", responses={

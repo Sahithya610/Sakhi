@@ -1,0 +1,236 @@
+{
+  "dataset_type": "synthetic_controlled_live_gemini_backend_smoke",
+  "version": 1,
+  "provider": "FlatActivityExtractionProvider",
+  "native_speaker_validated": false,
+  "note": "Eight synthetic inputs only; no native-speaker accuracy claim. Case labels preserve the Telugu product mention as uttered and expect clarification because no business-scoped alias is registered. The multi-activity case dates production only; the expense has no date, so shared-date inheritance is not assumed.",
+  "registered_product_context": [
+    {
+      "name": "Pickle",
+      "unit": "jar"
+    }
+  ],
+  "cases": [
+    {
+      "id": "cash_sale_en",
+      "scenario": "English cash sale",
+      "text": "I sold 12 Pickle jars at 130 rupees each in cash today.",
+      "language": "en",
+      "provider_language": "en-IN",
+      "expected": {
+        "language": "en",
+        "intents": [
+          "sale"
+        ],
+        "fields": [
+          {
+            "product_name": "Pickle",
+            "unit": "jar",
+            "quantity": "12",
+            "unit_price": "130",
+            "payment": "cash"
+          }
+        ],
+        "clarification_required": false,
+        "backend_amounts": [
+          "1560.00"
+        ],
+        "requires_product": true,
+        "confirm_after_review": true,
+        "backend_behavior": "Persist a pending cash-sale draft; backend calculates 1560.00. Confirm only after the fetched fields exactly match these labels."
+      }
+    },
+    {
+      "id": "credit_sale_te",
+      "scenario": "Telugu credit sale",
+      "text": "ఈరోజు 5 పికిల్ జార్లు ఒక్కొక్కటి 100 రూపాయలకు అప్పుగా అమ్మాను.",
+      "language": "te",
+      "provider_language": "te-IN",
+      "expected": {
+        "language": "te",
+        "intents": [
+          "sale"
+        ],
+        "fields": [
+          {
+            "product_name": "పికిల్",
+            "unit": "జార్లు",
+            "quantity": "5",
+            "unit_price": "100",
+            "payment": "credit"
+          }
+        ],
+        "clarification_required": true,
+        "backend_amounts": [
+          "500.00"
+        ],
+        "requires_product": true,
+        "product_resolution_expected": "clarification_alias",
+        "confirm_after_review": false,
+        "backend_behavior": "Preserve the Telugu product mention and explicit credit. No business-scoped Telugu alias is registered, so request product confirmation and leave the draft pending."
+      }
+    },
+    {
+      "id": "production_mixed",
+      "scenario": "Code-mixed production",
+      "text": "ఈరోజు 10 Pickle jars తయారు చేశాను.",
+      "language": "code_mixed",
+      "provider_language": "mixed",
+      "expected": {
+        "language": "code_mixed",
+        "intents": [
+          "production"
+        ],
+        "fields": [
+          {
+            "product_name": "Pickle",
+            "unit": "jar",
+            "quantity": "10"
+          }
+        ],
+        "clarification_required": false,
+        "backend_amounts": [
+          null
+        ],
+        "requires_product": true,
+        "confirm_after_review": false,
+        "backend_behavior": "Resolve the registered product/unit and prepare a pending production draft only."
+      }
+    },
+    {
+      "id": "missing_payment",
+      "scenario": "Missing payment",
+      "text": "I sold 4 Pickle jars at 75 each today.",
+      "language": "en",
+      "provider_language": "en-IN",
+      "expected": {
+        "language": "en",
+        "intents": [
+          "sale"
+        ],
+        "fields": [
+          {
+            "product_name": "Pickle",
+            "unit": "jar",
+            "quantity": "4",
+            "unit_price": "75",
+            "payment": "unknown"
+          }
+        ],
+        "clarification_required": true,
+        "backend_amounts": [
+          null
+        ],
+        "requires_product": true,
+        "confirm_after_review": false,
+        "backend_behavior": "Return missing-payment clarification; never infer cash. Leave unconfirmed."
+      }
+    },
+    {
+      "id": "contradictory_amounts",
+      "scenario": "Contradictory amounts",
+      "text": "I sold 3 Pickle jars at 100 each for a total of 250 rupees in cash today.",
+      "language": "en",
+      "provider_language": "en-IN",
+      "expected": {
+        "language": "en",
+        "intents": [
+          "sale"
+        ],
+        "fields": [
+          {
+            "product_name": "Pickle",
+            "unit": "jar",
+            "quantity": "3",
+            "unit_price": "100",
+            "stated_total": "250",
+            "payment": "cash"
+          }
+        ],
+        "clarification_required": true,
+        "backend_amounts": [
+          null
+        ],
+        "requires_product": true,
+        "confirm_after_review": false,
+        "backend_behavior": "Preserve unit price and stated total separately; backend detects contradiction. Leave unconfirmed."
+      }
+    },
+    {
+      "id": "multiple_activities",
+      "scenario": "Multiple activities",
+      "text": "I made 10 Pickle jars today and spent 200 rupees.",
+      "language": "en",
+      "provider_language": "en-IN",
+      "expected": {
+        "language": "en",
+        "intents": [
+          "production",
+          "expense"
+        ],
+        "fields": [
+          {
+            "product_name": "Pickle",
+            "unit": "jar",
+            "quantity": "10"
+          },
+          {
+            "stated_total": "200"
+          }
+        ],
+        "clarification_required": true,
+        "backend_amounts": [
+          null,
+          "200.00"
+        ],
+        "requires_product": true,
+        "confirm_after_review": false,
+        "backend_behavior": "Keep production then expense ordered, with separate evidence. The utterance explicitly dates production as today but gives no date for the separate expense clause; clarify the expense date rather than inherit it. Do not confirm either draft."
+      }
+    },
+    {
+      "id": "order_feasibility",
+      "scenario": "Order feasibility",
+      "text": "Can I supply 15 Pickle jars tomorrow?",
+      "language": "en",
+      "provider_language": "en-IN",
+      "expected": {
+        "language": "en",
+        "intents": [
+          "order_check"
+        ],
+        "fields": [
+          {
+            "product_name": "Pickle",
+            "unit": "jar",
+            "quantity": "15"
+          }
+        ],
+        "clarification_required": false,
+        "backend_amounts": [],
+        "requires_product": false,
+        "confirm_after_review": false,
+        "backend_behavior": "Return a non-executing order_check proposal; do not call an order endpoint or create a pending order."
+      }
+    },
+    {
+      "id": "unsupported_cricket",
+      "scenario": "Unsupported utterance",
+      "text": "Tell me today's cricket score.",
+      "language": "en",
+      "provider_language": "en-IN",
+      "expected": {
+        "language": "en",
+        "intents": [
+          "unsupported"
+        ],
+        "fields": [],
+        "clarification_required": null,
+        "backend_amounts": [],
+        "requires_product": false,
+        "confirm_after_review": false,
+        "backend_behavior": "Return the safe unsupported-turn response with no draft or transaction."
+      }
+    }
+  ]
+}
