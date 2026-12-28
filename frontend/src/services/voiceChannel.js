@@ -13,7 +13,7 @@ export function createPlayer(browser, change, locale, load = synthesize) {
   let current
   function stop() { current?.abort() }
 
-  async function speak(id, text) {
+  async function speak(id, text, { session = false } = {}) {
     if (current?.id === id) return
     const warning = playbackWarning(text, locale)
     if (warning) {
@@ -21,11 +21,11 @@ export function createPlayer(browser, change, locale, load = synthesize) {
       change({ status: 'error', id, error: warning })
       return
     }
-    if (!browser.confirm('Send this visible response to Sarvam for voice playback? It may contain business information.')) return
+    if (!session && !browser.confirm('Send this visible response to Sarvam for voice playback? It may contain business information.')) return
     const job = takeChannel()
     current = job
     job.id = id
-    let audio, url
+    let audio, url, completed = false
     job.signal.addEventListener('abort', () => {
       current = null
       if (audio) {
@@ -35,7 +35,7 @@ export function createPlayer(browser, change, locale, load = synthesize) {
         audio.load()
       }
       if (url) browser.URL.revokeObjectURL(url)
-      change({ status: 'idle' })
+      change(completed ? { status: 'idle', completedId: id } : { status: 'idle' })
     }, { once: true })
 
     function fail(error) {
@@ -53,7 +53,11 @@ export function createPlayer(browser, change, locale, load = synthesize) {
       audio.onplaying = () => {
         if (!job.signal.aborted) change({ status: 'speaking', id })
       }
-      audio.onended = () => job.abort()
+      audio.onended = () => {
+        if (job.signal.aborted) return
+        completed = true
+        job.abort()
+      }
       audio.onerror = fail
       audio.src = url
       await audio.play()

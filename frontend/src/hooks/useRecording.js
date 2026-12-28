@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { capture } from '../services/recording'
 import { transcribe, voiceError } from '../services/sarvam'
 import { takeChannel } from '../services/voiceChannel'
@@ -8,18 +8,22 @@ export default function useRecording(locale, simulation) {
   const job = useRef(null)
   const bars = useRef(null)
 
-  function cancel() { job.current?.abort() }
+  const cancel = useCallback(() => job.current?.abort(), [])
   useEffect(() => {
     window.addEventListener('pagehide', cancel)
     return () => {
       window.removeEventListener('pagehide', cancel)
       cancel()
     }
-  }, [])
+  }, [cancel])
 
   function start() {
-    if (job.current || locale === 'hi-IN') return
+    if (job.current || locale?.startsWith('hi')) return
     if (!simulation && !window.confirm('Record up to 29 seconds and send the audio to Sarvam when you stop or time runs out? Audio may contain private business details. Cancel with End voice before upload.')) return
+    listenAfterConsent()
+  }
+  function listenAfterConsent() {
+    if (job.current || locale?.startsWith('hi') || document.hidden) return
     const task = takeChannel()
     // A failed replacement must not destroy the founder's edits.
     const previous = state.mode === 'review' ? state : state.previous
@@ -68,6 +72,6 @@ export default function useRecording(locale, simulation) {
     set({ mode })
   }
   return { ...state, bars: node => { bars.current = node }, start, reset, stop: () => job.current?.stop?.(),
-    cancel, restore: () => set(state.previous),
+    cancel, listenAfterConsent, restore: () => set(state.previous),
     edit: text => set({ ...state, text }) }
 }

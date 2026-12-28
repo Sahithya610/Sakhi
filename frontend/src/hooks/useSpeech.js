@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPlayer } from '../services/voiceChannel'
 
 export default function useSpeech(selectedLocale) {
@@ -16,9 +16,13 @@ export default function useSpeech(selectedLocale) {
     }
   }, [selectedLocale])
 
-  function speak(id, text) {
-    return service.current?.speak(id, text)
+  function speak(id, text, options) {
+    return service.current?.speak(id, text, options)
   }
 
-  return { playback, speak, stop: () => service.current?.stop() }
+  const stop = useCallback(() => {
+    service.current?.stop()
+    setPlayback(previous => previous.status === 'error' ? { status: 'idle' } : previous)
+  }, [])
+  return { playback, speak, stop }
 }

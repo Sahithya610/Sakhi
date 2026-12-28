@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import VoiceInput from '../features/voice/VoiceInput'
+import { pausesVoice } from '../features/voice/turns'
 import { initialVoiceMode, voiceSession } from '../features/voice/voiceSession'
 import { useReducedMotion } from 'motion/react'
 import useSpeech from '../hooks/useSpeech'
@@ -261,6 +262,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
       {voiceMode ? (
         <div ref={panel}>
           <VoiceInput key={locale} locale={locale} compact={active} onExit={handleVoice}
+            conversation={{ message: last, speech, blocked: pausesVoice(last, locked || cooling || Boolean(correction)) }}
             playback={speech.playback.status} stopPlayback={speech.stop} processing={typing || locked || cooling}
             available={4000 - (draft ? draft.length + 1 : 0)}
             submitLabel={draft ? 'Add to typed message' : 'Send reviewed message'}

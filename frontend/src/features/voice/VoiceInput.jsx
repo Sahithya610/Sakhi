@@ -1,12 +1,46 @@
+import { useLayoutEffect, useState } from 'react'
 import useRecording from '../../hooks/useRecording'
+import { createTurns } from './turns'
 import VoicePanel from './VoicePanel'
 import Button from '../../components/ui/Button'
 import './voice.css'
 
-export default function VoiceInput({ locale, onExit, onUse, compact = true, simulation,
+export default function VoiceInput({ locale, onExit, onUse, compact = true, simulation, conversation,
   playback, stopPlayback, processing, available = 4000, submitLabel = 'Use in message' }) {
   const { bars, ...mic } = useRecording(locale, simulation)
+  const [turns] = useState(createTurns)
   const playing = ['starting', 'speaking'].includes(playback)
+  const sessionStop = conversation?.speech.stop
+  const cancel = mic.cancel
+  useLayoutEffect(() => {
+    if (!sessionStop) return
+    function suspend() {
+      turns.pause()
+      cancel()
+      sessionStop()
+    }
+    function visibility() { if (document.hidden) suspend() }
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('pagehide', suspend)
+    return () => {
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pagehide', suspend)
+      suspend()
+    }
+  }, [turns, sessionStop, cancel])
+
+  useLayoutEffect(() => {
+    if (!conversation) return
+    const { message, speech, blocked } = conversation
+    const step = turns.next({ message, blocked, busy: processing, mode: mic.mode,
+      playback: speech.playback, visible: !document.hidden })
+    if (step === 'pause') {
+      cancel()
+      if (playing) speech.stop()
+    }
+    if (step === 'speak') speech.speak(message.id, message.text, { session: true })
+    if (step === 'listen') mic.listenAfterConsent()
+  })
   const hindi = locale?.startsWith('hi')
   const mode = playing ? playback : processing && mic.mode === 'ready' ? 'processing'
     : hindi ? 'error' : mic.mode
@@ -17,27 +51,44 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
   const hint = hindi ? 'Hindi voice isn’t supported yet. Type instead or select English or Telugu.'
     : mode === 'error' ? mic.error : listening ? 'Stop to transcribe. Mute discards this clip.' : null
 
-  function toggle() { mic.reset(muted ? 'ready' : 'muted') }
+  function startSession() {
+    if (hindi || processing || conversation.blocked || document.hidden) return
+    if (!window.confirm('Start a voice session? Sarvam will process your recordings and Sakhi’s spoken replies, which may include business details. Each clip ends after 29 seconds or when you stop. You approve each transcript. The microphone reopens after replies until you mute, pause or end voice.')) return
+    sessionStop()
+    turns.begin(conversation.message)
+    mic.listenAfterConsent()
+  }
+  function pause() {
+    turns.pause()
+    stopPlayback?.()
+  }
+  function toggle() {
+    pause()
+    mic.reset(muted ? 'ready' : 'muted')
+  }
   function dispatch(action) {
     if (action === 'toggleMute') return toggle()
     mic.reset()
-    stopPlayback?.()
+    pause()
     onExit(action)
   }
   const actions = {
-    ready: { label: 'Start recording', run: mic.start },
+    ready: conversation ? { label: 'Start voice session', run: startSession }
+      : { label: 'Start recording', run: mic.start },
     listening: { label: 'Stop recording', run: mic.stop },
     muted: { label: 'Unmute microphone', run: toggle },
     error: { label: 'Try recording again', run: mic.start },
-    speaking: { label: 'Stop playback', run: stopPlayback },
-    starting: { label: 'Cancel playback', run: stopPlayback },
-    requesting: { label: 'Cancel request', run: mic.cancel },
-    transcribing: { label: 'Cancel transcription', run: mic.cancel },
+    speaking: { label: 'Stop playback', run: pause },
+    starting: { label: 'Cancel playback', run: pause },
+    requesting: { label: 'Cancel request', run: () => { turns.pause(); cancel() } },
+    transcribing: { label: 'Cancel transcription', run: () => { turns.pause(); cancel() } },
   }
-  const action = hindi ? null : actions[mode]
+  const paused = (conversation?.blocked || conversation?.message?.question) && mode === 'ready'
+  const action = hindi || paused ? null : actions[mode]
   return <VoicePanel mode={mode} compact={compact} dispatch={dispatch} action={action}
-    canMute={!hindi && ['ready', 'listening', 'muted'].includes(mode)}
-    hintText={hint} simulation={simulation}>
+    canMute={!hindi && !paused && (['ready', 'listening', 'muted'].includes(mode) ||
+      Boolean(conversation && (playing || mode === 'processing')))}
+    hintText={paused ? 'Voice paused. Finish the current step on screen.' : hint} simulation={simulation}>
     {listening && <div className="mt-2 flex items-center gap-3">
       <span ref={bars} aria-hidden="true" className="voice-level">
         {[10, 18, 28, 22, 14].map(size => <i key={size} style={{ height: size }} />)}

@@ -35,7 +35,7 @@ export default function VoicePanel({ mode, compact, dispatch, action, children, 
   return (
     <section aria-label={dispatch ? "Voice mode" : "Voice mode preview"}
       className={`flex flex-col items-center rounded-panel bg-accent px-3 text-center ${compact ? 'pt-6 pb-4' : 'pt-12 pb-7 sm:pt-16 sm:pb-10'}`}>
-      <VoiceOrb mode={['requesting', 'transcribing', 'starting'].includes(mode) ? 'processing' : mode}
+      <VoiceOrb mode={['requesting', 'transcribing', 'starting'].includes(mode) ? 'processing' : mode === 'ready' && !canMute ? 'review' : mode}
         compact={compact} actionLabel={action?.label} onToggle={action?.run ?? toggle} />
       <div role="status" className={compact ? 'mt-5' : 'mt-8'}>
         <h2 className={compact ? 'text-xl' : 'text-2xl sm:text-3xl'}>{title}</h2>
