@@ -1,6 +1,7 @@
 """Normalize a validated batch using only the locked business and utterance context."""
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Callable
+import unicodedata
 from uuid import UUID
 
 from app.core.temporal import upper_bound, zone_for
@@ -17,6 +18,40 @@ if TYPE_CHECKING:
     from app.services.transactions import LedgerService
 
 SALES = {"cash": "cash_sale", "credit": "credit_sale"}
+
+# Explicit lexical aliases only. These keys are comparison labels, not unit
+# conversions: gram/kilogram and jar/bottle remain distinct.
+UNIT_ALIASES = {
+    "jar": "jar", "jars": "jar",
+    "bottle": "bottle", "bottles": "bottle",
+    "packet": "packet", "packets": "packet",
+    "piece": "piece", "pieces": "piece",
+    "kilogram": "kilogram", "kilograms": "kilogram", "kg": "kilogram",
+    "gram": "gram", "grams": "gram", "g": "gram",
+    "litre": "litre", "litres": "litre", "liter": "litre", "liters": "litre",
+    # Explicit Telugu forms observed in the synthetic MVP extraction data.
+    "జార్": "jar", "జార్లు": "jar", "జార్లను": "jar",
+    "సీసా": "bottle", "సీసాలు": "bottle",
+}
+
+
+def _normalized_label(value: str) -> str:
+    """NFC, case-folded text with surrounding and repeated whitespace removed."""
+    folded = " ".join(unicodedata.normalize("NFC", value).split()).casefold()
+    return unicodedata.normalize("NFC", folded)
+
+
+def normalize_product_name(value: str) -> str:
+    """Exact product-name comparison; no aliases, token dropping, or fuzzy match."""
+    return _normalized_label(value)
+
+
+def normalize_unit(value: str) -> str:
+    """Map explicit unit spelling to a comparison key, never a quantity conversion."""
+    normalized = _normalized_label(value)
+    return UNIT_ALIASES.get(normalized, normalized)
+
+
 RELATIVE_DAYS = {"today": 0, "yesterday": 1, "day before yesterday": 2,
                  "ఈరోజు": 0, "నేడు": 0, "నిన్న": 1, "మొన్న": 2}
 
@@ -53,14 +88,14 @@ def resolve_time(reference: str | None, captured_at: datetime, zone_name: str) -
 
 
 def resolve_product(activity, products, issues):
-    name = (activity.product_name or "").strip().casefold()
-    matches = [p for p in products if p.is_active and p.name.strip().casefold() == name]
+    name = normalize_product_name(activity.product_name or "")
+    matches = [p for p in products if p.is_active and normalize_product_name(p.name) == name]
     if not name or len(matches) != 1:
         issues.append("Select the matching active product and check its unit")
         return None
     product = matches[0]
-    unit = (activity.unit or "").strip().casefold()
-    if unit != product.unit.strip().casefold():
+    unit = normalize_unit(activity.unit or "")
+    if unit != normalize_unit(product.unit):
         issues.append("Confirm the product and quantity in its registered unit")
         return None
     return product.id

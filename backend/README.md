@@ -14,7 +14,7 @@ See [the adapter contract and manual tests](docs/extraction_adapter.md) for prov
 
 POST /api/v1/speech/stt returns a reviewable transcript without writing business data. POST /api/v1/speech/tts streams MP3 using aarti_hi_customer at pace 1.05. Both require a verified session, trusted Origin and CSRF. Each is disabled by default and uses the same private Sarvam key when enabled. Never populate the example key. No migration is required.
 
-From backend, install the new parser before importing the app. Use this directory for all Python commands to avoid collision with the separate root app package.
+From backend, install the new parser before importing the app. Use this directory for all Python commands so `app` resolves to `backend/app`. The GenAI package is loaded from the repository root using `PYTHONPATH` in the Windows startup instructions below.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -106,6 +106,8 @@ Set-Location backend
 if (!(Test-Path .\.venv\Scripts\python.exe)) { py -3.13 -m venv .venv }
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
+$repoRoot = (Resolve-Path ..).Path
+$env:PYTHONPATH = $repoRoot + [IO.Path]::PathSeparator + (Resolve-Path .).Path
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --no-access-log
 ```
 
@@ -128,11 +130,28 @@ Edit backend/.env and restart the server. Process environment variables override
 
 Set CORS_ORIGINS explicitly for deployment. Keep DEBUG false outside local development.
 
+### Optional GenAI provider lifecycle
+
+The FastAPI lifespan creates one `FlatActivityExtractionProvider` and one `LLMClient` per application process when `GEMINI_API_KEY` is present. The key is read from process environment or the private `backend/.env`; process environment wins. No credentials are included in `.env.example`. If the key is absent, startup continues with GenAI status `disabled_missing_credentials`; startup makes no Gemini request. Invalid non-credential GenAI configuration fails startup. A malformed or revoked key cannot be verified without a provider request, so that authentication failure is handled only when extraction is connected in Phase 12D.3.
+
+| Variable | Default | Behavior |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | unset | Optional for this lifecycle phase; absent means provider disabled |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Non-empty model name |
+| `LLM_TEMPERATURE` | `0.1` | Inclusive range 0 through 2 |
+| `LLM_MAX_OUTPUT_TOKENS` | `2048` | Positive integer |
+| `LLM_TIMEOUT_SECONDS` | `30` | Positive seconds; SDK HTTP timeout is set in milliseconds |
+| `LLM_MAX_RETRIES` | `3` | Integer from 0 through 10; the integrated activity provider independently caps its request retry budget at one |
+
+Backend dependencies add `google-genai==3.12.0` to the existing pinned requirements; `python-dotenv==1.2.4` was already declared. The provider lifecycle closes the SDK async client with `aclose()` and sync client with `close()` at shutdown, and closes an already-created client if provider construction fails. The conversation dependency remains disabled until Phase 12D.3.
+
 ## Tests
 
 Stop the server with Ctrl+C or open another PowerShell window in backend.
 
 ```powershell
+$repoRoot = (Resolve-Path ..).Path
+$env:PYTHONPATH = $repoRoot + [IO.Path]::PathSeparator + (Resolve-Path .).Path
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 

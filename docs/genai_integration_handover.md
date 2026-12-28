@@ -944,3 +944,105 @@ $env:PYTHONPATH = (Resolve-Path .).Path + ";" + (Resolve-Path .\backend).Path
 ```
 
 This acceptance work ran no live Gemini requests. Offline verification: **409 GenAI tests passed**; both legacy and flat mocked backend-provider smoke paths passed; `pip check` found no broken requirements; `git diff --check` passed. The separate backend test suite passed **388 tests with 88 skipped**. No backend or frontend file was changed.
+
+## Phase 12D.2 - runtime configuration and provider lifecycle
+
+The provider lifecycle is implemented in `backend/app/services/genai_runtime.py` and entered once by the FastAPI lifespan in `backend/app/main.py`. It reuses the existing `sakhi_genai.genai.config.Settings`, `LLMClient`, and `FlatActivityExtractionProvider`; no settings class or speech provider was added. The initialized provider is stored on `app.state.genai_provider` for the later conversation-wiring phase. `app.state.genai_initialized` and `app.state.genai_status` describe construction only; the conversation route is still not connected.
+
+The backend's `AsyncExitStack` enters the GenAI provider pool, then the existing speech and transcription pools. On normal shutdown, they close in reverse order. If a later pool fails during startup, already-entered pools, including GenAI, are closed. GenAI cleanup calls the installed SDK 3.12.0 async transport's `aclose()` and sync client's `close()`. If provider construction fails after the LLM client exists, both transports are closed before the startup error is re-raised. Cleanup errors are logged as generic safe messages without exception contents or credentials.
+
+`GEMINI_API_KEY` is optional for startup in this phase. When absent, the app starts with status `disabled_missing_credentials`, `genai_initialized=False`, and no client/provider. No Gemini request is made to validate credentials. Invalid model/numeric configuration fails startup; an invalid or revoked non-empty key can only be discovered on a later provider request. Process environment overrides the private `backend/.env`. The lifecycle explicitly loads that file before invoking `Settings.from_env(require_api_key=False)`, because the existing GenAI Settings loader otherwise searches relative to its own module location. The backend example contains an empty key field only.
+
+Backend dependency declarations use the existing pinned `backend/requirements.txt`, with `google-genai==3.12.0` added; `python-dotenv==1.2.4`, `pydantic==2.14.4`, and `httpx==0.29.0` were already declared. The source checkout must expose both package roots while keeping backend `app` first/resolvable: from the repository root, set `PYTHONPATH` to the repository root followed by `backend`; the backend README's Windows launch command now does so. The local combined environment has these exact SDK/dotenv versions.
+
+Installed SDK shutdown signatures were checked locally: `google.genai.Client.close(self) -> None` and `google.genai.client.AsyncClient.aclose(self) -> None`; there is no async-client `close()` method. No live API calls are part of startup or lifecycle tests.
+
+The next phase should wire the existing `extraction_provider` FastAPI dependency to `request.app.state.genai_provider`, return an explicit unavailable result when `genai_initialized` is false, and add the agreed `ProviderUnsupportedTurn` mapping. That phase must preserve authenticated trusted context creation in `ConversationService`, current provider timeout/error mapping, backend reauthorization, and all backend persistence boundaries.
+
+## Phase 12D.3 - authenticated conversation provider wiring
+
+The dependency `backend/app/api/conversation.py::extraction_provider(request: Request)` now returns `request.app.state.genai_provider` only when `genai_initialized` is true. It does not construct clients or providers. FastAPI dependency overrides remain available to existing tests. When initialization was disabled, the dependency returns `None`; the existing `ConversationService.extract` boundary returns HTTP 503 `extraction_unavailable` only when a fresh extraction is needed. Stored-batch replay continues to return before provider invocation.
+
+The existing endpoint sequence is unchanged: authenticated `POST /api/v1/utterances` stores the source; `POST /api/v1/utterances/{id}/understand` captures a trusted `ExtractionContext`, closes the capture transaction, awaits the provider, then reopens a transaction and reauthorizes before persistence. The provider receives only that context and returns the actual backend `ActivityBatch`. Existing extraction adapter, database transaction boundaries, owner checks, pending revision checks, conflict handling, and review-only draft behavior remain authoritative. No direct transaction execution or automatic confirmation was added.
+
+| Provider outcome | Backend mapping |
+|---|---|
+| `ProviderUnsupportedTurn` | HTTP 422 `unsupported_utterance`, fixed safe clarification/rephrase message, no draft persisted |
+| Backend `ProviderRateLimited` | HTTP 429 `rate_limited` |
+| `ActivityProviderTimeout` / service deadline | HTTP 504 `extraction_timeout` |
+| Provider/model/evidence/backend-mapping Pydantic validation error | HTTP 502 `invalid_extraction` |
+| Other provider availability/API error | HTTP 503 `extraction_unavailable` |
+| Request cancellation | Propagates; it is not converted to a provider error |
+
+The unsupported path uses the existing `LedgerError`/error-envelope boundary with HTTP 422. `Understanding` has no unsupported-turn result field, so the service does not fabricate an empty `ActivityBatch` or incompatible success response. `backend/docs/conversation.md` records this mapping.
+
+New coverage includes dependency reuse/disabled state and unauthenticated no-call tests in `backend/tests/test_conversation.py`; app-state flat-provider, real backend adapter, replay, and unsupported-turn/no-draft tests in the existing guarded `backend/tests/test_conversation_postgres.py`; and lifecycle tests in `backend/tests/test_genai_runtime.py`. Existing provider-override tests remain unchanged. The PostgreSQL-specific route cases require `TEST_DB_NAME=sakhi_test` and were skipped when that guarded database was not enabled.
+
+Offline verification after this wiring: **417 GenAI tests passed**; **404 backend tests passed and 90 guarded PostgreSQL tests skipped**. The mocked provider smoke script passed, `pip check` reported no broken requirements, and `git diff --check` passed. No paid Gemini request was made.
+
+## Phase 12D.4 - deterministic backend product and unit resolution
+
+`backend/app/services/extraction.py` now compares product labels after Unicode NFC normalization, Unicode case-folding, and whitespace collapsing. Product lookup remains exact and uses only the active products loaded for the authenticated business. There is no product alias field or alias table in the backend contract, so names such as `Pickle jars` do not resolve as product `Pickle`. A missing, unknown, or ambiguous product does not fall back to the sole active product or generate a UUID.
+
+Unit comparison uses a small explicit table. Each spelling maps only to a comparison key; quantity is unchanged. English aliases are `jar/jars`, `bottle/bottles`, `packet/packets`, `piece/pieces`, `kilogram/kilograms/kg`, `gram/grams/g`, and `litre/litres/liter/liters`. Telugu mappings are `జార్`, `జార్లు`, and `జార్లను` to `jar`; `సీసా` and `సీసాలు` to `bottle`. Forms seen in synthetic evaluation data are not native-speaker-validated. The `జాడీ/జాడీలు` family is intentionally not mapped because its intended catalogue unit is not approved here; it causes clarification. No cross-unit conversion or jar/bottle substitution occurs. Original activity evidence and extracted unit wording remain in the stored ActivityBatch provenance.
+
+`DraftService` reuses the same exact normalized product-name comparison after adapter resolution. For a correction proposal that supplies product or unit details, `ConversationService.review` checks the details against the trusted active product context. An unknown product or incompatible unit adds a safe unresolved question to the returned proposal. The proposal remains non-executing; no product ID or draft patch is created. Product registry aliases would require an explicitly approved persistent schema/API contract and are not part of this phase.
+
+This phase changes no GenAI extraction schema, backend financial calculation, route, confirmation, or persistence rule. Backend extraction tests cover English alias pairs, exact normalization, Telugu aliases and evidence preservation, unknown regional words, incompatible units, ambiguity, a single product with a missing name, a correction mentioning `glass bottles`, independent units across activities, and unchanged Decimal sale totals. Guarded PostgreSQL coverage verifies that trusted extraction context omits another business's product. All Telugu alias examples are synthetic and require native-speaker review before being treated as production language policy.
+
+Phase 12D.4 offline verification: **417 GenAI tests passed**; **432 backend tests passed and 91 guarded PostgreSQL tests skipped**. Both mocked provider smoke paths passed, `pip check` and `git diff --check` passed. No historical evaluation report was modified and no live benchmark was run.
+
+## Phase 12D.7 - final integration and frontend handover
+
+This section was verified against the checked-out FastAPI routes, Pydantic schemas, backend conversation documentation, and the three saved Phase 12D.6 reports. These are the implemented backend endpoints. They use the configured API prefix, currently `/api/v1`.
+
+### Frontend authentication and request rules
+
+The browser must use cookie credentials and the exact configured trusted `Origin`. Do not send a founder or business ID as authorization. The backend derives owner and business scope from its authenticated session. On unsafe cookie-authenticated requests, send the `csrf_token` returned by authentication in the configured `X-CSRF-Token` header. Send one IANA timezone in `X-Timezone`; use `Asia/Kolkata` when that is the founder's selected zone. Responses under the API prefix are `Cache-Control: no-store`.
+
+1. `POST /api/v1/auth/request-otp` with `{"phone_number":"+91…"}` returns a challenge. `POST /api/v1/auth/verify-otp` with `{"challenge_id":"<uuid>","otp":"<code>"}` establishes the session cookie and returns `AuthIdentity`, including `csrf_token`. Keep the token in memory, not persistent browser storage. `GET /api/v1/auth/me` refreshes identity. `POST /api/v1/auth/logout` requires the session and CSRF header.
+2. `GET /api/v1/businesses/me`, `GET /api/v1/products`, and `GET /api/v1/summary` provide authenticated business, active product/unit, and balance context. Preserve decimal values and `Reading.state`; `unknown` is not zero.
+3. `POST /api/v1/utterances` accepts `{"original_text":"I sold 12 Pickle jars at 130 rupees each in cash today.","language":"en-IN"}` and returns a 201 `UtteranceResponse` with its `id`, original text, language, business ID, timestamp, and initially empty `draft_ids`.
+4. `POST /api/v1/utterances/{id}/understand` accepts `{}` or `{"pending_draft_id":"<owned-pending-draft-uuid>"}`. It returns `Understanding`: `status` (`review_required`, `clarification_required`, `operations_proposed`, or `closed`), `language`, `drafts`, `original_sales`, `clarifications`, and `proposals`. This endpoint extracts/prepares a review; it does not confirm or post ledger transactions.
+5. For each returned draft, `GET /api/v1/drafts/{id}` fetches the current review. `PATCH /api/v1/drafts/{id}` accepts a nonempty `DraftUpdate` containing only founder-reviewed fields, such as `{"occurred_at":"2026-12-28"}` or an explicit field clear with `null`. Fetch the draft again after any edit; do not confirm an earlier snapshot. `POST /api/v1/drafts/{id}/cancel` cancels a pending draft and records no ledger event.
+6. Only after the founder reviews and explicitly approves the current complete `fields` snapshot, call `POST /api/v1/drafts/{id}/confirm` with `{"idempotency_key":"<stable-action-key>","fields":{"event_type":"cash_sale","occurred_at":"<exact-time-with-offset>","product_id":"<backend-returned-product-uuid>","quantity":"12","amount":"1560.00","order_id":null,"related_event_id":null,"reverses_id":null}}`. The example illustrates the backend contract; the frontend must use values from the current draft and must not calculate the amount or invent IDs. A successful confirmation returns 201 `EventResponse`. Reuse the same key and identical reviewed fields for a retry of that same action.
+
+Use the `X-Error-Code` header and standard `{error:{status,code,message}}` body. In particular: 401 means authenticate again; 403 means check trusted Origin/CSRF; 404 is an unavailable owned resource; 409 requires refreshing the review; 422 can mean invalid input or `unsupported_utterance`; 429 requires backoff; 502 is malformed extraction; 503 is unavailable extraction; 504 is timeout. Never display raw provider diagnostics.
+
+### Clarification and confirmation UX
+
+When `status` is `clarification_required`, show the draft's current `missing_fields`, `ambiguities`, and `contradictions`, plus matching `clarifications[].questions` and suggested values. Preserve the original utterance as evidence and let the founder choose/edit explicitly. The contract has no general-purpose chat answer endpoint: a clarification is applied either as an explicit `PATCH /drafts/{id}` to supported draft fields, or as a new utterance followed by `understand` with an owned `pending_draft_id` when context is needed. Never write a clarification response directly into a financial field without validating it against the draft contract.
+
+For `review_required`, render the complete current draft fields, provenance, missing information, contradictions, and original-sale calculation. A `review_required` state is not permission to write. Confirmation is a distinct founder action against the current fetched snapshot. Corrections require refetch/review and invalidate any earlier snapshot. A repeated identical confirm request uses the same idempotency key; show the returned existing event rather than presenting it as a second sale. Cancellation is a separate action and must never be represented as a sale/stock event.
+
+`operations_proposed` contains inert proposals, not completed operations. Use only the corresponding existing backend route after a separate founder review: `POST /api/v1/reconciliations` and its review/explanation/confirm routes; `POST /api/v1/orders/check`; `GET /api/v1/orders/{id}/decision`; `POST /api/v1/orders/{id}/accept`; `POST /api/v1/orders/{id}/advance`; or `GET /api/v1/records`. Obtain UUIDs from authenticated backend responses/context, never from GenAI. New order check creates a pending proposal according to backend behavior and requires its own authorization/review treatment. Order reassessment is a read-only GET and is distinct from acceptance.
+
+### Phase 12D.6 report review
+
+Reports remain separate; the historical reports were not edited or rescored.
+
+| Report | Saved outcome | Acceptance interpretation |
+|---|---|---|
+| `evaluation/phase12d6_live_gemini_fixturefix.json` | One cash-sale case, one API attempt; intent, fields, calculation, evidence and workflow all scored 100%. It records a 201 confirmation, replayed event ID, one sale, cash `1560.00`, inventory `88.000`, and stored understanding replay that skipped the model. | Confirms the report contains explicit reviewed confirmation/idempotency/replay evidence. However, its `summary_after_understand` already shows the post-sale balance while `no_effect_before_confirmation` is true and event count is unchanged. That snapshot is internally inconsistent and cannot establish the pre-confirmation balance. Do not reuse it as proof that no effects occurred before confirm. Backend transaction tests and the corrected runner's separate snapshots are the reliable checks for that invariant.
+| `evaluation/phase12d6_live_gemini_smoke_v2.json` | Historical eight-case run: 7 supported, 1 unsupported; supported intent 85.71%, financial-field 82.35% (14/17), product/unit 86.67%, clarification 57.14%, evidence 100%, 5/8 backend workflows; 8 API attempts, 0 retries. One case timed out after pacing consumed the backend route deadline. | Historical scoring predates corrected outcome handling and clarification labels. Its per-case post-understand cash snapshot has the same timing/reporting defect, and one unavailable case was not separated cleanly in accuracy. Retain these as historical values only, not corrected acceptance metrics.
+| `evaluation/phase12d6_live_gemini_targeted_remediation.json` | Three of three requests completed: intent 100%; financial fields 8/8; applicable calculations 100% (2 verified, 1 correctly withheld); product mention, unit mention, registered-resolution outcome, clarification, and evidence each 100%; 3/3 backend workflows; 3 API attempts, 0 retries. API latency mean/median/P95: 2047/1896/2568 ms; pacing wait total 19321 ms; endpoint latency mean 2099 ms; end-to-end latency mean 8590 ms. | Telugu credit sale preserved the Telugu product wording; exact registered product did not resolve, and the expected/safe outcome was clarification (`clarification_alias`), not a UUID match. Missing payment stayed `unknown`, correctly withheld a calculated amount, and remained unconfirmed. The production-plus-expense batch preserved order/evidence, requested the missing per-activity date, and remained unconfirmed. All three reports show unchanged ledger event count across understand. These outcomes establish safe review/clarification for these cases; they do not establish a confirmed credit sale, payment settlement, or a posted multi-event batch.
+
+The targeted report used `requests_per_minute=5`, sequential execution, a 13-second provider deadline, provider-internal retries disabled for this run, at most one runner retry per case, and a 16-attempt global cap. It used 3 actual attempts and 0 retries. Its recorded pacing waits (0, 9321, and 10000 ms) show the request starts were paced outside the endpoint call. The fixture-fix one-case report and the historical v2 report do not independently demonstrate pacing intervals. Offline mocked tests exercise the pacer ordering and retry budget; no live request was made during this acceptance review.
+
+### Remaining integration limitations
+
+- Product aliases are not implemented. Telugu `పికిల్` was preserved but did not resolve to registered English `Pickle`; the safe result is founder clarification. Any aliases need a backend-owned, business-scoped, founder-approved contract. Unit aliases are a small explicit list, not a general translation service.
+- Partial-payment settlement is unsupported. Preserve paid and outstanding facts, request review, and do not coerce them into cash or credit. Backend draft schema has one amount field and no allocation/partial-settlement contract.
+- Product/unit extraction and provider language labels have only synthetic evaluation evidence. None of the saved benchmark examples establishes native-speaker or real-world voice accuracy. Sarvam language confidence is not transcription confidence; transcript amounts still require founder review.
+- The live targeted remediation did not confirm any of its three cases. Confirmation/idempotency/stored replay evidence is from the separate cash-sale report with the noted pre-confirm snapshot inconsistency, backed by offline authenticated PostgreSQL tests.
+- The frontend is not implemented or browser-tested. Cookie, CSRF, origin, CORS, accessibility, shared-device privacy, and end-to-end frontend behavior remain integration acceptance work.
+
+### Backend/frontend acceptance checklist
+
+1. Install and launch both packages with backend `app` remaining the resolved top-level application package and GenAI imported as `sakhi_genai`.
+2. Keep the app-scoped flat provider lifecycle; missing/failed initialization must surface unavailable status and never silently fall back to a fake success.
+3. Derive owner/business/product/draft IDs and pending context only on the backend after cookie-session authentication and ownership checks.
+4. Preserve the extraction boundary, backend ActivityBatch validation, Decimal calculations, explicit-total contradiction checks, and review-only persistence.
+5. Confirm only the exact latest founder-reviewed draft snapshot; use stable idempotency keys and test stored replay without a model call.
+6. Keep product alias, partial-payment, order proposal, correction, and operation-proposal gaps visible. Do not add frontend inference or direct ledger writes to compensate.
+7. Frontend must implement the endpoint sequence above with explicit clarification/edit/review/confirm/cancel actions, no optimistic financial success, and no caching of private business records on shared devices.

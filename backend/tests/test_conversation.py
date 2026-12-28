@@ -3,14 +3,20 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from fastapi import Depends, FastAPI
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from starlette.requests import Request
 
+from app.api.conversation import extraction_provider, router as conversation_router
+from app.core.config import Settings as BackendSettings
 from app.schemas.extraction import ActivityBatch
 from app.services import conversation
 from app.services.conversation import (
-    ExtractionContext, ProviderRateLimited, Snapshot, UnderstandRequest, extract, review,
+    ExtractionContext, ProductInfo, ProviderRateLimited, Snapshot, UnderstandRequest, extract, review,
 )
 from app.services.ledger import LedgerError
+from sakhi_genai.genai.activity_provider import ProviderUnsupportedTurn
 from tests.test_extraction import SALE, STAMP, batch
 
 CONTEXT = ExtractionContext("Query", "te-IN", STAMP, "UTC", (), None)
@@ -32,6 +38,63 @@ def test_safe_provider_errors(failure, status):
     with pytest.raises(LedgerError) as error:
         asyncio.run(extract(provider, CONTEXT))
     assert error.value.status == status and "private" not in str(error.value)
+
+
+def test_unsupported_turn_maps_to_safe_existing_error_envelope():
+    provider = AsyncMock()
+    provider.extract.side_effect = ProviderUnsupportedTurn("private model details")
+    with pytest.raises(LedgerError) as error:
+        asyncio.run(extract(provider, CONTEXT))
+    assert error.value.status == 422
+    assert error.value.code == "unsupported_utterance"
+    assert "private model details" not in str(error.value)
+
+
+def test_provider_cancellation_propagates_without_generic_mapping():
+    provider = AsyncMock()
+    provider.extract.side_effect = asyncio.CancelledError()
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(extract(provider, CONTEXT))
+
+
+def test_correction_with_container_description_requires_registered_product_clarification():
+    source = "Correction: 12 glass bottles, not 10 jars."
+    activity = {
+        "intent": "correction", "product_name": "glass bottles", "unit": "bottles",
+        "quantity": 12, "reference": source, "evidence": source,
+    }
+    extracted = ActivityBatch.model_validate(batch(activity))
+    snapshot = Snapshot(
+        uuid4(), uuid4(), (uuid4(),), uuid4(), 0,
+        ExtractionContext(source, "en-IN", STAMP, "UTC", (ProductInfo("Pickle", "jar"),), None),
+    )
+
+    result = review(snapshot, [], extracted, "UTC")
+
+    assert result.status == "clarification_required"
+    assert result.drafts == []
+    assert result.proposals[0].product_name == "glass bottles"
+    assert result.proposals[0].unit == "bottles"
+    assert result.proposals[0].unresolved
+    assert extracted.activities[0].unresolved == []
+
+
+def test_correction_with_exact_registered_name_and_explicit_unit_stays_non_executing():
+    source = "Correction: 12 Pickle jars, not 10."
+    extracted = ActivityBatch.model_validate(batch({
+        "intent": "correction", "product_name": "  pickle  ", "unit": "jars",
+        "quantity": 12, "reference": source, "evidence": source,
+    }))
+    snapshot = Snapshot(
+        uuid4(), uuid4(), (uuid4(),), uuid4(), 0,
+        ExtractionContext(source, "en-IN", STAMP, "UTC", (ProductInfo("Pickle", "jar"),), None),
+    )
+
+    result = review(snapshot, [], extracted, "UTC")
+
+    assert result.status == "operations_proposed"
+    assert result.drafts == []
+    assert result.proposals[0].intent == "correction"
 
 
 def test_deadline(monkeypatch):
@@ -82,3 +145,54 @@ def test_actions_are_typed_and_non_executing():
     assert [action.intent for action in response.proposals] == intents
     result.activities[0].unresolved.append("Which period?")
     assert review(snapshot, [], result, "UTC").status == "clarification_required"
+
+
+def test_provider_dependency_reuses_initialized_app_scoped_instance():
+    app = FastAPI()
+    provider = AsyncMock()
+    app.state.genai_provider = provider
+    app.state.genai_initialized = True
+    first = request_for_app(app)
+    second = request_for_app(app)
+    assert extraction_provider(first) is provider
+    assert extraction_provider(second) is provider
+
+
+def test_provider_dependency_returns_none_when_runtime_is_disabled():
+    app = FastAPI()
+    app.state.genai_provider = AsyncMock()
+    app.state.genai_initialized = False
+    assert extraction_provider(request_for_app(app)) is None
+
+
+def test_conversation_provider_dependency_override_still_takes_precedence():
+    app = FastAPI()
+    app.state.genai_provider = object()
+    app.state.genai_initialized = True
+    replacement = object()
+    app.dependency_overrides[extraction_provider] = lambda: replacement
+
+    @app.get("/provider-is-override")
+    def selected(provider=Depends(extraction_provider)):
+        return {"selected": provider is replacement}
+
+    with TestClient(app) as client:
+        assert client.get("/provider-is-override").json() == {"selected": True}
+
+
+def test_unauthenticated_request_does_not_invoke_app_scoped_provider():
+    app = FastAPI()
+    app.state.settings = BackendSettings()
+    provider = AsyncMock()
+    app.state.genai_provider = provider
+    app.state.genai_initialized = True
+    app.include_router(conversation_router, prefix="/api/v1")
+    path = f"/api/v1/utterances/{uuid4()}/understand"
+    with TestClient(app) as client:
+        response = client.post(path, json={})
+    assert response.status_code == 401
+    provider.extract.assert_not_awaited()
+
+
+def request_for_app(app):
+    return Request({"type": "http", "app": app, "headers": []})

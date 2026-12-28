@@ -1,0 +1,402 @@
+{
+  "report_type": "synthetic_controlled_live_gemini_backend_smoke",
+  "status": "completed",
+  "started_at": "2026-12-28T07:20:51.415327+00:00",
+  "provider": "FlatActivityExtractionProvider",
+  "model": "gemini-2.5-flash",
+  "database_target": {
+    "host": "localhost",
+    "port": 5433,
+    "database": "sakhi_test",
+    "user": "sakhi_user",
+    "isolation": "guarded random schema in sakhi_test"
+  },
+  "limits": {
+    "max_logical_requests": 3,
+    "max_provider_attempts": 16,
+    "requests_per_minute": 5,
+    "provider_timeout_seconds": 13.0,
+    "provider_internal_retry_limit": 0,
+    "runner_retry_limit_per_case": 1,
+    "execution": "sequential"
+  },
+  "selected_case_ids": [
+    "credit_sale_te",
+    "missing_payment",
+    "multiple_activities"
+  ],
+  "attempt_budget_used": 3,
+  "case_count": 3,
+  "cases": [
+    {
+      "case_number": 1,
+      "case_id": "credit_sale_te",
+      "language": "te",
+      "provider_language": "te-IN",
+      "expected_intents": [
+        "sale"
+      ],
+      "expected_fields": [
+        {
+          "product_name": "పికిల్",
+          "unit": "జార్లు",
+          "quantity": "5",
+          "unit_price": "100",
+          "payment": "credit"
+        }
+      ],
+      "status": "response_received",
+      "backend_response_status": 200,
+      "actual_intents": [
+        "sale"
+      ],
+      "actual_language": "te-IN",
+      "actual_fields": [
+        {
+          "intent": "sale",
+          "product_name": "పికిల్",
+          "unit": "జార్లు",
+          "quantity": "5",
+          "unit_price": "100.00",
+          "stated_total": null,
+          "payment": "credit",
+          "paid": null,
+          "outstanding": null,
+          "evidence_valid": true
+        }
+      ],
+      "intent_correct": true,
+      "extraction_success": true,
+      "safe_rejection": false,
+      "product_unit_resolution": {
+        "product_name_match": false,
+        "registered_unit_match": true,
+        "backend_product_id_resolved": false,
+        "expected_resolution": "clarification_alias"
+      },
+      "product_resolution_status": "correct",
+      "product_resolution_correct": true,
+      "financial_field_correctness": {
+        "activity_0.quantity": true,
+        "activity_0.unit_price": true,
+        "activity_0.payment": true
+      },
+      "entity_field_correctness": {
+        "activity_0.product_name": true,
+        "activity_0.unit": true
+      },
+      "backend_calculation_outcomes": [
+        {
+          "activity_index": 0,
+          "status": "verified",
+          "expected_amount": "500.00",
+          "actual_amount": "500.00"
+        }
+      ],
+      "clarification_correctness": true,
+      "evidence_valid": true,
+      "backend_workflow_success": true,
+      "api_latency_ms": [
+        2568.26
+      ],
+      "endpoint_attempts": 1,
+      "endpoint_latency_ms": [
+        2627.06
+      ],
+      "understand_endpoint_latency_ms": 2627.06,
+      "pacing_wait_ms": 0.0,
+      "end_to_end_latency_ms": 2667.64,
+      "provider_attempts": 1,
+      "provider_failures": [],
+      "database_effects": {
+        "event_count_before": 1,
+        "event_count_after_understand": 1,
+        "no_effect_before_confirmation": true,
+        "summary_before": {
+          "inventory": "100.000",
+          "cash": "0.00",
+          "net_cash_movement": "0"
+        },
+        "summary_after_understand": {
+          "inventory": "100.000",
+          "cash": "0.00",
+          "net_cash_movement": "0"
+        },
+        "event_count_after_confirmation": null,
+        "summary_after_confirmation": null,
+        "confirmation": null
+      },
+      "failure_reason": null,
+      "mismatch_reasons": []
+    },
+    {
+      "case_number": 2,
+      "case_id": "missing_payment",
+      "language": "en",
+      "provider_language": "en-IN",
+      "expected_intents": [
+        "sale"
+      ],
+      "expected_fields": [
+        {
+          "product_name": "Pickle",
+          "unit": "jar",
+          "quantity": "4",
+          "unit_price": "75",
+          "payment": "unknown"
+        }
+      ],
+      "status": "response_received",
+      "backend_response_status": 200,
+      "actual_intents": [
+        "sale"
+      ],
+      "actual_language": "en-IN",
+      "actual_fields": [
+        {
+          "intent": "sale",
+          "product_name": "Pickle",
+          "unit": "jars",
+          "quantity": "4",
+          "unit_price": "75.00",
+          "stated_total": null,
+          "payment": "unknown",
+          "paid": null,
+          "outstanding": null,
+          "evidence_valid": true
+        }
+      ],
+      "intent_correct": true,
+      "extraction_success": true,
+      "safe_rejection": false,
+      "product_unit_resolution": {
+        "product_name_match": true,
+        "registered_unit_match": true,
+        "backend_product_id_resolved": true,
+        "expected_resolution": "resolved"
+      },
+      "product_resolution_status": "correct",
+      "product_resolution_correct": true,
+      "financial_field_correctness": {
+        "activity_0.quantity": true,
+        "activity_0.unit_price": true,
+        "activity_0.payment": true
+      },
+      "entity_field_correctness": {
+        "activity_0.product_name": true,
+        "activity_0.unit": true
+      },
+      "backend_calculation_outcomes": [
+        {
+          "activity_index": 0,
+          "status": "withheld_correctly",
+          "expected_amount": null,
+          "actual_amount": null
+        }
+      ],
+      "clarification_correctness": true,
+      "evidence_valid": true,
+      "backend_workflow_success": true,
+      "api_latency_ms": [
+        1896.3
+      ],
+      "endpoint_attempts": 1,
+      "endpoint_latency_ms": [
+        1943.46
+      ],
+      "understand_endpoint_latency_ms": 1943.46,
+      "pacing_wait_ms": 9321.0,
+      "end_to_end_latency_ms": 11314.92,
+      "provider_attempts": 1,
+      "provider_failures": [],
+      "database_effects": {
+        "event_count_before": 1,
+        "event_count_after_understand": 1,
+        "no_effect_before_confirmation": true,
+        "summary_before": {
+          "inventory": "100.000",
+          "cash": "0.00",
+          "net_cash_movement": "0"
+        },
+        "summary_after_understand": {
+          "inventory": "100.000",
+          "cash": "0.00",
+          "net_cash_movement": "0"
+        },
+        "event_count_after_confirmation": null,
+        "summary_after_confirmation": null,
+        "confirmation": null
+      },
+      "failure_reason": null,
+      "mismatch_reasons": []
+    },
+    {
+      "case_number": 3,
+      "case_id": "multiple_activities",
+      "language": "en",
+      "provider_language": "en-IN",
+      "expected_intents": [
+        "production",
+        "expense"
+      ],
+      "expected_fields": [
+        {
+          "product_name": "Pickle",
+          "unit": "jar",
+          "quantity": "10"
+        },
+        {
+          "stated_total": "200"
+        }
+      ],
+      "status": "response_received",
+      "backend_response_status": 200,
+      "actual_intents": [
+        "production",
+        "expense"
+      ],
+      "actual_language": "en-IN",
+      "actual_fields": [
+        {
+          "intent": "production",
+          "product_name": "Pickle",
+          "unit": "jars",
+          "quantity": "10",
+          "unit_price": null,
+          "stated_total": null,
+          "payment": null,
+          "paid": null,
+          "outstanding": null,
+          "evidence_valid": true
+        },
+        {
+          "intent": "expense",
+          "product_name": null,
+          "unit": null,
+          "quantity": null,
+          "unit_price": null,
+          "stated_total": "200.00",
+          "payment": null,
+          "paid": null,
+          "outstanding": null,
+          "evidence_valid": true
+        }
+      ],
+      "intent_correct": true,
+      "extraction_success": true,
+      "safe_rejection": false,
+      "product_unit_resolution": {
+        "product_name_match": true,
+        "registered_unit_match": true,
+        "backend_product_id_resolved": true,
+        "expected_resolution": "resolved"
+      },
+      "product_resolution_status": "correct",
+      "product_resolution_correct": true,
+      "financial_field_correctness": {
+        "activity_0.quantity": true,
+        "activity_1.stated_total": true
+      },
+      "entity_field_correctness": {
+        "activity_0.product_name": true,
+        "activity_0.unit": true
+      },
+      "backend_calculation_outcomes": [
+        {
+          "activity_index": 0,
+          "status": "not_applicable",
+          "expected_amount": null,
+          "actual_amount": null
+        },
+        {
+          "activity_index": 1,
+          "status": "verified",
+          "expected_amount": "200.00",
+          "actual_amount": "200.00"
+        }
+      ],
+      "clarification_correctness": true,
+      "evidence_valid": true,
+      "backend_workflow_success": true,
+      "api_latency_ms": [
+        1677.46
+      ],
+      "endpoint_attempts": 1,
+      "endpoint_latency_ms": [
+        1727.13
+      ],
+      "understand_endpoint_latency_ms": 1727.13,
+      "pacing_wait_ms": 10000.2,
+      "end_to_end_latency_ms": 11788.31,
+      "provider_attempts": 1,
+      "provider_failures": [],
+      "database_effects": {
+        "event_count_before": 1,
+        "event_count_after_understand": 1,
+        "no_effect_before_confirmation": true,
+        "summary_before": {
+          "inventory": "100.000",
+          "cash": "0.00",
+          "net_cash_movement": "0"
+        },
+        "summary_after_understand": {
+          "inventory": "100.000",
+          "cash": "0.00",
+          "net_cash_movement": "0"
+        },
+        "event_count_after_confirmation": null,
+        "summary_after_confirmation": null,
+        "confirmation": null
+      },
+      "failure_reason": null,
+      "mismatch_reasons": []
+    }
+  ],
+  "metrics": {
+    "supported_cases_run": 3,
+    "supported_intent_accuracy": 1.0,
+    "supported_intents_evaluated": 3,
+    "supported_intents_unavailable": 0,
+    "successful_supported_extractions": 3,
+    "supported_extraction_completion_rate": 1.0,
+    "financial_fields_expected": 8,
+    "financial_fields_evaluated": 8,
+    "financial_fields_unavailable": 0,
+    "financial_field_accuracy": 1.0,
+    "calculation_outcome_counts": {
+      "verified": 2,
+      "withheld_correctly": 1,
+      "incorrect": 0,
+      "failed": 0,
+      "unavailable": 0,
+      "not_applicable": 1
+    },
+    "applicable_calculation_correctness": 1.0,
+    "product_mention_accuracy": 1.0,
+    "unit_mention_accuracy": 1.0,
+    "registered_product_resolution_accuracy": 1.0,
+    "registered_product_resolution_cases": 3,
+    "registered_product_resolution_unavailable": 0,
+    "clarification_accuracy": 1.0,
+    "evidence_validity_rate": 1.0,
+    "unsupported_cases_run": 0,
+    "safe_unsupported_rejections": 0,
+    "backend_workflow_successes": 3,
+    "endpoint_attempts": 3,
+    "api_attempts": 3,
+    "retries": 0,
+    "pacing_wait_ms_total": 19321.2,
+    "pacing_wait_ms_mean_per_case": 6440.400000000001,
+    "api_latency_ms_mean": 2047.3400000000001,
+    "api_latency_ms_median": 1896.3,
+    "api_latency_ms_p95": 2568.26,
+    "endpoint_latency_ms_mean": 2099.2166666666667,
+    "endpoint_latency_ms_median": 1943.46,
+    "endpoint_latency_ms_p95": 2627.06,
+    "end_to_end_ms_mean": 8590.289999999999,
+    "end_to_end_ms_median": 11314.92,
+    "end_to_end_ms_p95": 11788.31
+  },
+  "stopped_reason": null,
+  "finished_at": "2026-12-28T07:21:17.204888+00:00"
+}
