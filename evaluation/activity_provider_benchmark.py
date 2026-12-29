@@ -11,6 +11,7 @@ import argparse
 import asyncio
 from datetime import UTC, datetime
 from decimal import Decimal
+from decimal import InvalidOperation
 import json
 from pathlib import Path
 import re
@@ -28,6 +29,7 @@ for path in (str(REPOSITORY_ROOT), str(BACKEND_ROOT)):
 
 from app.services.conversation import ExtractionContext, PendingInfo, ProductInfo  # noqa: E402
 from app.services.conversation import ProviderRateLimited  # noqa: E402
+from app.services.financial import calculate_sale  # noqa: E402
 from evaluation.benchmark import _RequestRateGate  # noqa: E402
 from sakhi_genai.genai.activity_provider import (  # noqa: E402
     ActivityProviderError,
@@ -38,6 +40,73 @@ from sakhi_genai.genai.activity_provider import (  # noqa: E402
 from sakhi_genai.genai.config import Settings  # noqa: E402
 from sakhi_genai.genai.llm_client import LLMClient  # noqa: E402
 from sakhi_genai.genai.llm_client import _error_category  # noqa: E402
+
+_FINANCIAL_VALUE_FIELDS = ("quantity", "unit_price", "stated_total", "paid", "outstanding", "payment")
+
+
+def _value_presence(mapping: dict[str, Any], field: str) -> str:
+    if field not in mapping:
+        return "omitted"
+    return "null" if mapping[field] is None else "value"
+
+
+def _financial_field_comparison(expected: dict[str, Any], actual: dict[str, Any],
+                                field: str) -> tuple[bool, str]:
+    expected_value = expected.get(field)
+    actual_value = actual.get(field)
+    if expected_value is None and actual_value is None:
+        return True, "both_unspecified"
+    if expected_value is None or actual_value is None:
+        return False, "value_presence_mismatch"
+    if field == "payment":
+        return expected_value == actual_value, (
+            "exact_match" if expected_value == actual_value else "payment_value_mismatch"
+        )
+    try:
+        expected_decimal = Decimal(str(expected_value))
+        actual_decimal = Decimal(str(actual_value))
+    except (InvalidOperation, ValueError, TypeError):
+        return expected_value == actual_value, (
+            "exact_match" if expected_value == actual_value else "non_numeric_value_mismatch"
+        )
+    if not expected_decimal.is_finite() or not actual_decimal.is_finite():
+        return False, "invalid_decimal_value"
+    if expected_decimal != actual_decimal:
+        return False, "decimal_value_mismatch"
+    if str(expected_value) == str(actual_value):
+        return True, "exact_match"
+    return True, "decimal_scale_only"
+
+
+def _safe_financial_field_diagnostics(case_id: str, expected_activities: list[dict[str, Any]],
+                                      actual_activities: list[dict[str, Any]] | None
+                                      ) -> list[dict[str, str]]:
+    diagnostics: list[dict[str, str]] = []
+    if actual_activities is None:
+        actual_activities = []
+        unavailable = True
+    else:
+        unavailable = False
+    for index in range(max(len(expected_activities), len(actual_activities))):
+        expected = expected_activities[index] if index < len(expected_activities) else {}
+        actual = actual_activities[index] if index < len(actual_activities) else {}
+        for field in _FINANCIAL_VALUE_FIELDS:
+            if field not in expected and field not in actual:
+                continue
+            if unavailable:
+                category = "provider_failure"
+                actual_presence = "unavailable"
+            else:
+                _, category = _financial_field_comparison(expected, actual, field)
+                actual_presence = _value_presence(actual, field)
+            diagnostics.append({
+                "case_id": case_id,
+                "financial_field": field,
+                "expected_presence": _value_presence(expected, field),
+                "actual_presence": actual_presence,
+                "match_or_mismatch_category": category,
+            })
+    return diagnostics
 
 
 class TimedAsyncClient:
@@ -108,7 +177,8 @@ def _context(case: dict[str, Any]) -> ExtractionContext:
 
 def _score(expected: dict[str, Any], result: Any, error: str | None,
            source: str, stage: str | None = None,
-           diagnostic: dict[str, Any] | None = None) -> dict[str, Any]:
+           diagnostic: dict[str, Any] | None = None,
+           case_id: str = "unknown") -> dict[str, Any]:
     expected_route = expected["routing"]
     if error is not None:
         route_ok = expected_route in {"unsupported", "ambiguous"} and error == "unsupported_turn"
@@ -142,6 +212,9 @@ def _score(expected: dict[str, Any], result: Any, error: str | None,
                 "route_correct": route_ok, "intent_correct": None,
                 "financial_correct": None, "product_unit_correct": None,
                 "payment_correct": None,
+                "financial_field_diagnostics": _safe_financial_field_diagnostics(
+                    case_id, expected.get("activities", []), None
+                ),
                 "temporal_correct": None, "clarification_correction_correct": None}
 
     payload = result.model_dump(mode="json", exclude_unset=True)
@@ -154,7 +227,7 @@ def _score(expected: dict[str, Any], result: Any, error: str | None,
     financial_fields = {"quantity", "unit_price", "stated_total", "paid", "outstanding"}
     financial_pairs = list(zip(expected_activities, actual_activities))
     financial = sum(
-        e.get(key) == a.get(key)
+        _financial_field_comparison(e, a, key)[0]
         for e, a in financial_pairs
         for key in financial_fields
         if key in e or key in a
@@ -201,6 +274,21 @@ def _score(expected: dict[str, Any], result: Any, error: str | None,
     payment_correct = _payment_score(expected_activities, actual_activities, source)
     correction_correct = (routing_expected == routing_actual
                           if routing_expected or routing_actual else None)
+    clarification_expected = expected.get("clarification_required")
+    clarification_pairs = [
+        a for _, a in financial_pairs if a.get("intent") == "sale"
+    ] if isinstance(clarification_expected, bool) else []
+    clarification_need_correct = None
+    if clarification_pairs:
+        checks = []
+        for actual in clarification_pairs:
+            calculation = calculate_sale({
+                key: actual.get(key)
+                for key in ("quantity", "unit_price", "stated_total", "payment", "paid", "outstanding")
+                if key in actual
+            })
+            checks.append((calculation.status != "ready_for_review") == clarification_expected)
+        clarification_need_correct = sum(checks) / len(checks)
     return {
         "schema_valid": True,
         "json_parse_valid": True,
@@ -214,10 +302,14 @@ def _score(expected: dict[str, Any], result: Any, error: str | None,
         "route_correct": route_ok,
         "intent_correct": intents_ok,
         "financial_correct": (financial / financial_n) if financial_n else None,
+        "financial_field_diagnostics": _safe_financial_field_diagnostics(
+            case_id, expected_activities, actual_activities
+        ),
         "product_unit_correct": (product / product_n) if product_n else None,
         "payment_correct": payment_correct,
         "evidence_grounded": evidence_ok,
         "temporal_correct": expected_dates == actual_dates,
+        "clarification_need_correct": clarification_need_correct,
         "clarification_correction_correct": correction_correct,
     }
 
@@ -265,13 +357,17 @@ def _payment_score(expected_activities: list[dict[str, Any]],
 async def run(dataset_path: Path, report_path: Path, *,
               requests_per_minute: float = 5.0,
               max_cases: int | None = None,
-              provider_path: str = "legacy") -> dict[str, Any]:
+              provider_path: str = "legacy",
+              safe_report: bool = False) -> dict[str, Any]:
     dataset = json.loads(dataset_path.read_text(encoding="utf-8"))
     dataset_type = dataset.get("dataset_type")
     if dataset_type not in {
         "synthetic_unseen_activity_provider_development",
         "synthetic_activity_provider_focused_regression",
         "synthetic_activity_provider_five_case_diagnostic",
+        "synthetic_activity_provider_nine_case_demo_diagnostic",
+        "synthetic_activity_provider_six_case_financial_regression",
+        "synthetic_activity_provider_single_case_diagnostic",
     }:
         raise ValueError("unexpected dataset type")
     cases = dataset.get("cases")
@@ -280,6 +376,15 @@ async def run(dataset_path: Path, report_path: Path, *,
     if dataset_type == "synthetic_activity_provider_five_case_diagnostic":
         if len(cases) != 5:
             raise ValueError("five-case diagnostic dataset must contain exactly five cases")
+    elif dataset_type == "synthetic_activity_provider_nine_case_demo_diagnostic":
+        if len(cases) != 9:
+            raise ValueError("nine-case demo diagnostic dataset must contain exactly nine cases")
+    elif dataset_type == "synthetic_activity_provider_six_case_financial_regression":
+        if len(cases) != 6:
+            raise ValueError("six-case financial regression dataset must contain exactly six cases")
+    elif dataset_type == "synthetic_activity_provider_single_case_diagnostic":
+        if len(cases) != 1:
+            raise ValueError("single-case diagnostic dataset must contain exactly one case")
     elif not 25 <= len(cases) <= 35:
         raise ValueError("expected approximately 30 synthetic cases")
     if requests_per_minute <= 0:
@@ -393,7 +498,7 @@ async def run(dataset_path: Path, report_path: Path, *,
             expected = case["expected"]
             metric_error = provider_outcome if result is None and error is None else error
             metrics = _score(expected, result, metric_error, case["input"], failure_stage,
-                             diagnostic=diagnostic)
+                             diagnostic=diagnostic, case_id=case["id"])
             row = {
                 "case_id": case["id"], "language": case["language"],
                 "provider_outcome": provider_outcome, "error_category": error,
@@ -406,8 +511,9 @@ async def run(dataset_path: Path, report_path: Path, *,
                 "api_attempts": api_events,
                 "end_to_end_latency_ms": (time.perf_counter() - started) * 1000,
                 "metrics": metrics,
-                "actual": result.model_dump(mode="json", exclude_unset=True) if result is not None else None,
             }
+            if not safe_report:
+                row["actual"] = result.model_dump(mode="json", exclude_unset=True) if result is not None else None
             rows.append(row)
             checkpoint(complete=False)
             print(f"[{index:02}/{len(cases)}] {case['language']} {case['id']}: "
@@ -430,12 +536,14 @@ async def run(dataset_path: Path, report_path: Path, *,
                     "financial_field_completeness",
                     "evidence_grounded", "overall_provider_accepted", "route_correct",
                     "intent_correct", "financial_correct", "product_unit_correct", "payment_correct",
-                    "temporal_correct", "clarification_correction_correct")
+                    "temporal_correct", "clarification_need_correct",
+                    "clarification_correction_correct")
     summary = {name: _mean([float(row["metrics"][name]) for row in rows
                             if row["metrics"].get(name) is not None]) for name in metric_names}
     report = {
         "dataset_type": dataset["dataset_type"],
         "provider_path": provider_path,
+        "safe_report": safe_report,
         "model": settings.gemini_model,
         "temperature": settings.llm_temperature,
         "completed_cases": complete,
@@ -474,13 +582,16 @@ def main() -> None:
                         help="legacy union-schema path or flat model-facing schema path")
     parser.add_argument("--live", action="store_true",
                         help="explicitly allow paid live Gemini requests")
+    parser.add_argument("--safe-report", action="store_true",
+                        help="omit extracted response values from the report")
     args = parser.parse_args()
     if not args.live:
         parser.error("live requests are disabled by default; pass --live only when authorized")
     asyncio.run(run(args.dataset, args.report,
                     requests_per_minute=args.requests_per_minute,
                     max_cases=args.max_cases,
-                    provider_path=args.provider))
+                    provider_path=args.provider,
+                    safe_report=args.safe_report))
 
 
 if __name__ == "__main__":

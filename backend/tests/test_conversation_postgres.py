@@ -16,7 +16,7 @@ from app.api.access import database
 from app.api.conversation import extraction_provider
 from app.core.temporal import zone_for
 from app.main import app
-from app.models import EventDraft
+from app.models import EventDraft, Product
 from app.schemas.business import UtteranceCreate
 from app.schemas.events import DraftUpdate
 from app.schemas.extraction import ActivityBatch
@@ -196,6 +196,58 @@ def test_app_scoped_flat_provider_authenticated_cash_sale_confirmation_and_repla
         assert after_confirmation_replay.json()["status"] == "closed"
         assert len(models.calls) == 1
         assert len([event for event in service.events() if event.event_type == "cash_sale"]) == 1
+
+
+def test_exact_live_failure_sentence_creates_review_draft_without_ledger_effects(founder):
+    client, headers, service = founder
+    # The founder fixture allows one active product. Deactivate its seed product
+    # in this isolated schema, then register the exact product used by the utterance.
+    registered_product = service.db.get(Product, service.get_product().id)
+    registered_product.is_active = False
+    service.db.commit()
+    registered = client.post(BASE + "/products", headers=headers,
+                             json={"name": "Chicken Pickle", "unit": "jar"})
+    assert registered.status_code == 201, registered.text
+    registered_id = registered.json()["id"]
+    source_text = (
+        "Yesterday, I sold five jars of Chicken Pickle for five hundred rupees "
+        "and received the full payment."
+    )
+    raw_activity = {
+        "intent": "sale", "product_name": "Chicken Pickle", "unit": "jars",
+        "quantity": "five", "unit_price": None, "stated_total": "five hundred",
+        "payment": "unknown", "paid": None, "outstanding": None,
+        "date_reference": "yesterday", "apparently_current": None,
+        "reference": None, "unresolved": None, "evidence": source_text,
+    }
+    models = MockGeminiModels(json.dumps({
+        "disposition": "activity_batch", "language": "en-IN", "activities": [raw_activity],
+    }, ensure_ascii=False))
+    sdk = SimpleNamespace(models=models)
+    llm = LLMClient(GenAISettings("mock-key"), client=SimpleNamespace(aio=sdk))
+    provider_instance = FlatActivityExtractionProvider(llm, async_client=sdk, max_retries=0)
+    saved = client.post(BASE + "/utterances", headers=headers, json={
+        "original_text": source_text, "language": "en-IN",
+    })
+    assert saved.status_code == 201
+    url = BASE + "/utterances/" + saved.json()["id"] + "/understand"
+    before_events = service.events()
+    before_summary = service.summary()
+
+    with app_provider(provider_instance):
+        understood = client.post(url, headers=headers, json={})
+
+    assert understood.status_code == 200
+    body = understood.json()
+    assert body["status"] == "review_required", body
+    draft = body["drafts"][0]
+    assert draft["fields"]["event_type"] == "cash_sale"
+    assert draft["fields"]["amount"] == "500.00"
+    assert draft["fields"]["quantity"] == "5"
+    assert draft["fields"]["product_id"] == registered_id
+    assert body["original_sales"][draft["id"]]["status"] == "ready_for_review"
+    assert service.events() == before_events
+    assert service.summary() == before_summary
 
 
 def test_unsupported_turn_maps_to_safe_422_without_creating_draft(founder, writers):
