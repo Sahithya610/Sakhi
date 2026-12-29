@@ -1,0 +1,491 @@
+{
+  "dataset_type": "synthetic_activity_provider_six_case_financial_regression",
+  "provider_path": "flat",
+  "safe_report": true,
+  "model": "gemini-3.5-flash-lite",
+  "temperature": 0.1,
+  "completed_cases": 6,
+  "case_count": 6,
+  "complete": true,
+  "stopped_reason": null,
+  "requests_per_minute_cap": 5.0,
+  "successful_provider_cases": 5,
+  "failed_provider_cases": 1,
+  "completion_rate": 0.8333333333333334,
+  "retry_count": 2,
+  "timeout_rate": 0.0,
+  "cases_with_retries_rate": 0.3333333333333333,
+  "mean_api_latency_ms": 3121.1913875158643,
+  "mean_end_to_end_latency_ms": 15332.491966643525,
+  "metrics": {
+    "json_parse_valid": 1.0,
+    "backend_schema_valid": 1.0,
+    "schema_valid": 1.0,
+    "required_key_completeness": 1.0,
+    "product_unit_completeness": 1.0,
+    "financial_field_completeness": 1.0,
+    "evidence_grounded": 1.0,
+    "overall_provider_accepted": 0.8333333333333334,
+    "route_correct": 0.8333333333333334,
+    "intent_correct": 1.0,
+    "financial_correct": 1.0,
+    "product_unit_correct": 1.0,
+    "payment_correct": 1.0,
+    "temporal_correct": 1.0,
+    "clarification_need_correct": 1.0,
+    "clarification_correction_correct": null
+  },
+  "cases": [
+    {
+      "case_id": "demo_sale_en_words_full_yesterday",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 2,
+      "rate_limit_wait_ms": 4328.715700074099,
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        7433.4927999880165,
+        1403.5027000354603
+      ],
+      "api_attempts": [
+        {
+          "status_code": 503,
+          "category": "service_unavailable",
+          "sanitized_message": "Gemini request failed (service_unavailable) with HTTP 503.",
+          "latency_ms": 7433.4927999880165
+        },
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1403.5027000354603
+        }
+      ],
+      "end_to_end_latency_ms": 13432.08139995113,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": 1.0,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "financial_field_diagnostics": [
+          {
+            "case_id": "demo_sale_en_words_full_yesterday",
+            "financial_field": "quantity",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "exact_match"
+          },
+          {
+            "case_id": "demo_sale_en_words_full_yesterday",
+            "financial_field": "unit_price",
+            "expected_presence": "null",
+            "actual_presence": "null",
+            "match_or_mismatch_category": "both_unspecified"
+          },
+          {
+            "case_id": "demo_sale_en_words_full_yesterday",
+            "financial_field": "stated_total",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "decimal_scale_only"
+          },
+          {
+            "case_id": "demo_sale_en_words_full_yesterday",
+            "financial_field": "paid",
+            "expected_presence": "null",
+            "actual_presence": "null",
+            "match_or_mismatch_category": "both_unspecified"
+          },
+          {
+            "case_id": "demo_sale_en_words_full_yesterday",
+            "financial_field": "outstanding",
+            "expected_presence": "null",
+            "actual_presence": "null",
+            "match_or_mismatch_category": "both_unspecified"
+          },
+          {
+            "case_id": "demo_sale_en_words_full_yesterday",
+            "financial_field": "payment",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "exact_match"
+          }
+        ],
+        "product_unit_correct": 1.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": 1.0,
+        "clarification_correction_correct": null
+      }
+    },
+    {
+      "case_id": "demo_expense_en_words_yesterday",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10581.557999947108,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1441.4168000221252
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1441.4168000221252
+        }
+      ],
+      "end_to_end_latency_ms": 12026.22599992901,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": null,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "financial_field_diagnostics": [
+          {
+            "case_id": "demo_expense_en_words_yesterday",
+            "financial_field": "stated_total",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "decimal_scale_only"
+          }
+        ],
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": null,
+        "clarification_correction_correct": null
+      }
+    },
+    {
+      "case_id": "demo_credit_sale_te_yesterday",
+      "language": "te-IN",
+      "provider_outcome": "service_unavailable",
+      "error_category": "service_unavailable",
+      "status_code": 503,
+      "failure_stage": "api_execution",
+      "sanitized_message": "Gemini is temporarily unavailable (HTTP 503).",
+      "diagnostic": null,
+      "attempt_count": 2,
+      "rate_limit_wait_ms": 21204.943200107664,
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        1122.897500055842,
+        1112.1551000978798
+      ],
+      "api_attempts": [
+        {
+          "status_code": 503,
+          "category": "service_unavailable",
+          "sanitized_message": "Gemini request failed (service_unavailable) with HTTP 503.",
+          "latency_ms": 1122.897500055842
+        },
+        {
+          "status_code": 503,
+          "category": "service_unavailable",
+          "sanitized_message": "Gemini request failed (service_unavailable) with HTTP 503.",
+          "latency_ms": 1112.1551000978798
+        }
+      ],
+      "end_to_end_latency_ms": 23669.016300002113,
+      "metrics": {
+        "schema_valid": null,
+        "json_parse_valid": null,
+        "backend_schema_valid": null,
+        "evidence_grounded": null,
+        "required_key_completeness": null,
+        "product_unit_completeness": null,
+        "financial_field_completeness": null,
+        "overall_provider_accepted": false,
+        "route_correct": false,
+        "intent_correct": null,
+        "financial_correct": null,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "financial_field_diagnostics": [
+          {
+            "case_id": "demo_credit_sale_te_yesterday",
+            "financial_field": "quantity",
+            "expected_presence": "value",
+            "actual_presence": "unavailable",
+            "match_or_mismatch_category": "provider_failure"
+          },
+          {
+            "case_id": "demo_credit_sale_te_yesterday",
+            "financial_field": "stated_total",
+            "expected_presence": "value",
+            "actual_presence": "unavailable",
+            "match_or_mismatch_category": "provider_failure"
+          },
+          {
+            "case_id": "demo_credit_sale_te_yesterday",
+            "financial_field": "payment",
+            "expected_presence": "value",
+            "actual_presence": "unavailable",
+            "match_or_mismatch_category": "provider_failure"
+          }
+        ],
+        "temporal_correct": null,
+        "clarification_correction_correct": null
+      }
+    },
+    {
+      "case_id": "demo_expense_te_number_words",
+      "language": "te-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10880.759699968621,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        3006.2800999730825
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 3006.2800999730825
+        }
+      ],
+      "end_to_end_latency_ms": 13890.956900082529,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": null,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "financial_field_diagnostics": [
+          {
+            "case_id": "demo_expense_te_number_words",
+            "financial_field": "stated_total",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "decimal_scale_only"
+          }
+        ],
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": null,
+        "clarification_correction_correct": null
+      }
+    },
+    {
+      "case_id": "demo_partial_sale_mixed",
+      "language": "mixed",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 8987.945399945602,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1460.996999987401
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1460.996999987401
+        }
+      ],
+      "end_to_end_latency_ms": 10451.920199906453,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": 1.0,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "financial_field_diagnostics": [
+          {
+            "case_id": "demo_partial_sale_mixed",
+            "financial_field": "quantity",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "exact_match"
+          },
+          {
+            "case_id": "demo_partial_sale_mixed",
+            "financial_field": "unit_price",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "decimal_scale_only"
+          },
+          {
+            "case_id": "demo_partial_sale_mixed",
+            "financial_field": "stated_total",
+            "expected_presence": "omitted",
+            "actual_presence": "null",
+            "match_or_mismatch_category": "both_unspecified"
+          },
+          {
+            "case_id": "demo_partial_sale_mixed",
+            "financial_field": "paid",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "decimal_scale_only"
+          },
+          {
+            "case_id": "demo_partial_sale_mixed",
+            "financial_field": "outstanding",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "decimal_scale_only"
+          },
+          {
+            "case_id": "demo_partial_sale_mixed",
+            "financial_field": "payment",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "exact_match"
+          }
+        ],
+        "product_unit_correct": 1.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": null,
+        "clarification_correction_correct": null
+      }
+    },
+    {
+      "case_id": "demo_sale_mixed_missing_payment",
+      "language": "mixed",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10532.381600001827,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        7988.789099967107
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 7988.789099967107
+        }
+      ],
+      "end_to_end_latency_ms": 18524.75099998992,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": 1.0,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "financial_field_diagnostics": [
+          {
+            "case_id": "demo_sale_mixed_missing_payment",
+            "financial_field": "quantity",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "exact_match"
+          },
+          {
+            "case_id": "demo_sale_mixed_missing_payment",
+            "financial_field": "unit_price",
+            "expected_presence": "omitted",
+            "actual_presence": "null",
+            "match_or_mismatch_category": "both_unspecified"
+          },
+          {
+            "case_id": "demo_sale_mixed_missing_payment",
+            "financial_field": "stated_total",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "decimal_scale_only"
+          },
+          {
+            "case_id": "demo_sale_mixed_missing_payment",
+            "financial_field": "paid",
+            "expected_presence": "omitted",
+            "actual_presence": "null",
+            "match_or_mismatch_category": "both_unspecified"
+          },
+          {
+            "case_id": "demo_sale_mixed_missing_payment",
+            "financial_field": "outstanding",
+            "expected_presence": "omitted",
+            "actual_presence": "null",
+            "match_or_mismatch_category": "both_unspecified"
+          },
+          {
+            "case_id": "demo_sale_mixed_missing_payment",
+            "financial_field": "payment",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "exact_match"
+          }
+        ],
+        "product_unit_correct": 1.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": 1.0,
+        "clarification_correction_correct": null
+      }
+    }
+  ],
+  "methodology": "Provider-only synthetic evaluation; mocked tests are separate. Every case is a single logical provider call with bounded provider retries. Failed calls remain in completion reporting; no human or native-speaker validation is claimed."
+}

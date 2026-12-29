@@ -14,8 +14,10 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from email.utils import parsedate_to_datetime
 import json
+import logging
 import random
 import re
+import time
 import unicodedata
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, Literal
@@ -45,6 +47,18 @@ PROVIDER_BUDGET_SECONDS = 13.0
 MAX_SERIALIZED_BYTES = 64 * 1024
 MAX_RETRIES = 1
 MAX_OUTPUT_TOKENS = 8192
+logger = logging.getLogger(__name__)
+_SAFE_VALIDATION_FIELDS = frozenset({
+    "disposition", "batch", "language", "activities", "intent", "product_name",
+    "unit", "quantity", "unit_price", "stated_total", "payment", "paid",
+    "outstanding", "date_reference", "apparently_current", "reference",
+    "unresolved", "evidence",
+})
+_SAFE_EVIDENCE_CATEGORIES = frozenset({
+    "omitted", "null", "empty", "unicode_normalization_difference",
+    "whitespace_difference", "punctuation_difference", "case_difference",
+    "fabricated_paraphrased_or_other_mismatch",
+})
 _UUID_RE = re.compile(
     r"(?i)(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])"
 )
@@ -219,6 +233,8 @@ class ActivityExtractionProvider:
 
     async def extract(self, context: ExtractionContext) -> ActivityBatch:
         """Extract one bounded ActivityBatch; never persist or execute it."""
+        started = time.perf_counter()
+        stats: dict[str, Any] = {"attempt_count": 0, "status_code": None}
         source = context.original_text
         if not isinstance(source, str) or not source.strip() or len(source) > 4000:
             raise _invalid_output("invalid source text", stage="input_validation")
@@ -239,16 +255,22 @@ class ActivityExtractionProvider:
                     "original_text": source,
                 }
                 prompt = _provider_prompt(prompt_data)
-                config = types.GenerateContentConfig(
-                    temperature=self.llm_client.settings.llm_temperature,
-                    max_output_tokens=self.max_output_tokens,
-                    response_mime_type="application/json",
-                    response_json_schema=self._response_schema(),
-                    system_instruction=self._system_instruction(),
-                )
+                try:
+                    config = types.GenerateContentConfig(
+                        temperature=self.llm_client.settings.llm_temperature,
+                        max_output_tokens=self.max_output_tokens,
+                        response_mime_type="application/json",
+                        response_json_schema=self._response_schema(),
+                        system_instruction=self._system_instruction(),
+                    )
+                except (TypeError, ValueError, ValidationError):
+                    raise _invalid_output(
+                        "Gemini structured output configuration is invalid",
+                        stage="structured_output_configuration",
+                    ) from None
                 retry_budget = [self.max_retries]
                 try:
-                    raw, metadata = await self._request(prompt, config, deadline, retry_budget)
+                    raw, metadata = await self._request(prompt, config, deadline, retry_budget, stats)
                     batch = self._parse_response(raw, context, metadata)
                 except ActivityProviderValidationError as exc:
                     diagnostic = getattr(exc, "diagnostic", {})
@@ -265,7 +287,7 @@ class ActivityExtractionProvider:
                     retry_budget[0] -= 1
                     try:
                         raw, metadata = await self._request(
-                            repair_prompt, config, deadline, retry_budget
+                            repair_prompt, config, deadline, retry_budget, stats
                         )
                         batch = self._parse_response(raw, context, metadata)
                     except ActivityProviderValidationError as repair_error:
@@ -274,13 +296,61 @@ class ActivityExtractionProvider:
                         repair_error.json_repair_attempted = exc.stage == "json_parsing"
                         raise
                 _validate_serialized_size(batch)
+                logger.info(
+                    "sakhi_genai_extraction stage=complete category=success model=%s "
+                    "attempt_count=%d latency_ms=%d http_status=200",
+                    _safe_model_name(self.llm_client.settings.gemini_model), stats["attempt_count"],
+                    int((time.perf_counter() - started) * 1000),
+                )
                 return batch
         except TimeoutError as exc:
-            if isinstance(exc, ActivityProviderTimeout):
-                raise
-            raise ActivityProviderTimeout() from None
+            timeout_error = exc if isinstance(exc, ActivityProviderTimeout) else ActivityProviderTimeout()
+            logger.warning(
+                "sakhi_genai_extraction stage=%s category=%s model=%s validation_fields= "
+                "evidence_mismatch=none attempt_count=%d latency_ms=%d http_status=none",
+                timeout_error.stage, timeout_error.category,
+                _safe_model_name(self.llm_client.settings.gemini_model),
+                stats["attempt_count"], int((time.perf_counter() - started) * 1000),
+            )
+            raise timeout_error from None
+        except BaseException as exc:
+            # Log only allowlisted metadata. In particular, never include exception text,
+            # input, prompts, SDK response bodies, or credentials.
+            if isinstance(exc, asyncio.CancelledError):
+                stage, category, status = "cancelled", "cancelled", None
+            elif isinstance(exc, ActivityProviderTimeout):
+                stage, category, status = exc.stage, exc.category, exc.status_code
+            elif isinstance(exc, ActivityProviderValidationError):
+                stage = _safe_label(getattr(exc, "stage", None), "backend_schema_validation")
+                category = _safe_label(getattr(exc, "category", None), "invalid_model_output")
+                status = _safe_status(getattr(exc, "status_code", None)) or 502
+            elif isinstance(exc, ActivityProviderError):
+                stage = _safe_label(exc.stage, "provider")
+                category = _safe_label(exc.category, "provider_error")
+                status = _safe_status(exc.status_code)
+            elif isinstance(exc, ProviderUnsupportedTurn):
+                stage, category, status = "intent_routing", "unsupported_turn", None
+            elif isinstance(exc, ValidationError):
+                stage = _safe_label(getattr(exc, "stage", None), "backend_schema_validation")
+                category = _safe_label(getattr(exc, "category", None), "invalid_model_output")
+                status = _safe_status(getattr(exc, "status_code", None)) or 502
+            else:
+                stage, category, status = "provider", "provider_error", None
+            diagnostic = getattr(exc, "diagnostic", {})
+            fields = _safe_validation_fields(exc)
+            evidence_kind = diagnostic.get("failure_kind") if isinstance(diagnostic, dict) else None
+            if evidence_kind not in _SAFE_EVIDENCE_CATEGORIES:
+                evidence_kind = None
+            logger.warning(
+                "sakhi_genai_extraction stage=%s category=%s model=%s validation_fields=%s "
+                "evidence_mismatch=%s attempt_count=%d latency_ms=%d http_status=%s",
+                stage, category, _safe_model_name(self.llm_client.settings.gemini_model), ",".join(fields),
+                evidence_kind or "none", stats["attempt_count"],
+                int((time.perf_counter() - started) * 1000), status if status is not None else "none",
+            )
+            raise
         # asyncio.CancelledError is intentionally not caught. Cancellation of
-        # the native SDK coroutine propagates to the caller.
+        # the native SDK coroutine propagates to the caller after safe logging.
 
     def _response_schema(self) -> dict[str, Any]:
         return _provider_response_gemini_schema()
@@ -296,7 +366,8 @@ class ActivityExtractionProvider:
         )
 
     async def _request(self, prompt: str, config: types.GenerateContentConfig,
-                       deadline: asyncio.Timeout, retry_budget: list[int]) -> tuple[str, dict[str, Any]]:
+                       deadline: asyncio.Timeout, retry_budget: list[int],
+                       stats: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         attempt = 0
         last_status: int | None = None
         while True:
@@ -311,6 +382,7 @@ class ActivityExtractionProvider:
                 finally:
                     deadline.reschedule(loop.time() + remaining_before_pacing)
             try:
+                stats["attempt_count"] += 1
                 response = await self.async_client.models.generate_content(
                     model=self.llm_client.settings.gemini_model,
                     contents=prompt,
@@ -329,6 +401,7 @@ class ActivityExtractionProvider:
                 raise
             except errors.APIError as exc:
                 last_status = getattr(exc, "code", None)
+                stats["status_code"] = _safe_status(last_status)
                 category = _error_category(last_status, getattr(exc, "details", None))
                 if last_status == 429 and category == "quota_exhausted":
                     self._raise_rate_limited(category, last_status)
@@ -506,6 +579,37 @@ def _language(preferred: str) -> str:
     raise _invalid_output("backend preferred_language is not supported")
 
 
+def _safe_label(value: Any, fallback: str) -> str:
+    if isinstance(value, str) and re.fullmatch(r"[a-z_]{1,48}", value):
+        return value
+    return fallback
+
+
+def _safe_status(value: Any) -> int | None:
+    return value if isinstance(value, int) and 100 <= value <= 599 else None
+
+
+def _safe_model_name(value: Any) -> str:
+    if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", value):
+        return value
+    return "unrecognized_model"
+
+
+def _safe_validation_fields(exc: BaseException) -> tuple[str, ...]:
+    if not isinstance(exc, ValidationError):
+        return ()
+    found: set[str] = set()
+    try:
+        issues = exc.errors(include_input=False)
+    except (TypeError, ValueError):
+        return ()
+    for issue in issues:
+        for part in issue.get("loc", ()):
+            if isinstance(part, str) and part in _SAFE_VALIDATION_FIELDS:
+                found.add(part)
+    return tuple(sorted(found))
+
+
 def _safe_provider_message(category: str, status: int | None) -> str:
     status_text = f" (HTTP {status})" if status is not None else ""
     if category == "authentication_or_permission":
@@ -626,7 +730,12 @@ def _parse_and_validate(raw: str, source: str, expected_language: str,
         # The backend's saved utterance language is the trusted language value.
         batch = batch.model_copy(update={"language": expected_language})
     batch = _normalize_existing_order_reassessment(batch, source)
+    normalized_activities = []
     for activity_index, activity in enumerate(batch.activities):
+        if activity.date_reference is not None:
+            exact_date = _recover_case_only_substring(activity.date_reference, source)
+            if exact_date is not None:
+                activity = activity.model_copy(update={"date_reference": exact_date})
         if any(_contains_uuid(value) for value in activity.model_dump(mode="json").values()):
             raise _invalid_output("resource identifiers are not valid extraction output",
                                   stage="identifier_validation")
@@ -668,7 +777,20 @@ def _parse_and_validate(raw: str, source: str, expected_language: str,
                 and unit.casefold() not in registered_units):
             raise _invalid_output("unit is not registered in trusted context",
                                   stage="unit_grounding_validation")
+        normalized_activities.append(activity)
+    if normalized_activities:
+        batch = batch.model_copy(update={"activities": normalized_activities})
     return batch
+
+
+def _recover_case_only_substring(candidate: str, source: str) -> str | None:
+    """Recover the exact source casing only for one unambiguous date phrase."""
+    if not candidate:
+        return None
+    matches = list(re.finditer(re.escape(candidate), source, flags=re.IGNORECASE | re.UNICODE))
+    if len(matches) == 1:
+        return source[matches[0].start():matches[0].end()]
+    return None
 
 
 def _validate_required_key_presence(decoded: Any) -> None:
@@ -978,6 +1100,21 @@ def _parse_flat_activity_response(raw: str, source: str, expected_language: str,
             diagnostic={"failure_kind": "malformed_json",
                         "response_metadata": response_metadata or {}},
         ) from None
+    raw_activities = decoded.get("activities") if isinstance(decoded, dict) else None
+    if isinstance(raw_activities, list):
+        for activity_index, raw_activity in enumerate(raw_activities):
+            if not isinstance(raw_activity, dict):
+                continue
+            raw_evidence = raw_activity.get("evidence")
+            if "evidence" not in raw_activity or raw_evidence is None or raw_evidence == "":
+                raise _invalid_output(
+                    "activity evidence is missing or empty",
+                    stage="evidence_validation",
+                    diagnostic=_evidence_diagnostic(
+                        raw_evidence if isinstance(raw_evidence, str) else None,
+                        source, activity_index, raw_activity=raw_activity,
+                    ),
+                )
     try:
         response = FlatProviderResponse.model_validate(decoded)
     except ValidationError as exc:
@@ -1000,10 +1137,15 @@ def _parse_flat_activity_response(raw: str, source: str, expected_language: str,
         raise _invalid_output("activity count is outside the contract",
                               stage="provider_schema_validation")
 
-    activities = [
-        _flat_activity_to_backend_model(item).model_dump(mode="json", exclude_unset=True)
-        for item in response.activities
-    ]
+    activities = []
+    for item in response.activities:
+        if item.evidence and item.evidence in source:
+            item = _normalize_flat_number_words(item)
+        if item.intent == "sale" and item.payment in (None, "unknown") and _explicit_full_payment(source):
+            item = item.model_copy(update={"payment": "cash"})
+        activities.append(
+            _flat_activity_to_backend_model(item).model_dump(mode="json", exclude_unset=True)
+        )
     backend_response = {
         "disposition": "activity_batch",
         "batch": {"language": expected_language, "activities": activities},
@@ -1015,6 +1157,69 @@ def _parse_flat_activity_response(raw: str, source: str, expected_language: str,
         products,
         response_metadata=response_metadata,
     )
+
+
+_ENGLISH_ONES = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+    "nineteen": 19,
+}
+_ENGLISH_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+                 "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+_TELUGU_NUMBER_PHRASES = {
+    "సున్నా": 0, "ఒకటి": 1, "ఒక": 1, "రెండు": 2, "మూడు": 3, "నాలుగు": 4,
+    "ఐదు": 5, "ఆరు": 6, "ఏడు": 7, "ఎనిమిది": 8, "తొమ్మిది": 9, "పది": 10,
+    "ఐదు వందల": 500, "ఐదు వందలు": 500, "రెండు వందల": 200, "మూడు వందల": 300,
+}
+
+
+def _english_number_words(value: str) -> int | None:
+    tokens = value.casefold().replace("-", " ").split()
+    tokens = [token for token in tokens if token != "and"]
+    if not tokens:
+        return None
+    total = current = 0
+    for token in tokens:
+        if token in _ENGLISH_ONES:
+            current += _ENGLISH_ONES[token]
+        elif token in _ENGLISH_TENS:
+            current += _ENGLISH_TENS[token]
+        elif token == "hundred" and 1 <= current <= 9:
+            current *= 100
+        elif token == "thousand" and current:
+            total += current * 1000
+            current = 0
+        else:
+            return None
+    return total + current
+
+
+def _normalize_flat_number_words(activity: FlatProviderActivity) -> FlatProviderActivity:
+    """Normalize a numeric word phrase already extracted, without deriving facts."""
+    updates: dict[str, str] = {}
+    evidence_folded = activity.evidence.casefold()
+    for field_name in ("quantity", "unit_price", "stated_total", "paid", "outstanding"):
+        value = getattr(activity, field_name)
+        if not isinstance(value, str) or re.fullmatch(r"\s*\d+(?:\.\d+)?\s*", value):
+            continue
+        phrase = " ".join(value.casefold().replace("-", " ").split())
+        if phrase not in evidence_folded:
+            continue
+        number = _TELUGU_NUMBER_PHRASES.get(phrase)
+        if number is None:
+            number = _english_number_words(phrase)
+        if number is not None:
+            updates[field_name] = str(number)
+    return activity.model_copy(update=updates) if updates else activity
+
+
+def _explicit_full_payment(source: str) -> bool:
+    return bool(re.search(
+        r"(?iu)\b(?:received|collected|got|paid)\s+(?:the\s+)?full\s+payment\b|"
+        r"\b(?:full\s+payment)\s+(?:was\s+)?(?:received|collected|paid)\b", source,
+    ))
 
 
 def _nullable_gemini_schema(property_schema: dict[str, Any]) -> dict[str, Any]:

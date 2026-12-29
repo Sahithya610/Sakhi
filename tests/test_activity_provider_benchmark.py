@@ -21,12 +21,16 @@ from sakhi_genai.genai.activity_provider import (
 from sakhi_genai.genai.config import Settings
 from sakhi_genai.genai.llm_client import LLMClient
 from evaluation.activity_provider_benchmark import _payment_score, _score
+import evaluation.activity_provider_benchmark as live_benchmark
 from evaluation.rescore_activity_provider_report import rescore_saved_report
 
 
 DATASET = Path(__file__).resolve().parents[1] / "evaluation" / "activity_provider_dataset.json"
 FOCUSED_DATASET = DATASET.with_name("activity_provider_focused_regression.json")
 FIVE_CASE_DATASET = DATASET.with_name("activity_provider_five_case_diagnostic.json")
+NINE_CASE_DATASET = DATASET.with_name("activity_provider_nine_case_demo.json")
+SIX_CASE_DATASET = DATASET.with_name("activity_provider_six_case_financial.json")
+SINGLE_CASE_DATASET = DATASET.with_name("activity_provider_telugu_credit_sale_single.json")
 
 
 def test_activity_provider_dataset_has_30_unique_synthetic_cases_and_utf8_text():
@@ -92,6 +96,94 @@ def test_five_case_live_diagnostic_is_synthetic_and_measures_completeness():
     )
     assert metrics["product_unit_completeness"] == 1.0
     assert metrics["financial_field_completeness"] == 1.0
+
+
+def test_nine_case_demo_diagnostic_is_multilingual_and_schema_valid():
+    dataset = json.loads(NINE_CASE_DATASET.read_text(encoding="utf-8"))
+    cases = dataset["cases"]
+    assert dataset["dataset_type"] == "synthetic_activity_provider_nine_case_demo_diagnostic"
+    assert len(cases) == 9
+    assert [sum(case["language"] == language for case in cases)
+            for language in ("en-IN", "te-IN", "mixed")] == [3, 3, 3]
+    for case in cases:
+        assert case["input"].strip()
+        assert "\ufffd" not in case["input"]
+        assert "??" not in case["input"]
+        assert case["expected"]["routing"] == "activity_batch"
+        ActivityBatch.model_validate({"language": case["language"],
+                                      "activities": case["expected"]["activities"]})
+
+
+def test_six_case_financial_rerun_preserves_original_expected_labels():
+    original = json.loads(NINE_CASE_DATASET.read_text(encoding="utf-8"))
+    targeted = json.loads(SIX_CASE_DATASET.read_text(encoding="utf-8"))
+    original_by_id = {case["id"]: case for case in original["cases"]}
+    targeted_by_id = {case["id"]: case for case in targeted["cases"]}
+    assert targeted["dataset_type"] == "synthetic_activity_provider_six_case_financial_regression"
+    assert set(targeted_by_id) == {
+        "demo_sale_en_words_full_yesterday", "demo_expense_en_words_yesterday",
+        "demo_credit_sale_te_yesterday", "demo_expense_te_number_words",
+        "demo_partial_sale_mixed", "demo_sale_mixed_missing_payment",
+    }
+    for case_id, case in targeted_by_id.items():
+        assert case["expected"] == original_by_id[case_id]["expected"]
+        ActivityBatch.model_validate({"language": case["language"],
+                                      "activities": case["expected"]["activities"]})
+
+
+def test_single_telugu_credit_diagnostic_is_an_exact_utf8_case_copy():
+    six_case = json.loads(SIX_CASE_DATASET.read_text(encoding="utf-8"))
+    single = json.loads(SINGLE_CASE_DATASET.read_text(encoding="utf-8"))
+    source_case = next(case for case in six_case["cases"]
+                       if case["id"] == "demo_credit_sale_te_yesterday")
+    assert single["dataset_type"] == "synthetic_activity_provider_single_case_diagnostic"
+    assert len(single["cases"]) == 1
+    case = single["cases"][0]
+    assert case == source_case
+    assert "నిన్న" in case["input"] and "అప్పుగా" in case["input"]
+    assert case["expected"] == {
+        "routing": "activity_batch", "clarification_required": False,
+        "activities": [{
+            "intent": "sale", "product_name": "చికెన్ పికిల్", "unit": "జార్ల",
+            "quantity": "5", "stated_total": "500", "payment": "credit",
+            "date_reference": "నిన్న",
+        }],
+    }
+    ActivityBatch.model_validate({"language": case["language"],
+                                  "activities": case["expected"]["activities"]})
+
+
+@pytest.mark.parametrize("dataset_path", [NINE_CASE_DATASET, SINGLE_CASE_DATASET],
+                         ids=["nine_case", "single_case"])
+def test_safe_live_report_omits_utterances_and_model_output(tmp_path, monkeypatch, dataset_path):
+    class FakeClient:
+        def __init__(self, settings):
+            self.settings = settings
+            self.client = SimpleNamespace(aio=SimpleNamespace(models=object()), close=lambda: None)
+
+    class UnsupportedProvider:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def extract(self, context):
+            raise ProviderUnsupportedTurn("private text must not be serialized")
+
+    monkeypatch.setattr(live_benchmark, "Settings", SimpleNamespace(from_env=lambda: SimpleNamespace(
+        gemini_model="gemini-test-no-request", llm_temperature=0.1)))
+    monkeypatch.setattr(live_benchmark, "LLMClient", FakeClient)
+    monkeypatch.setattr(live_benchmark, "FlatActivityExtractionProvider", UnsupportedProvider)
+    report_path = tmp_path / "safe-report.json"
+    report = asyncio.run(live_benchmark.run(
+        dataset_path, report_path, requests_per_minute=1000,
+        provider_path="flat", safe_report=True,
+    ))
+    saved_text = report_path.read_text(encoding="utf-8")
+    assert report["safe_report"] is True
+    assert len(report["cases"]) == len(json.loads(dataset_path.read_text(encoding="utf-8"))["cases"])
+    assert all("actual" not in case for case in report["cases"])
+    assert "Yesterday, I sold five jars" not in saved_text
+    assert "private text must not be serialized" not in saved_text
+    assert "gemini-test-no-request" in saved_text
 
 
 def test_expected_supported_payloads_validate_against_actual_backend_schema():
@@ -189,6 +281,51 @@ def test_payment_score_equates_unknown_and_null_only_when_unstated():
                           "I sold 2 Pickle jars; customer paid 40.") is False
     assert _payment_score([{"intent": "sale", "payment": None, "paid": "5"}],
                           actual_unknown, "I sold 2 Pickle jars.") is False
+
+
+def test_clarification_need_metric_uses_backend_sale_validation():
+    expected = {"routing": "activity_batch", "clarification_required": True,
+                "activities": [{"intent": "sale", "quantity": "2", "stated_total": "200",
+                                "payment": "unknown"}]}
+    unknown = SimpleNamespace(model_dump=lambda **_: {"activities": [{
+        "intent": "sale", "quantity": "2", "stated_total": "200", "payment": "unknown",
+    }]})
+    cash = SimpleNamespace(model_dump=lambda **_: {"activities": [{
+        "intent": "sale", "quantity": "2", "stated_total": "200", "payment": "cash",
+    }]})
+    assert _score(expected, unknown, None, "I sold 2 jars for 200.")["clarification_need_correct"] == 1.0
+    assert _score(expected, cash, None, "I sold 2 jars for 200.")["clarification_need_correct"] == 0.0
+
+
+@pytest.mark.parametrize("expected_value,actual_value,correct,category", [
+    ("300", "300.00", 1.0, "decimal_scale_only"),
+    ("0", "0.00", 1.0, "decimal_scale_only"),
+    ("300", "300.01", 0.0, "decimal_value_mismatch"),
+    (None, "0.00", 0.0, "value_presence_mismatch"),
+])
+def test_financial_metric_compares_decimal_values_and_reports_presence_only(
+        expected_value, actual_value, correct, category):
+    expected = {"routing": "activity_batch", "activities": [
+        {"intent": "expense", "stated_total": expected_value}
+    ]}
+    result = SimpleNamespace(model_dump=lambda **_: {"activities": [
+        {"intent": "expense", "stated_total": actual_value}
+    ]})
+    metrics = _score(expected, result, None, "private utterance", case_id="safe_case")
+    assert metrics["financial_correct"] == correct
+    diagnostic = next(item for item in metrics["financial_field_diagnostics"]
+                      if item["financial_field"] == "stated_total")
+    assert diagnostic == {
+        "case_id": "safe_case",
+        "financial_field": "stated_total",
+        "expected_presence": "null" if expected_value is None else "value",
+        "actual_presence": "null" if actual_value is None else "value",
+        "match_or_mismatch_category": category,
+    }
+    assert set(diagnostic) == {
+        "case_id", "financial_field", "expected_presence", "actual_presence",
+        "match_or_mismatch_category",
+    }
 
 
 def test_offline_payment_rescore_writes_separate_report_and_preserves_live_report(tmp_path):

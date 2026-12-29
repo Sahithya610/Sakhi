@@ -1,0 +1,70 @@
+{
+  "dataset_type": "synthetic_activity_provider_nine_case_demo_diagnostic",
+  "dataset_version": "12d7-demo-1",
+  "methodology": "Synthetic multilingual development cases for opt-in provider validation. Not native-speaker validated and not evidence of real-user accuracy.",
+  "cases": [
+    {
+      "id": "demo_sale_en_words_full_yesterday",
+      "language": "en-IN",
+      "input": "Yesterday, I sold five jars of Chicken Pickle for five hundred rupees and received the full payment.",
+      "products": [{"name": "Chicken Pickle", "unit": "jar"}],
+      "expected": {"routing": "activity_batch", "clarification_required": false, "activities": [{"intent": "sale", "product_name": "Chicken Pickle", "unit": "jars", "quantity": "5", "unit_price": null, "stated_total": "500", "payment": "cash", "paid": null, "outstanding": null, "date_reference": "Yesterday"}]}
+    },
+    {
+      "id": "demo_production_en_today",
+      "language": "en-IN",
+      "input": "Today I made 12 jars of Mango Pickle.",
+      "products": [{"name": "Mango Pickle", "unit": "jar"}],
+      "expected": {"routing": "activity_batch", "activities": [{"intent": "production", "product_name": "Mango Pickle", "unit": "jars", "quantity": "12", "date_reference": "Today"}]}
+    },
+    {
+      "id": "demo_expense_en_words_yesterday",
+      "language": "en-IN",
+      "input": "Yesterday I spent three hundred rupees on mangoes.",
+      "products": [],
+      "expected": {"routing": "activity_batch", "activities": [{"intent": "expense", "stated_total": "300", "date_reference": "Yesterday"}]}
+    },
+    {
+      "id": "demo_credit_sale_te_yesterday",
+      "language": "te-IN",
+      "input": "నిన్న 5 జార్ల చికెన్ పికిల్ 500 రూపాయలకు అప్పుగా అమ్మాను.",
+      "products": [{"name": "చికెన్ పికిల్", "unit": "జార్"}],
+      "expected": {"routing": "activity_batch", "clarification_required": false, "activities": [{"intent": "sale", "product_name": "చికెన్ పికిల్", "unit": "జార్ల", "quantity": "5", "stated_total": "500", "payment": "credit", "date_reference": "నిన్న"}]}
+    },
+    {
+      "id": "demo_production_te_number_words",
+      "language": "te-IN",
+      "input": "ఈరోజు పది సీసాలు మామిడి పచ్చడి తయారు చేశాను.",
+      "products": [{"name": "మామిడి పచ్చడి", "unit": "సీసా"}],
+      "expected": {"routing": "activity_batch", "activities": [{"intent": "production", "product_name": "మామిడి పచ్చడి", "unit": "సీసాలు", "quantity": "10", "date_reference": "ఈరోజు"}]}
+    },
+    {
+      "id": "demo_expense_te_number_words",
+      "language": "te-IN",
+      "input": "నిన్న మామిడికి మూడు వందల రూపాయలు ఖర్చు చేశాను.",
+      "products": [],
+      "expected": {"routing": "activity_batch", "activities": [{"intent": "expense", "stated_total": "300", "date_reference": "నిన్న"}]}
+    },
+    {
+      "id": "demo_partial_sale_mixed",
+      "language": "mixed",
+      "input": "Ninna 3 jars Pickle 100 each, customer paid 100 and balance 200 pending.",
+      "products": [{"name": "Pickle", "unit": "jar"}],
+      "expected": {"routing": "activity_batch", "activities": [{"intent": "sale", "product_name": "Pickle", "unit": "jars", "quantity": "3", "unit_price": "100", "payment": "partial", "paid": "100", "outstanding": "200", "date_reference": "Ninna"}]}
+    },
+    {
+      "id": "demo_sale_mixed_missing_payment",
+      "language": "mixed",
+      "input": "Today 2 jars Pickle for 200 rupees.",
+      "products": [{"name": "Pickle", "unit": "jar"}],
+      "expected": {"routing": "activity_batch", "clarification_required": true, "activities": [{"intent": "sale", "product_name": "Pickle", "unit": "jars", "quantity": "2", "stated_total": "200", "payment": "unknown", "date_reference": "Today"}]}
+    },
+    {
+      "id": "demo_production_mixed_yesterday",
+      "language": "mixed",
+      "input": "Yesterday 8 jars Chicken Pickle chesanu.",
+      "products": [{"name": "Chicken Pickle", "unit": "jar"}],
+      "expected": {"routing": "activity_batch", "activities": [{"intent": "production", "product_name": "Chicken Pickle", "unit": "jars", "quantity": "8", "date_reference": "Yesterday"}]}
+    }
+  ]
+}

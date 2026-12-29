@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
+import logging
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -26,6 +27,23 @@ from sakhi_genai.genai.activity_provider import ProviderUnsupportedTurn
 
 TIMEOUT_SECONDS = 15
 MAX_BYTES = 65536
+logger = logging.getLogger(__name__)
+_SAFE_EXTRACTION_FIELDS = frozenset({
+    "disposition", "batch", "language", "activities", "intent", "product_name", "unit",
+    "quantity", "unit_price", "stated_total", "payment", "paid", "outstanding",
+    "date_reference", "apparently_current", "reference", "unresolved", "evidence",
+})
+
+
+def _safe_validation_fields(exc: ValidationError) -> str:
+    fields = set()
+    try:
+        for issue in exc.errors(include_input=False):
+            fields.update(part for part in issue.get("loc", ())
+                          if isinstance(part, str) and part in _SAFE_EXTRACTION_FIELDS)
+    except (TypeError, ValueError):
+        pass
+    return ",".join(sorted(fields))
 
 
 @dataclass(frozen=True)
@@ -78,17 +96,33 @@ async def extract(provider: ExtractionProvider | None, context: ExtractionContex
         with anyio.fail_after(TIMEOUT_SECONDS):
             result = await provider.extract(context)
     except TimeoutError:
+        logger.warning("sakhi_conversation_extraction stage=provider_deadline category=timeout http_status=504")
         raise LedgerError(504, "extraction_timeout", "Understanding timed out") from None
     except ProviderRateLimited:
+        logger.warning("sakhi_conversation_extraction stage=api_execution category=rate_limited http_status=429")
         raise LedgerError(429, "rate_limited", "Please retry later") from None
     except ProviderUnsupportedTurn:
         raise LedgerError(
             422, "unsupported_utterance",
             "I could not safely understand this request. Please clarify or rephrase it.",
         ) from None
-    except ValidationError:
+    except ValidationError as exc:
+        logger.warning("sakhi_conversation_extraction stage=%s category=invalid_model_output "
+                       "validation_fields=%s http_status=502",
+                       getattr(exc, "stage", "backend_schema_validation"), _safe_validation_fields(exc))
         raise malformed() from None
-    except Exception:
+    except Exception as exc:
+        category = getattr(exc, "category", "provider_error")
+        stage = getattr(exc, "stage", "provider")
+        if not isinstance(category, str) or len(category) > 48 or not category.replace("_", "").isalnum():
+            category = "provider_error"
+        if not isinstance(stage, str) or len(stage) > 48 or not stage.replace("_", "").isalnum():
+            stage = "provider"
+        status = getattr(exc, "status_code", None)
+        if not isinstance(status, int) or not 100 <= status <= 599:
+            status = 503
+        logger.warning("sakhi_conversation_extraction stage=%s category=%s http_status=%d",
+                       stage, category, status)
         raise unavailable() from None
     try:
         if not isinstance(result, ActivityBatch):
@@ -99,7 +133,10 @@ async def extract(provider: ExtractionProvider | None, context: ExtractionContex
             raise ValueError
         # Use the same Decimal scale and supplied-field set as the JSONB retry path.
         return ActivityBatch.model_validate_json(data)
-    except Exception:
+    except Exception as exc:
+        logger.warning("sakhi_conversation_extraction stage=backend_schema_validation "
+                       "category=invalid_model_output validation_fields=%s http_status=502",
+                       _safe_validation_fields(exc) if isinstance(exc, ValidationError) else "")
         raise malformed() from None
 
 
@@ -254,6 +291,15 @@ class ConversationService(LedgerService):
         try:
             result = submit_activities(self, snapshot.source_id, batch, timezone_name=zone,
                                        reauthorize=reauthorize)
-        except ValidationError:
+        except LedgerError as exc:
+            code = exc.code if isinstance(exc.code, str) and exc.code.replace("_", "").isalnum() else "ledger_error"
+            status = exc.status if isinstance(exc.status, int) and 100 <= exc.status <= 599 else 500
+            logger.warning("sakhi_conversation_persist stage=persistence category=%s http_status=%d",
+                           code, status)
+            raise
+        except ValidationError as exc:
+            logger.warning("sakhi_conversation_persist stage=persistence_validation "
+                           "category=invalid_backend_payload validation_fields=%s http_status=502",
+                           _safe_validation_fields(exc))
             raise malformed() from None
         return review(snapshot, result.drafts, batch, zone)
