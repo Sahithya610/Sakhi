@@ -1,0 +1,14 @@
+{
+  "dataset_type": "synthetic_activity_provider_single_case_diagnostic",
+  "dataset_version": "12e1-te-credit-1",
+  "methodology": "Single-case retry of demo_credit_sale_te_yesterday copied from the six-case financial regression dataset with unchanged expected labels. Live calls are disabled unless --live is explicitly passed. This synthetic Telugu case is not native-speaker validated.",
+  "cases": [
+    {
+      "id": "demo_credit_sale_te_yesterday",
+      "language": "te-IN",
+      "input": "నిన్న 5 జార్ల చికెన్ పికిల్ 500 రూపాయలకు అప్పుగా అమ్మాను.",
+      "products": [{"name": "చికెన్ పికిల్", "unit": "జార్"}],
+      "expected": {"routing": "activity_batch", "clarification_required": false, "activities": [{"intent": "sale", "product_name": "చికెన్ పికిల్", "unit": "జార్ల", "quantity": "5", "stated_total": "500", "payment": "credit", "date_reference": "నిన్న"}]}
+    }
+  ]
+}

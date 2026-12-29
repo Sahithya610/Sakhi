@@ -14,6 +14,7 @@ if BACKEND_ROOT not in sys.path:
     sys.path.insert(0, BACKEND_ROOT)
 
 from app.schemas.extraction import ActivityBatch
+from app.services.financial import calculate_sale
 from sakhi_genai.genai.activity_provider import (
     FlatActivityExtractionProvider,
     ProviderUnsupportedTurn,
@@ -171,6 +172,62 @@ def test_flat_cash_sale_preserves_intent_and_exact_financial_fields():
     assert sale.payment == "cash"
 
 
+def test_exact_failing_sentence_normalizes_number_words_and_full_payment_without_deriving():
+    source = "Yesterday, I sold five jars of Chicken Pickle for five hundred rupees and received the full payment."
+    item = activity(
+        "sale", source, product_name="Chicken Pickle", unit="jars", quantity="five",
+        stated_total="five hundred", payment="unknown", unit_price=None, paid=None,
+        outstanding=None, date_reference="yesterday",
+    )
+    provider, _ = build_provider(flat_response([item]))
+    result = run(provider.extract(Context(source, "en-IN", products=(Product("Chicken Pickle", "jar"),))))
+    sale = result.activities[0]
+    assert sale.intent == "sale"
+    assert sale.product_name == "Chicken Pickle" and sale.unit == "jars"
+    assert sale.quantity == Decimal("5") and sale.stated_total == Decimal("500")
+    assert sale.unit_price is None
+    assert sale.payment == "cash"
+    assert sale.paid is None and sale.outstanding is None
+    assert sale.date_reference == "Yesterday"
+    assert sale.evidence == source
+
+
+def test_telugu_number_words_are_normalized_only_in_numeric_fields():
+    source = "ఐదు Pickle జార్లు ఐదు వందల రూపాయలకు అమ్మాను"
+    item = activity("sale", source, product_name="Pickle", unit="జార్లు",
+                    quantity="ఐదు", stated_total="ఐదు వందల", payment="cash")
+    provider, _ = build_provider(flat_response([item], "te-IN"))
+    result = run(provider.extract(Context(source, "te-IN", products=(Product("Pickle", "జార్లు"),))))
+    assert result.activities[0].quantity == Decimal("5")
+    assert result.activities[0].stated_total == Decimal("500")
+    assert result.activities[0].evidence == source
+
+
+@pytest.mark.parametrize("payment,source", [
+    ("cash", "I received the full payment."),
+    ("credit", "Sold on credit, no payment received."),
+    ("partial", "Customer paid 100 and 200 is pending."),
+    ("unknown", "I sold jars."),
+])
+def test_payment_classification_is_preserved_and_only_explicit_full_payment_maps_to_cash(payment, source):
+    item = activity("sale", source, product_name=None, unit=None, quantity="1",
+                    stated_total="300", payment=payment)
+    provider, _ = build_provider(flat_response([item]))
+    result = run(provider.extract(Context(source, "en-IN")))
+    assert result.activities[0].payment == payment
+
+
+def test_unknown_payment_is_not_promoted_without_explicit_full_payment():
+    source = "I sold one jar for five hundred rupees."
+    item = activity("sale", source, product_name=None, unit="jar", quantity="one",
+                    stated_total="five hundred", payment="unknown")
+    provider, _ = build_provider(flat_response([item]))
+    result = run(provider.extract(Context(source, "en-IN")))
+    assert result.activities[0].payment == "unknown"
+    assert result.activities[0].quantity == Decimal("1")
+    assert result.activities[0].stated_total == Decimal("500")
+
+
 def test_flat_telugu_credit_sale_and_code_mixed_partial_payment():
     te_source = "ఈరోజు 5 Pickle జార్లను 200 రూపాయలకు ఒక్కొక్కటి చొప్పున అప్పుగా అమ్మాను"
     te = activity("sale", te_source, product_name="Pickle", unit="జార్", quantity="5",
@@ -193,6 +250,25 @@ def test_flat_telugu_credit_sale_and_code_mixed_partial_payment():
     assert partial.stated_total is None
 
 
+def test_targeted_telugu_credit_sale_preserves_all_expected_fields_and_evidence():
+    source = "నిన్న 5 జార్ల చికెన్ పికిల్ 500 రూపాయలకు అప్పుగా అమ్మాను."
+    item = activity(
+        "sale", source, product_name="చికెన్ పికిల్", unit="జార్ల", quantity="5",
+        stated_total="500", payment="credit", date_reference="నిన్న",
+    )
+    provider, _ = build_provider(flat_response([item], "te-IN"))
+    result = run(provider.extract(Context(
+        source, "te-IN", products=(Product("చికెన్ పికిల్", "జార్"),),
+    )))
+    sale = result.activities[0]
+    assert sale.intent == "sale"
+    assert sale.quantity == Decimal("5")
+    assert sale.stated_total == Decimal("500")
+    assert sale.payment == "credit"
+    assert sale.date_reference == "నిన్న"
+    assert sale.evidence == source and sale.evidence in source
+
+
 def test_contradictory_total_is_preserved_without_calculation():
     source = "I sold 10 Pickle jars at 150 each; stated total was 1400."
     item = activity("sale", source, product_name="Pickle", unit="jars", quantity="10",
@@ -203,6 +279,11 @@ def test_contradictory_total_is_preserved_without_calculation():
     assert sale.quantity == Decimal("10")
     assert sale.unit_price == Decimal("150")
     assert sale.stated_total == Decimal("1400")
+    calculation = calculate_sale({
+        "quantity": sale.quantity, "unit_price": sale.unit_price,
+        "stated_total": sale.stated_total, "payment": "cash",
+    })
+    assert calculation.status == "contradictory_information"
 
 
 def test_multiple_flat_events_preserve_order_and_activity_specific_evidence():
@@ -333,6 +414,32 @@ def test_flat_path_keeps_evidence_unit_and_temporal_validation(source, fields, s
     with pytest.raises(ValidationError) as caught:
         run(provider.extract(Context(source, "en-IN")))
     assert caught.value.stage == stage
+
+
+@pytest.mark.parametrize("evidence", ["", "I sold five jars yesterday", "I sold 5 jars."])
+def test_missing_empty_or_fabricated_evidence_remains_rejected(evidence):
+    source = "Yesterday, I sold five Pickle jars."
+    item = activity("sale", source, product_name="Pickle", unit="jars", quantity="5")
+    item["evidence"] = evidence
+    provider, _ = build_provider(flat_response([item]))
+    with pytest.raises(ValidationError) as caught:
+        run(provider.extract(Context(source, "en-IN")))
+    assert caught.value.stage == "evidence_validation"
+
+
+def test_diagnostic_log_is_sanitized_and_identifies_validation_stage(caplog):
+    source = "SENSITIVE_SOURCE Yesterday, sold five jars."
+    response_secret = "MODEL_PRIVATE_RESPONSE"
+    item = activity("sale", source, product_name="Pickle", unit="jars", quantity="5")
+    item["evidence"] = "Yesterday sold five jars."
+    provider, _ = build_provider(flat_response([item]))
+    with pytest.raises(ValidationError):
+        run(provider.extract(Context(source, "en-IN")))
+    logged = caplog.text
+    assert "stage=evidence_validation" in logged
+    assert "attempt_count=1" in logged and "latency_ms=" in logged
+    assert "gemini-2.5-flash" in logged
+    assert source not in logged and response_secret not in logged and "test-key" not in logged
 
 
 def test_flat_malformed_response_uses_the_existing_single_repair_budget():
