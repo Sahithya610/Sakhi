@@ -47,6 +47,7 @@ export default function Home({ navigate, business }) {
         <div className="hero-art mx-auto w-full max-w-60 self-end md:mt-3 md:max-w-80">
           <img
             src={sakhiGrowth}
+            width="420" height="415" fetchPriority="high"
             alt={t("Woman in a sari at a table with coins and a savings jar")}
             className="h-auto w-full object-contain"
           />

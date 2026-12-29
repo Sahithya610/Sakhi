@@ -2,9 +2,10 @@ import { useTranslation } from '../../i18n/language'
 import { useEffect, useRef, useState } from 'react'
 import Header from '../../components/layout/Header'
 import Button from '../../components/ui/Button'
-import Onboarding from '../../pages/Onboarding'
+import { lazyPage } from '../../components/layout/lazyPage'
 import { mergeSaved, readSetup, submitSetup } from './setup'
 
+const Onboarding = lazyPage(() => import('../../pages/Onboarding'), true)
 const cashProgress = 'Saving your opening cash...'
 
 // The backend flag checks business existence only. An active product is also

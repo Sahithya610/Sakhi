@@ -12,6 +12,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  [aria-current="page"] > .nav-icon { animation: nav-active 280ms ease-out; }
+  @keyframes nav-active { 50% { transform: scale(1.14); } }
   .loading-panel::after { animation: skeleton 1.3s ease-in-out infinite alternate; }
   @keyframes skeleton {
     from { transform: scaleX(.42); opacity: .06; }

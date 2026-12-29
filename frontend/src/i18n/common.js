@@ -1,5 +1,7 @@
 // English source text maps to Telugu and Hindi, in that order.
 export default {
+  "This page couldn’t load. Check your connection and try again.": ["ఈ పేజీ తెరుచుకోలేదు. ఇంటర్నెట్ కనెక్షన్ చూసి మళ్లీ ప్రయత్నించండి.", "यह पेज नहीं खुला। इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें।"],
+  "Reload app": ["యాప్ మళ్లీ తెరవండి", "ऐप फिर से खोलें"],
   "Home": ["హోమ్","होम"],
   "My account": ["నా ఖాతా","मेरा खाता"],
   "Checking your session…": ["మీ లాగిన్ తనిఖీ చేస్తున్నాం…","लॉगिन जाँच रहे हैं…"],

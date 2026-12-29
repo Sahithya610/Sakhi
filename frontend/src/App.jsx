@@ -1,21 +1,22 @@
 import { Language, useTranslation } from './i18n/language'
 import { readLanguage, saveLanguage, translate } from './i18n/translate'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazyPage } from './components/layout/lazyPage'
 import { createBusinessData } from './features/business/data'
-import MyBusiness from './pages/MyBusiness'
-import Reconcile from './pages/Reconcile'
 import { createCheck } from './features/reconcile/flow'
 import { createAuthFlow, startSessionCheck, watchExpiry } from './features/auth/authFlow'
 import { resolveDestination } from './features/auth/navigation'
-import Onboarding from './pages/Onboarding'
 import SetupGate from './features/onboarding/SetupGate'
 import AppLayout from './components/layout/AppLayout'
 import Home from './pages/Home'
-import Understand from './pages/Understand'
 import { createAdvisor } from './features/decide/advisor'
-import Decide from './pages/Decide'
 
-const MobileAuth = lazy(() => import('./pages/MobileAuth'))
+const OnboardingPreview = import.meta.env.DEV ? lazyPage(() => import('./pages/Onboarding'), true) : null
+const MobileAuth = lazyPage(() => import('./pages/MobileAuth'), true)
+const MyBusiness = lazyPage(() => import('./pages/MyBusiness'))
+const Reconcile = lazyPage(() => import('./pages/Reconcile'))
+const Understand = lazyPage(() => import('./pages/Understand'))
+const Decide = lazyPage(() => import('./pages/Decide'))
 
 export default function App() {
   const [locale, setLocale] = useState(readLanguage)
@@ -94,7 +95,7 @@ function Application({ locale, setLocale }) {
   }
 
   if (onboardingPreview) {
-    return <Onboarding locale={locale} onLocaleChange={setLocale} onHome={cancelLogin} />
+    return <OnboardingPreview locale={locale} onLocaleChange={setLocale} onHome={cancelLogin} />
   }
 
   if (feedback && (isolated || page === 'Session')) {
@@ -110,10 +111,8 @@ function Application({ locale, setLocale }) {
 
   if (isolated || page === 'Login') {
     return (
-      <Suspense fallback={<p role="status" className="p-6 text-center">{t("Loading sign-in…")}</p>}>
-        <MobileAuth key={session.status} session={session} flow={flow} connected={!offline}
-          locale={locale} onLocaleChange={setLocale} onBack={cancelLogin} />
-      </Suspense>
+      <MobileAuth key={session.status} session={session} flow={flow} connected={!offline}
+        locale={locale} onLocaleChange={setLocale} onBack={cancelLogin} />
     )
   }
 
