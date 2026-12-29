@@ -38,7 +38,16 @@ function Metric({ icon: Icon, title, reading, color, unit, children }) {
 export function Snapshot({ product, request }) {
   const t = useTranslation()
   const summary = request.data
-  if (!summary || !product || summary.product_id !== product.id) return <Feedback request={request} label="balances" />
+  if (!summary || !product || summary.product_id !== product.id) {
+    // Reserve the three metric rows (two on larger phones, one on desktop)
+    // so the diary doesn't jump down when the summary arrives.
+    const feedback = <Feedback request={request} label="balances" />
+    return request.loading ? (
+      <div className="min-h-[30rem] min-[380px]:min-h-[25rem] md:min-h-[11rem]">
+        {feedback}
+      </div>
+    ) : feedback
+  }
   return (
     <section aria-label={t("Current balances")} className="grid gap-3 [overflow-wrap:anywhere] min-[380px]:grid-cols-2 md:grid-cols-3 xl:gap-5">
       <Metric icon={Wallet} title={t("Cash in hand")} reading={summary.available_cash}

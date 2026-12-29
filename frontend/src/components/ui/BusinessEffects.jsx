@@ -23,8 +23,7 @@ export default function BusinessEffects({ fields, products, reveal }) {
 
   return (
     <section data-reveal={reveal} className="border-t border-ink/10 pt-4">
-      <h3>{t("How this affects your business")}</h3>
-      <p className="mt-1 text-sm">{t("Proposed changes only. No records have changed.")}</p>
+      <h3>{t("If you confirm")}</h3>
       <div className="mt-3 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
         {(increase || decrease) && quantity != null && unit && (
           <Tile icon={increase ? PackagePlus : PackageMinus} color={increase ? 'bg-support' : 'bg-accent'}

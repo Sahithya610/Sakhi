@@ -152,3 +152,35 @@ test('public invitation, loading, retry, estimated stock, unknown cash and empty
   assert.match(render(Entries, { report }), /Your diary is ready/)
   assert.match(render(Entries, { report: { ...report, end_date: '2026-12-01' } }), /No entries in this period/)
 })
+
+test('print uses period totals and current readings, excluding private records in every language', async t => {
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+    optimizeDeps: { noDiscovery: true } })
+  t.after(() => server.close())
+  const { BusinessRecord, default: BusinessPrint } = await server.ssrLoadModule('/src/features/business/BusinessPrint.jsx')
+  const { Language } = await server.ssrLoadModule('/src/i18n/language.js')
+  const { translate } = await server.ssrLoadModule('/src/i18n/translate.js')
+  const report = {
+    business_id: 'PRIVATE', business_name: 'Lakshmi Pickles', designation: 'Self-reported business records',
+    start_date: '2026-12-01', end_date: '2026-12-21', generated_at: '2026-12-22T00:00:00Z', timezone: 'Asia/Kolkata',
+    confirmed_activity: { expenses: '9007199254740993.010', net_cash_movement: '-50000.00', orders_accepted: 2 },
+    current: { available_cash: { value: '0.00' }, outstanding_receivables: { state: 'unknown', value: null } },
+    products: [{ product_id: 'PRIVATE', name: 'Mango', unit: 'Jars', period_production: '3.125',
+      current_recorded_inventory: { state: 'estimated', value: '1.500' } }],
+    events: [{ id: 'PRIVATE' }], drafts: [{ id: 'PRIVATE' }],
+  }
+  for (const locale of ['en-IN', 'te-IN', 'hi-IN']) {
+    const html = renderToStaticMarkup(createElement(Language.Provider, { value: locale }, createElement(BusinessRecord, { report })))
+    for (const value of ['Lakshmi Pickles', 'Asia/Kolkata', '−₹50,000.00', '₹0.00', '₹9,00,71,99,25,47,40,993.010',
+      '3.125 Jars', '1.500 Jars', '>2<']) assert.ok(html.includes(value), value)
+    for (const key of ['Current balances', 'Unknown', 'Estimated', 'Confirmed activity', 'Net cash movement']) {
+      const label = translate(locale, key)
+      if (locale !== 'en-IN') assert.notEqual(label, key)
+      assert.ok(html.includes(label), label)
+    }
+    assert.doesNotMatch(html, /PRIVATE|profit/i)
+  }
+  for (const props of [{ dirty: true }, { disabled: true }]) {
+    assert.match(renderToStaticMarkup(createElement(BusinessPrint, { report, ...props })), /disabled/)
+  }
+})

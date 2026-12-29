@@ -58,14 +58,14 @@ export function reviewFailure(error, action) {
     return { reserved: true, error: 'This activity belongs to a reconciliation. Review it there as part of the full set.' }
   }
   if (action.kind === 'confirm' && error.status === 422) {
-    return { error: 'The server couldn’t accept these details. Check the date, amounts and activity type before continuing.' }
+    return { error: 'Please check the date and amounts.' }
   }
   const stale = error.status === 409
   return {
     check: true,
     intent: stale ? undefined : action.intent,
-    error: stale ? 'The review has changed or conflicts with the ledger. Check the latest draft before continuing.'
-      : error.status === 429 ? 'Please wait, then check the latest draft.'
-        : 'I couldn’t verify the result. Check the latest draft before taking another action.',
+    error: stale ? 'The details have changed. Please check again.'
+      : error.status === 429 ? 'Please wait a moment and check again.'
+        : 'I’m not sure this was saved. Please check before trying again.',
   }
 }

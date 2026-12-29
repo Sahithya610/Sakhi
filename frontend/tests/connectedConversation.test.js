@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as settle } from 'node:timers/promises'
 import { createConversation } from '../src/features/understand/conversation.js'
+import { createTurns, pausesVoice } from '../src/features/voice/turns.js'
 import { setApiSession, watchSessionIssues } from '../src/services/api.js'
 
 const receipt = { id: 'one' }
@@ -45,6 +46,19 @@ for (const status of ['review_required', 'clarification_required', 'operations_p
   })
 }
 
+test('automatic voice intake displays recognized words and never confirms the resulting draft', async t => {
+  const { session, calls, states, last } = setup(t, receipt, { ...batch, status: 'review_required' })
+  const turns = createTurns()
+  turns.begin()
+  const clip = { clip: {}, text: 'I spent five hundred rupees', language: 'en-IN' }
+  assert.equal(turns.submitTranscript(clip, session.submit), true)
+  assert.equal(turns.submitTranscript(clip, session.submit), false)
+  await settle()
+  assert.equal(states.at(-1).messages[0].text, clip.text)
+  assert.equal(pausesVoice(last()), true)
+  assert.deepEqual(calls.map(call => call.path), ['/api/v1/utterances', '/api/v1/utterances/one/understand'])
+})
+
 test('unavailable extraction retries only the acknowledged ID, once per click group', async t => {
   const { session, calls, last } = setup(t, receipt, new Response(null, { status: 503 }), batch)
   session.submit('I sold something today', 'en-IN')
@@ -56,6 +70,37 @@ test('unavailable extraction retries only the acknowledged ID, once per click gr
   assert.equal(calls.length, 3)
   assert.equal(calls[2].path, calls[1].path)
   assert.deepEqual(last().batch, batch)
+})
+
+test('spoken 502 waits for deliberate retry, reuses the saved ID and reads the locked review', async t => {
+  const { session, calls, last } = setup(t, receipt, new Response(null, { status: 502 }),
+    new Response(null, { status: 504 }), { ...batch, status: 'review_required' })
+  const turns = createTurns()
+  turns.begin()
+  const next = completedId => turns.next({ message: last(), blocked: pausesVoice(last()),
+    visible: true, mode: 'ready', playback: { status: 'idle', completedId } })
+  session.submit('I sold five jars', 'en-IN')
+  await settle()
+  assert.match(last().text, /read the result/)
+  const original = last().id
+  assert.equal(next(), 'speak')
+  assert.equal(next(original), undefined)
+  await settle()
+  assert.equal(calls.length, 2)
+  session.retry()
+  session.retry()
+  await settle()
+  assert.notEqual(last().id, original)
+  assert.equal(last().utteranceId, receipt.id)
+  assert.equal(next(original), 'speak')
+  assert.equal(next(last().id), undefined)
+  assert.equal(calls.length, 3)
+  session.retry()
+  await settle()
+  assert.equal(next(), 'speak')
+  assert.equal(next(last().id), undefined)
+  assert.deepEqual(calls.map(call => call.path), ['/api/v1/utterances',
+    ...Array(3).fill('/api/v1/utterances/one/understand')])
 })
 
 test('unverified intake needs a deliberate new submission and never falls back to demo', async t => {

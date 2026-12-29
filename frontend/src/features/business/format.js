@@ -1,5 +1,10 @@
 const grouping = new Intl.NumberFormat('en-IN')
 
+export const categories = {
+  cash_sales: 'Cash sales', credit_sales: 'Sales on Udhaar', repayments: 'Udhaar repaid',
+  expenses: 'Expenses', advances: 'Advances received', net_cash_movement: 'Net cash movement',
+}
+
 // Group only the integer part. Decimal strings never pass through Number.
 export function formatDecimal(value, currency = false) {
   if (typeof value !== 'string' || !/^-?\d+(\.\d+)?$/.test(value)) return 'Unknown'

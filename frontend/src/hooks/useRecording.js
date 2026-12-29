@@ -23,7 +23,7 @@ export default function useRecording(locale, simulation) {
     if (!simulation && !window.confirm(translate(locale, 'Record up to 29 seconds and send the audio to Sarvam when you stop or time runs out? Audio may contain private business details. Cancel with End voice before upload.'))) return
     listenAfterConsent()
   }
-  function listenAfterConsent() {
+  function listenAfterConsent(answerFor) {
     if (job.current || locale?.startsWith('hi') || document.hidden) return
     const task = takeChannel()
     // A failed replacement must not destroy the founder's edits.
@@ -56,12 +56,13 @@ export default function useRecording(locale, simulation) {
       level(value) { bars.current?.style.setProperty('--level', String(value)) },
       fail(error) { finish({ mode: 'error', error, previous }) },
       async done(blob) {
-        if (signal.aborted) return
+        if (signal.aborted || task.transcribing) return
+        task.transcribing = true
         clearInterval(timer)
         set({ mode: 'transcribing' })
         try {
           const result = await (simulation?.transcribe ?? transcribe)(blob, signal)
-          finish({ mode: 'review', text: result.transcript, language: result.language_code })
+          finish({ mode: 'review', text: result.transcript, language: result.language_code, clip: {}, answerFor })
         } catch (error) {
           finish({ mode: 'error', error: voiceError(error), previous })
         }

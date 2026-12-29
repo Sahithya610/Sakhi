@@ -26,13 +26,13 @@ export function validAnswer(field, value) {
   }
 }
 
-export const partialNotice = 'Part payments aren’t supported yet. I’ll leave this sale unresolved.'
+export const partialNotice = 'Part payments can’t be recorded yet.'
 
 const prompts = {
-  event_type: 'How was this sale paid?',
+  event_type: 'Did the customer pay in full, pay part, or buy on credit?',
   occurred_at: 'When did this happen?',
-  product_id: 'Which registered product was this?',
-  quantity: 'What was the quantity?',
+  product_id: 'Which product was it?',
+  quantity: 'What quantity should I use?',
   amount: 'What was the total amount in rupees?',
 }
 
@@ -91,5 +91,5 @@ export function nextQuestion(batch, draftId) {
   }
   if (draftId || batch.status !== 'clarification_required') return null
   const unresolved = batch.proposals.flatMap(item => item.unresolved ?? [])
-  return unresolved.length ? { text: unresolved[0], notes: unresolved.slice(1) } : null
+  return unresolved.length ? { text: 'Please tell me a little more about this.', notes: unresolved.slice(1) } : null
 }

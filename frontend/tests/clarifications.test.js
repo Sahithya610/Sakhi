@@ -4,6 +4,8 @@ import { setImmediate as settle } from 'node:timers/promises'
 import { activityDates, nextQuestion, validAnswer } from '../src/features/understand/clarifications.js'
 import { createConversation } from '../src/features/understand/conversation.js'
 import { setApiSession } from '../src/services/api.js'
+import { spokenValue } from '../src/features/understand/spokenAnswer.js'
+import { createTurns, pausesVoice } from '../src/features/voice/turns.js'
 
 const fields = { event_type: 'cash_sale', amount: '24.00', product_id: null, quantity: null }
 function batch(missing = ['product_id', 'quantity'], values = fields) {
@@ -51,6 +53,66 @@ test('Kolkata calendar dates cross the year boundary without inventing a time', 
   assert.equal(calls.length, 2)
   await session.answer('second', 'occurred_at', '2024-02-29', '29 Feb')
   assert.deepEqual(calls[2][2], { occurred_at: '2024-02-29' })
+})
+
+test('spoken answers match the requested field and reject guesses or conflicting amounts', () => {
+  const products = [{ id: 'p', is_active: true, name: 'Mango Pickle', unit: 'Jars' }]
+  const value = (field, text, items = products) => spokenValue(
+    { field, draft: { fields: { product_id: 'p' } } }, text, items)
+  assert.equal(value('product_id', 'mango pickle.'), 'p')
+  assert.equal(value('product_id', 'Pickle'), null)
+  assert.equal(value('product_id', 'Mango Pickle', [...products, ...products]), null)
+  assert.equal(value('quantity', 'five jars'), '5')
+  assert.equal(value('quantity', '1.250'), '1.250')
+  assert.equal(value('quantity', '5 kg'), null)
+  assert.equal(value('quantity', '5', []), null)
+  assert.equal(value('amount', 'Five hundred rupees.'), '500')
+  assert.equal(value('amount', '₹50.20'), '50.20')
+  assert.equal(value('amount', '500 రూపాయలు'), '500')
+  for (const text of ['five jars', '500 or 600', '-500', '1.333', 'about 50', 'five six', 'paid in full']) {
+    assert.equal(value('amount', text), null)
+  }
+  assert.equal(value('occurred_at', 'Yesterday.'), activityDates()[1])
+  assert.equal(value('occurred_at', 'ఈ రోజు'), activityDates()[0])
+  assert.equal(value('occurred_at', '2025-02-29'), null)
+  assert.equal(value('event_type', 'paid in full'), 'cash_sale')
+  assert.equal(value('event_type', 'Udhaar'), 'credit_sale')
+  assert.equal(value('event_type', 'partially paid'), 'partial')
+  assert.equal(value('event_type', 'not sure'), null)
+})
+
+test('voice patches only the selected draft once, ignores stale clips and stops at review', async t => {
+  const initial = batch(['amount'], { ...fields, amount: null })
+  const done = batch([], fields)
+  const { session, calls, last } = await start(t, initial, done.drafts[1], done)
+  const stale = last().question
+  session.selectActivity('first')
+  assert.equal(session.answerTranscript(stale, '20'), false)
+  session.selectActivity('second')
+  assert.equal(session.answerTranscript(stale, '20'), false)
+  const question = last().question
+  assert.equal(session.answerTranscript(question, '20 or 24'), false)
+  assert.equal(calls.length, 2)
+  const turns = createTurns()
+  turns.begin()
+  const next = playback => turns.next({ message: last(), visible: true, mode: 'ready',
+    blocked: pausesVoice(last()), playback: { status: 'idle', ...playback } })
+  assert.equal(next(), 'speak')
+  assert.equal(next({ completedId: last().id }), 'listen')
+  const clip = { clip: {}, text: '24 rupees' }
+  const send = text => session.answerTranscript(question, text)
+  assert.equal(turns.submitTranscript(clip, send), true)
+  assert.equal(turns.submitTranscript(clip, send), false)
+  assert.equal(send('25'), false)
+  await settle()
+  assert.deepEqual(calls.slice(2), [
+    ['PATCH', '/api/v1/drafts/second', { amount: '24' }],
+    ['POST', '/api/v1/utterances/source/understand', {}],
+  ])
+  assert.equal(send('30'), false)
+  assert.equal(next(), 'speak')
+  assert.equal(next({ completedId: last().id }), undefined)
+  assert.equal(calls.length, 4)
 })
 
 test('decimal validation keeps quantity positive and allows a zero amount', () => {

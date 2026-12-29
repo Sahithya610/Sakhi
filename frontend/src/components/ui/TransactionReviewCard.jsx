@@ -1,6 +1,6 @@
 import { useTranslation } from '../../i18n/language'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { HandCoins, LoaderCircle, Pencil, ReceiptText, ShieldCheck, ShoppingBag } from 'lucide-react'
+import { HandCoins, LoaderCircle, Pencil, ReceiptText, ShoppingBag } from 'lucide-react'
 import { activities, activityDates } from '../../features/understand/clarifications'
 import { reviewFields, reviewRows, validateChanges } from '../../features/understand/review'
 import BusinessEffects from './BusinessEffects'
@@ -97,9 +97,8 @@ export default function TransactionReviewCard({ draft, products, onUpdate, onCon
           <h2 ref={heading} tabIndex={-1} className="scroll-mt-12 text-lg">
             {t(editing ? "Let's get the details right" : type === 'cash_sale' ? 'Cash sale' : activities[type])}
           </h2>
-          {!editing && <p className="text-sm">{t("Draft for review")}</p>}
         </div>
-        <span className="rounded-full bg-highlight px-3 py-1 text-xs font-bold">{t("Pending")}</span>
+        <span className="rounded-full bg-highlight px-3 py-1 text-xs font-bold">{t("Not recorded yet")}</span>
       </div>
 
       {editing ? (
@@ -127,10 +126,7 @@ export default function TransactionReviewCard({ draft, products, onUpdate, onCon
               <Pencil aria-hidden="true" size={17} /> {t("Edit details")}
             </Button>
           </div>
-          <p role="status" className="flex items-start gap-2 text-sm">
-            <ShieldCheck aria-hidden="true" className="shrink-0" size={18} />
-            {t(retry ? 'Still pending. Retrying uses the same reviewed details.' : 'Only your approval records this activity.')}
-          </p>
+          {retry && <p role="status" className="text-sm">{t("Still pending. Retrying uses the same reviewed details.")}</p>}
         </>
       )}
     </article>

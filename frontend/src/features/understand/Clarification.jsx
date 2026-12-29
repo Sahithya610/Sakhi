@@ -40,7 +40,7 @@ function ProductChoices({ draft, field, select, selected, renderInput, catalog }
 
 export default function Clarification({ question, answer, correction, busy, cooling, rememberAnswer, catalog }) {
   const t = useTranslation()
-  const { field, draft, help, notes } = question
+  const { field, draft, help } = question
   const [selected, setSelected] = useState(question.previousValue ? 'other' : '')
   const [input, setInput] = useState(question.previousValue ?? '')
   const [invalid, setInvalid] = useState(false)
@@ -86,26 +86,21 @@ export default function Clarification({ question, answer, correction, busy, cool
         <label className="block font-bold">{unit ? label : t(label)}
           <input ref={date ? dateInput : null} type={date ? 'date' : 'text'} max={date ? today : undefined}
             inputMode={date ? undefined : 'decimal'} value={input} aria-invalid={invalid}
-            aria-describedby="answer-hint" onChange={event => {
+            aria-describedby={invalid ? "answer-hint" : undefined} onChange={event => {
               setInput(event.target.value)
               rememberAnswer?.(draft.id, field, event.target.value)
               setInvalid(false)
             }}
             className="mt-1 block min-h-12 w-full min-w-0 rounded-xl border border-ink/30 bg-white px-3 font-medium" />
         </label>
-        <p id="answer-hint" role={invalid ? 'alert' : undefined} className={invalid ? 'text-action' : 'text-sm'}>{t(hint)}</p>
-        <button className={action}>{t("Apply answer")}</button>
+        {invalid && <p id="answer-hint" role="alert" className="text-action">{t(hint)}</p>}
+        <button className={action}>{t("Continue")}</button>
       </form>
     )
   }
 
   return (
     <div className="max-w-md space-y-2 px-1 text-sm [overflow-wrap:anywhere] sm:ml-10 sm:text-base">
-      {notes.map((note, index) => <p key={index}>{t(note)}</p>)}
-      {question.originalNotes?.length > 0 && <details>
-        <summary className="cursor-pointer text-action">{t("Original questions")}</summary>
-        {question.originalNotes.map((note, index) => <p key={index}>{note}</p>)}
-      </details>}
       <fieldset disabled={Boolean(disabled)} className="min-w-0 space-y-2">
         {date && <ClarificationOptions options={dates} selected={selected} onSelect={select} />}
         {date && selected === 'other' && renderInput('Activity date')}
@@ -115,10 +110,10 @@ export default function Clarification({ question, answer, correction, busy, cool
           <ProductChoices catalog={catalog} draft={draft} field={field} selected={selected} select={select} renderInput={renderInput} />
         )}
       </fieldset>
-      {busy && <p role="status">{t("Checking your draft…")}</p>}
+      {busy && <p role="status">{t("Checking the details…")}</p>}
       {correction && <p role="alert">{t(correction.error)}</p>}
       {correction?.refresh && <button className={action} disabled={Boolean(cooling)} type="button"
-        onClick={() => answer(draft.id, field, null, correction.label, true)}>{t("Check latest draft")}</button>}
+        onClick={() => answer(draft.id, field, null, correction.label, true)}>{t("Check again")}</button>}
     </div>
   )
 }

@@ -72,7 +72,13 @@ const demo = {
         net_cash_movement: (cash + repayments + advances - expenses).toFixed(2),
         orders_accepted: matching('order_acceptance').length,
       },
-      products: [{ ...product, product_id: product.id, period_production: String(production) }],
+      current: {
+        available_cash: snapshot.available_cash,
+        outstanding_receivables: snapshot.outstanding_receivables,
+        accepted_orders: 1, pending_checks: 0, fulfilled_orders: 0, cancelled_orders: 0,
+      },
+      products: [{ ...product, product_id: product.id, period_production: String(production),
+        current_recorded_inventory: snapshot.recorded_inventory }],
       total_events: period.length, offset, limit: size, events: period.slice(offset, stop).reverse(),
     }
   },

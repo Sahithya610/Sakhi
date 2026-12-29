@@ -15,6 +15,9 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
   const playing = ['starting', 'speaking'].includes(playback)
   const sessionStop = conversation?.speech.stop
   const cancel = mic.cancel
+  const question = conversation?.message?.question
+  // An on-screen answer or activity switch invalidates pending audio and STT.
+  useLayoutEffect(() => cancel, [cancel, question])
   useLayoutEffect(() => {
     if (!sessionStop) return cancel
     function suspend() {
@@ -34,15 +37,29 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
 
   useLayoutEffect(() => {
     if (!conversation) return
-    const { message, speech, blocked } = conversation
-    const step = turns.next({ message, blocked, busy: processing, mode: mic.mode,
+    const { message, speech, blocked, revealing } = conversation
+    // A financial lock can arrive before typing finishes or during playback.
+    // Cancel capture immediately, without cancelling the session or its audio.
+    if (blocked) cancel()
+    const step = turns.next({ message, blocked, busy: revealing, mode: mic.mode,
       playback: speech.playback, visible: !document.hidden })
     if (step === 'pause') {
       cancel()
       if (playing) speech.stop()
     }
-    if (step === 'speak') speech.speak(message.id, assistantText(locale, message.text), { session: true })
-    if (step === 'listen') mic.listenAfterConsent()
+    if (step === 'stop') speech.stop()
+    if (step === 'speak') speech.speak(message.id, assistantText(locale, question?.text ?? message.text), { session: true })
+    if (step === 'listen') mic.listenAfterConsent(question)
+    if (mic.mode === 'review') {
+      const hold = blocked || processing || speech.playback.status !== 'idle' || document.hidden
+      if (mic.answerFor || question) {
+        // Never fall through to a new utterance, including after a stale or
+        // ambiguous answer. The existing controls remain available on screen.
+        turns.submitTranscript(mic, text => conversation.answerTranscript(question, text),
+          hold || mic.answerFor !== question)
+        mic.reset()
+      } else if (turns.submitTranscript(mic, conversation.submitTranscript, hold)) mic.reset()
+    }
   })
   const hindi = locale?.startsWith('hi')
   const mode = mic.mode === 'review' && hindi ? 'review' : playing ? playback : processing && mic.mode === 'ready' ? 'processing'
@@ -56,10 +73,10 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
 
   function startSession() {
     if (hindi || processing || conversation.blocked || document.hidden) return
-    if (!window.confirm(t('Start a voice session? Sarvam will process your recordings and Sakhi’s spoken replies, which may include business details. Each clip ends after 29 seconds or when you stop. You approve each transcript. The microphone reopens after replies until you mute, pause or end voice.'))) return
+    if (!window.confirm(t('Start a voice session? Sarvam processes your recordings and spoken replies, which may include business details. When you stop or after 29 seconds, your words are sent automatically. The microphone can reopen after replies until you mute or end voice. Transactions still need your approval.'))) return
     sessionStop()
     turns.begin(conversation.message)
-    mic.listenAfterConsent()
+    mic.listenAfterConsent(question)
   }
   function pause() {
     turns.pause()
@@ -80,14 +97,14 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
       : { label: 'Start recording', run: mic.start },
     listening: { label: 'Stop recording', run: mic.stop },
     muted: { label: 'Unmute microphone', run: toggle },
-    error: { label: 'Try recording again', run: mic.start },
+    error: { label: 'Try recording again', run: conversation ? startSession : mic.start },
     speaking: { label: 'Stop playback', run: pause },
     starting: { label: 'Cancel playback', run: pause },
     requesting: { label: 'Cancel request', run: () => { turns.pause(); cancel() } },
     transcribing: { label: 'Cancel transcription', run: () => { turns.pause(); cancel() } },
   }
   const paused = (conversation?.blocked || conversation?.message?.question) && mode === 'ready'
-  const action = hindi || paused ? null : actions[mode]
+  const action = hindi || paused || (conversation?.blocked && mode === 'error') ? null : actions[mode]
   return <VoicePanel mode={mode} compact={compact} dispatch={dispatch} action={action}
     canMute={!hindi && !paused && (['ready', 'listening', 'muted'].includes(mode) ||
       Boolean(conversation && (playing || mode === 'processing')))}
@@ -102,15 +119,15 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
     {mode === 'error' && mic.previous && <Button variant="secondary" onClick={mic.restore}>
       {t("Restore previous transcript")}
     </Button>}
-    {reviewing && <div className="voice-review mt-3 grid w-full max-w-xl gap-2">
-      <textarea aria-label={t("Edit transcript")} autoFocus className="w-full rounded-xl bg-white p-3" rows={3}
+    {reviewing && !mic.answerFor && !question && <div className="voice-review mt-3 grid w-full max-w-xl gap-2">
+      <textarea aria-label={t("Edit transcript")} autoFocus={!conversation} className="w-full rounded-xl bg-white p-3" rows={3}
         value={mic.text} onChange={event => mic.edit(event.target.value)} />
       {tooLong && <p role="alert">{t("Shorten the transcript to fit alongside your existing text.")}</p>}
-      <Button type="button" disabled={!mic.text.trim() || tooLong || processing} onClick={() => {
+      <Button type="button" disabled={!mic.text.trim() || tooLong || processing || conversation?.blocked} onClick={() => {
         if (onUse(mic.text, mic.language) !== false) mic.reset()
       }}>{t(submitLabel)}</Button>
       <div className="flex flex-wrap justify-center gap-3">
-        <button type="button" className="min-h-12 cursor-pointer font-bold text-action" disabled={hindi} onClick={mic.start}>{t("Record again")}</button>
+        <button type="button" className="min-h-12 cursor-pointer font-bold text-action" disabled={hindi || conversation?.blocked} onClick={mic.start}>{t("Record again")}</button>
         <button type="button" className="min-h-12 cursor-pointer font-bold text-action" onClick={() => mic.reset()}>{t("Discard")}</button>
       </div>
     </div>}

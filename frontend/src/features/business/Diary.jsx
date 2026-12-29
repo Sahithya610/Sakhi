@@ -4,9 +4,10 @@ import {
   ArrowDownLeft, ArrowRight, ArrowUpRight, BookOpen, ClipboardCheck, Gift,
   HandCoins, Package, PackageMinus, PackagePlus, Undo2, Wallet,
 } from 'lucide-react'
-import { dateLabel, describe, formatDecimal } from './format'
+import { categories, dateLabel, describe, formatDecimal } from './format'
 import { Feedback } from './Snapshot'
 import { useRead } from './useRead'
+import BusinessPrint from './BusinessPrint'
 
 const icons = {
   opening_stock: Package, production: PackagePlus, cash_sale: ArrowDownLeft,
@@ -35,11 +36,6 @@ function Entry({ event, report }) {
       </div>
     </li>
   )
-}
-
-const categories = {
-  cash_sales: 'Cash sales', credit_sales: 'Sales on Udhaar', repayments: 'Udhaar repaid',
-  expenses: 'Expenses', advances: 'Advances received', net_cash_movement: 'Net cash movement',
 }
 
 function Totals({ report }) {
@@ -92,6 +88,7 @@ export default function Diary({ id, version, all, toggle, readRecords }) {
   const t = useTranslation()
   const [query, setQuery] = useState({})
   const [invalid, setInvalid] = useState(false)
+  const [dirty, setDirty] = useState(false)
   const load = useCallback(signal => readRecords(id, { ...query, size: all ? 10 : 5 }, signal), [id, query, all, readRecords])
   const records = useRead(load, version)
   const report = records.data
@@ -100,6 +97,7 @@ export default function Diary({ id, version, all, toggle, readRecords }) {
     const { start, end } = Object.fromEntries(new FormData(event.currentTarget))
     const reversed = Boolean(start && end && start > end)
     setInvalid(reversed)
+    setDirty(reversed)
     if (!reversed) setQuery({ start, end })
   }
 
@@ -108,15 +106,17 @@ export default function Diary({ id, version, all, toggle, readRecords }) {
       <h2 className="flex items-center gap-3 text-xl tracking-tight sm:text-2xl">
         <BookOpen aria-hidden="true" className="shrink-0 text-action" />{t(all ? 'Business records' : 'Your business diary')}
       </h2>
-      {all && <form onSubmit={filter} className="my-4 flex flex-wrap items-end gap-3">
+      {all && <form onSubmit={filter} onChange={() => setDirty(true)} className="my-4 flex flex-wrap items-end gap-3">
         {['start', 'end'].map(name => <label key={name} className="min-w-0 flex-[1_1_10rem] text-sm font-bold">
           {t(name === 'start' ? 'From' : 'To')}
           <input className="mt-1 block min-h-12 w-full min-w-0 rounded-xl border border-ink/30 px-2 font-normal" type="date" name={name} />
         </label>)}
         <button className="min-h-12 cursor-pointer rounded-full bg-action px-6 font-bold text-white hover:bg-ink">{t("Apply dates")}</button>
-        <button type="reset" className={action} onClick={() => { setInvalid(false); setQuery({}) }}>{t("All dates")}</button>
+        <button type="reset" className={action} onClick={() => { setInvalid(false); setDirty(false); setQuery({}) }}>{t("All dates")}</button>
         {invalid && <p role="alert" className="w-full text-action">{t("Choose an end date on or after the start date.")}</p>}
       </form>}
+      {all && report && <BusinessPrint key={[report.generated_at, t.locale, dirty, records.loading].join(':')} report={report} dirty={dirty}
+        disabled={records.loading || records.failed || invalid} />}
       {report && records.loading && <p role="status" className="mt-3 text-sm">{t("Refreshing diary…")}</p>}
       {report ? <Entries report={report} all={all} changePage={before => {
         setQuery({ ...query, before, total: report.total_events })

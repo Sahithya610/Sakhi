@@ -38,22 +38,26 @@ function VoiceCard({ onSpeak }) {
       </h1>
       <p className="mt-2 text-balance sm:text-lg">{t("Big wins or little things — tell me how your business went today.")}</p>
 
-      <button
-        type="button"
-        onClick={onSpeak}
-        className="group mx-auto mt-3 flex cursor-pointer flex-col items-center gap-6 rounded-panel px-4 pt-5 pb-1 font-heading text-lg font-bold hover:text-action motion-safe:transition motion-safe:active:scale-95"
-      >
-        <span className="size-20 rounded-full ring-[16px] ring-primary/15 group-hover:ring-primary/25 sm:size-24">
-          <VoiceCompanion>
-            <Mic className="size-1/2 text-white" strokeWidth={1.8} />
-          </VoiceCompanion>
-        </span>
-        {t("Tap to talk to SAKHI")}
-      </button>
-      <p className="mt-2 text-balance">{t("Your language. Your words. Your pace.")}</p>
-      <p role="status" className="mt-3 text-sm text-balance">
-        {t("Speak naturally, just like you're talking to a friend.")}
-      </p>
+      {onSpeak && (
+        <>
+          <button
+            type="button"
+            onClick={onSpeak}
+            className="group mx-auto mt-3 flex cursor-pointer flex-col items-center gap-6 rounded-panel px-4 pt-5 pb-1 font-heading text-lg font-bold hover:text-action motion-safe:transition motion-safe:active:scale-95"
+          >
+            <span className="size-20 rounded-full ring-[16px] ring-primary/15 group-hover:ring-primary/25 sm:size-24">
+              <VoiceCompanion>
+                <Mic className="size-1/2 text-white" strokeWidth={1.8} />
+              </VoiceCompanion>
+            </span>
+            {t("Tap to talk to SAKHI")}
+          </button>
+          <p className="mt-2 text-balance">{t("Your language. Your words. Your pace.")}</p>
+          <p role="status" className="mt-3 text-sm text-balance">
+            {t("Speak naturally, just like you're talking to a friend.")}
+          </p>
+        </>
+      )}
     </section>
   )
 }
@@ -87,8 +91,10 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
   useLayoutEffect(() => () => session.dispose(), [session])
   const active = messages.length > 0
   const [draft, setDraft] = useState('')
+  const [transcript, setTranscript] = useState(null)
   const [mode, dispatchVoice] = useReducer(voiceSession, entry, initialVoiceMode)
-  const voiceMode = mode !== 'text'
+  const hindi = locale?.startsWith('hi')
+  const voiceMode = !hindi && mode !== 'text'
   const panel = useRef(null)
   const focusDraft = useRef(false)
 
@@ -111,6 +117,12 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
       return
     }
     if ((!messages.length && !focusDraft.current) || document.querySelector('dialog[open]')) return
+    if (focusDraft.current === 'edit') {
+      focusDraft.current = false
+      input.current.focus()
+      input.current.form.scrollIntoView({ block: 'nearest' })
+      return
+    }
     focusDraft.current = false
     if (!last?.question && !multiple && !reviewing) input.current.focus({ preventScroll: true })
     else input.current.blur()
@@ -161,9 +173,26 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
     submitMessage(draft, locale)
   }
 
+  function submitTranscript(text, language) {
+    // Keep any unsent typed draft separate. Never accept a duplicate-risk
+    // prompt or route a recording into a pending financial decision.
+    if (typing || cooling || locked || unfinished || last?.question || phase === 'submission-uncertain') return false
+    if (!session.submit(text, language)) return false
+    setTranscript({ id: messages.length, text })
+    return true
+  }
+
+  function editTranscript() {
+    if (draft && !window.confirm(t('Replace your unsent text with the transcript?'))) return
+    handleVoice('type')
+    if (voiceMode) focusDraft.current = 'edit'
+    else input.current.focus()
+    setDraft(transcript.text)
+  }
+
   function submitMessage(text, language) {
     if (typing || cooling || locked || !text.trim()) return false
-    if (unfinished && !window.confirm(t('Typed messages start a separate activity. This won’t correct the pending draft. Send a new activity?'))) return false
+    if (unfinished && !window.confirm(t('This will start a new activity. Send it?'))) return false
     const acceptRisk = phase === 'submission-uncertain' &&
       window.confirm(t('The last message may already be saved. Send this as a new message anyway?'))
     if (!session.submit(text, language, acceptRisk)) return false
@@ -174,6 +203,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
   function resetConversation() {
     speech.stop()
     session.reset()
+    setTranscript(null)
     dispatchVoice('reset')
     setDraft('')
     window.scrollTo(0, 0)
@@ -184,7 +214,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
       {active || voiceMode ? (
         <ConversationHeader onReset={resetConversation} voiceMode={voiceMode} disabled={applying} />
       ) : (
-        <VoiceCard onSpeak={() => handleVoice('open')} />
+        <VoiceCard onSpeak={hindi ? null : () => handleVoice('open')} />
       )}
 
       {active ? (
@@ -203,7 +233,13 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
           ) : message.event ? (
             <TransactionConfirmationCard key={message.id} event={message.event} products={message.products} />
           ) : (
-            <MessageBubble key={message.id} id={message.id} role={message.role} text={message.role === 'assistant' ? assistantText(locale, message.text) : message.text} speech={speech}>
+            <MessageBubble key={message.id} id={message.id} role={message.role} text={message.role === 'assistant' ? assistantText(locale, message.text) : message.text} speech={hindi ? null : speech}>
+              {message.id === transcript?.id && message === messages.at(-2) && !last.event && (
+                <button type="button" className="min-h-12 cursor-pointer font-bold text-action underline"
+                  disabled={locked || typing} onClick={editTranscript}>
+                  {t('Edit transcript')}
+                </button>
+              )}
               {message.batch?.drafts.length <= 1 && <Proposals proposals={message.batch.proposals} onOrder={!locked && !typing && onOrder} />}
               {message.failed && (
                 <div className="mt-3 space-y-2">
@@ -266,7 +302,9 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
       {voiceMode ? (
         <div ref={panel}>
           <VoiceInput locale={locale} compact={active} onExit={handleVoice}
-            conversation={{ message: last, speech, blocked: pausesVoice(last, locked || cooling || Boolean(correction)) }}
+            conversation={{ message: last, speech, revealing: typing, submitTranscript,
+              answerTranscript: (question, text) => session.answerTranscript(question, text, catalog.products),
+              blocked: pausesVoice(last, locked || cooling || Boolean(correction || review?.reserved)) }}
             playback={speech.playback.status} stopPlayback={speech.stop} processing={typing || locked || cooling}
             available={4000 - (draft ? draft.length + 1 : 0)}
             submitLabel={t(draft ? 'Add to typed message' : 'Send reviewed message')}
@@ -290,14 +328,14 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
             rows={1}
             className="max-h-40 min-h-12 min-w-0 flex-1 resize-none scroll-my-16 rounded-lg py-3 placeholder:text-ink/75 focus-visible:outline-hidden [field-sizing:content]"
           />
-          <button
+          {!hindi && <button
             type="button"
             onClick={() => handleVoice('open')}
             aria-label={t("Speak instead of typing")}
             className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-accent active:bg-highlight"
           >
             <Mic size={22} aria-hidden="true" />
-          </button>
+          </button>}
           <button
             type="submit"
             disabled={typing || locked || cooling || !draft.trim()}
@@ -308,8 +346,11 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
           </button>
         </div>
         <p id="draft-status" role="status" className="mt-3 text-center text-sm">
+          {transcript && messages.at(-2)?.id === transcript.id && !last.event && (
+            <span className="block">{t('Sending a correction creates a new message. It won’t change the original.')}</span>
+          )}
           {cooling ? t('Please wait {seconds} seconds before trying again.', { seconds: wait })
-            : t(unfinished ? 'Typed messages start a new activity. They won’t edit this draft.'
+            : t(unfinished ? 'A new message won’t change these details.'
               : active ? 'Messages can be saved. Transactions need your approval.' : "We'll review everything together before saving.")}
         </p>
       </form>}

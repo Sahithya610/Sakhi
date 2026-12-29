@@ -93,6 +93,17 @@ test('rendered screens use the selected language without translating business or
         options: [{ value: 'product', raw: true, label: 'Home' }, { value: 'cash_sale', label: 'Paid in full' }],
       })
       assert.ok(options.includes('Home') && options.includes(t('Paid in full')))
+      const understand = await render('pages/Understand')
+      const home = await render('pages/Home')
+      const audio = locale !== 'hi-IN'
+      assert.equal(understand.includes(t('Tap to talk to SAKHI')), audio)
+      assert.equal(understand.includes(t('Speak instead of typing')), audio)
+      assert.equal(home.includes(t('Talk to SAKHI')), audio)
+      const clarification = await render('features/understand/Clarification', {
+        question: { field: 'amount', draft: { id: 'd' }, notes: ['raw_conflict'], originalNotes: ['raw_question'] },
+      })
+      assert.doesNotMatch(clarification, /raw_conflict|raw_question|Original questions/)
+      assert.ok(clarification.includes(t('Continue')))
       const voice = await render('features/voice/VoiceInput')
       assert.ok(voice.includes(t('Type instead')))
       if (locale === 'hi-IN') assert.ok(!voice.includes(t('Start recording')))

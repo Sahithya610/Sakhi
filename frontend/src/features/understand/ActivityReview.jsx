@@ -13,12 +13,11 @@ export function Proposals({ proposals, onOrder }) {
   if (!proposals.length) return null
   return (
     <aside className="mt-3 rounded-2xl bg-highlight/50 p-3 text-sm">
-      <h3 className="font-bold">{t("Requires a separate workflow")}</h3>
+      <h3 className="font-bold">{t("Other requests")}</h3>
       <ul className="ml-4 list-disc">
         {proposals.map((proposal, index) => (
           <li key={index}>
             {t(proposalLabels[proposal.intent] ?? 'Separate request')}
-            {proposal.unresolved?.map((note, i) => <p key={i}>{note}</p>)}
             {onOrder && proposal.intent === 'order_check' && <button className={navButton}
               onClick={() => onOrder(proposal)}>{t("Review order in Decide")} <ArrowRight size={16} aria-hidden="true" /></button>}
             {['advance', 'order_acceptance', 'order_reassessment'].includes(proposal.intent) &&
@@ -46,12 +45,12 @@ function ActivityRow({ draft, batch, products, issue, position, selected }) {
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <h3 className="font-bold">{t(label)}</h3>
           <span className={`rounded-lg px-2 py-1 text-xs font-bold ${status === 'Needs information' ? 'bg-highlight' : 'bg-canvas'}`}>
-            {t(status)}
+            {t(status === "Requires a separate workflow" ? "Check separately" : status === "Rejected" ? "Not recorded" : status === "Already confirmed" ? "Recorded" : status)}
           </span>
         </div>
         {details && <p className="mt-1 text-sm">{details}</p>}
-        {draft.potential_duplicates?.map((note, i) => <p className="text-sm text-action" key={i}>{t("Possible duplicate ·")} {note}</p>)}
-        {!selected && draft.contradictions?.map((note, i) => <p className="text-sm text-action" key={i}>{note}</p>)}
+        {Boolean(draft.potential_duplicates?.length) && <p className="text-sm text-action">{t("You may have recorded this already. Please check.")}</p>}
+        {!selected && Boolean(draft.contradictions?.length) && <p className="text-sm text-action">{t("Some details don’t match.")}</p>}
       </div>
     </div>
   )

@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import { setApiSession, watchSessionIssues } from '../src/services/api.js'
 import { createConversation } from '../src/features/understand/conversation.js'
+import { createTurns, pausesVoice } from '../src/features/voice/turns.js'
 import { createBusinessData } from '../src/features/business/data.js'
 import { reviewPolicy, reviewRows, selectedDraft, validateChanges } from '../src/features/understand/review.js'
 
@@ -54,7 +55,38 @@ async function start(t, responses = [], initial = batch, options) {
   return { session, calls, last, act, state: () => state }
 }
 
-test('review and success cards use exact server fields, evidence and proposed effects', async t => {
+test('expense extraction speaks review and receipt once, waits for explicit confirmation and continuation', async t => {
+  const expense = { ...fields, event_type: 'expense', quantity: null, product_id: null, amount: '500' }
+  const initial = { ...batch, proposals: [], original_sales: {},
+    drafts: [{ ...draft, fields: expense, provenance: {} }] }
+  const turns = createTurns()
+  turns.begin()
+  const { session, calls, last, act } = await start(t, [{ ...event, ...expense }, summary], initial)
+  const next = (busy = false, playback = { status: 'idle' }) => turns.next({
+    message: last(), blocked: pausesVoice(last()), visible: true, mode: 'ready', busy, playback,
+  })
+  function readLockedReply() {
+    const id = last().id
+    assert.equal(pausesVoice(last()), true)
+    assert.equal(next(true), undefined)
+    assert.equal(next(), 'speak')
+    for (const status of ['starting', 'speaking']) assert.equal(next(false, { status, id }), undefined)
+    assert.equal(next(false, { status: 'idle', completedId: id }), undefined)
+    assert.equal(next(), undefined)
+  }
+  assert.match(last().text, /check these details/)
+  readLockedReply()
+  assert.deepEqual(calls.map(c => c.path), ['/utterances', '/utterances/u/understand'])
+  await act('confirm')
+  assert.equal(last().event.event_type, 'expense')
+  readLockedReply()
+  assert.equal(calls.filter(c => c.path.endsWith('/confirm')).length, 1)
+  session.continueConversation(false)
+  assert.equal(next(), 'speak')
+  assert.equal(next(false, { status: 'idle', completedId: last().id }), 'listen')
+})
+
+test('review and success cards keep server fields and effects but hide evidence', async t => {
   const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true } })
   t.after(() => vite.close())
@@ -74,7 +106,9 @@ test('review and success cards use exact server fields, evidence and proposed ef
     const message = { id: 1, batch: { ...batch, drafts: [{ ...draft, fields: values }] } }
     const html = renderToStaticMarkup(createElement(Review, { messages: [message], catalog: { products } }))
     assert.match(html, /Confirm &amp; record/)
-    assert.match(html, /original &lt;mention&gt;/)
+    assert.doesNotMatch(html, /original &lt;mention&gt;|Original details|provenance|Draft for review/)
+    assert.match(html, /Not recorded yet/)
+    assert.match(html, /Don&#x27;t record this/)
     for (const label of effects) assert.ok(html.includes(label))
     assert.equal(html.includes('Total amount'), money)
     assert.equal(html.includes('Pickle'), stock)
@@ -83,7 +117,7 @@ test('review and success cards use exact server fields, evidence and proposed ef
   }
   const html = renderToStaticMarkup(createElement(Success, { event, products }))
   assert.ok(html.includes(event.amount))
-  assert.match(html, /Confirmed transaction/)
+  assert.match(html, /Sale recorded/)
   assert.doesNotMatch(html, /demo transaction/i)
 })
 
@@ -256,7 +290,7 @@ test('validation failure and mismatched event never produce a receipt or refresh
   ])
   await act('confirm')
   assert.equal(selectedDraft(last()).status, 'pending')
-  assert.match(state().review.error, /details/)
+  assert.match(state().review.error, /date and amounts/)
   await act('confirm')
   assert.ok(state().review.check)
   assert.equal(last().event, undefined)

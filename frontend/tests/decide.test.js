@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'vite'
+import { guidance } from '../src/features/decide/guidance.js'
+import { translate } from '../src/i18n/translate.js'
 import { setApiSession, watchSessionIssues } from '../src/services/api.js'
 import { createBusinessData } from '../src/features/business/data.js'
 import { createAdvisor } from '../src/features/decide/advisor.js'
@@ -68,6 +70,45 @@ function receipt(advisor, amount = '200.00', when = '') {
   advisor.openAdvance()
   advisor.input({ page: 'advanceReview', advance: { amount, when }, received: true })
 }
+
+test('guidance uses the reported gap, capped advance and supported alternatives', async () => {
+  const t = translate.bind(null, 'en-IN')
+  const advisor = await ready()
+  const state = advisor.snapshot()
+  const before = guidance(state, t)
+  assert.match(before.why.join(' '), /28 .*₹199\.34/)
+  assert.match(before.step, /advance of ₹199\.34/)
+  assert.ok(before.options.some(option => option.includes('12')))
+  const capped = { ...state, result: { ...state.result, suggested_advance: '50.00' } }
+  assert.match(guidance(capped, t).step, /₹50\.00/)
+  assert.equal(guidance({ ...state, stale: true }, t).action, 'revise')
+  assert.equal(guidance({ ...state, refreshFailed: true }, t).action, 'refresh')
+  await approve(advisor)
+  receipt(advisor)
+  await advisor.advance()
+  const after = guidance(advisor.snapshot(), t)
+  assert.equal(after.title, before.title)
+  assert.match(after.why.join(' '), /No extra money.*each day/)
+  assert.equal(after.action, 'costs')
+  assert.doesNotMatch(after.step, /advance/)
+})
+
+test('missing and insufficient inputs never suggest accepting or inventing a deadline', async () => {
+  const t = translate.bind(null, 'en-IN')
+  const advisor = await start(orderDemo({ unknown: true }))
+  await check(advisor)
+  const state = advisor.snapshot()
+  const missing = guidance(state, t)
+  assert.equal(missing.action, 'costs')
+  assert.doesNotMatch(missing.why.join(' '), /No extra money/)
+  const result = { ...state.result, feasibility_status: 'infeasible', capacity_assessment: 'insufficient',
+    minimum_production_days: 20, alternatives: [] }
+  assert.deepEqual(guidance({ ...state, result }, t).options, [])
+  result.alternatives.push('Allow at least 20 production days including prior commitments.')
+  const advice = guidance({ ...state, result }, t)
+  assert.match(advice.options[0], /20 days/)
+  assert.equal(advice.action, 'revise')
+})
 
 test('unknown cash, missing profile and sufficient stock remain distinct', async () => {
   const advisor = await start(orderDemo({ unknown: true }))

@@ -32,7 +32,6 @@ function TransactionConfirmationCard({ event, products }) {
         </motion.span>
         <div>
           <h2 className="text-lg">{t(title)}</h2>
-          <p className="text-sm font-medium">{t("Confirmed transaction")}</p>
         </div>
       </div>
       <div className="demo-summary mt-4">
@@ -41,9 +40,6 @@ function TransactionConfirmationCard({ event, products }) {
             <div key={label}><dt>{t(label)}</dt><dd className="font-bold">{label === 'Product' ? value : t(value)}</dd></div>
           ))}
         </dl>
-        <p className="mt-4 border-t border-ink/10 pt-3 text-sm">
-          {t("This activity is in your business records.")}
-        </p>
       </div>
     </article>
   )

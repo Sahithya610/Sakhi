@@ -3,10 +3,11 @@ import { reviewPolicy, sameFields, selectedDraft, validateChanges } from './revi
 import { performReview, reviewFailure } from './reviewActions.js'
 import { nextQuestion, partialNotice, validAnswer } from './clarifications.js'
 import { activityStatus } from './activities.js'
+import { canAnswerQuestion, spokenValue } from './spokenAnswer.js'
 
 const replies = {
   clarification_required: 'I need a little more information. This activity hasn’t been recorded.',
-  review_required: 'Your activity is ready for review. It hasn’t been recorded yet.',
+  review_required: 'Please check these details before you confirm.',
   operations_proposed: 'There are suggested next steps. No action has been taken.',
   closed: 'There’s nothing left to review for this message.',
 }
@@ -67,6 +68,7 @@ export const idle = { phase: 'idle', messages: [] }
 export function createConversation(publish, { reconciliation = false, business } = {}) {
   let state = idle
   let current
+  let retrySequence = 0
   const savedAnswers = new Map()
 
   function update(next) {
@@ -103,7 +105,9 @@ export function createConversation(publish, { reconciliation = false, business }
   async function run(messages, text, language, id) {
     current = new AbortController()
     const { signal } = current
-    const reply = { id: messages.length, role: 'assistant' }
+    // A deliberate retry replaces the same bubble, but produces a new voice turn.
+    // The acknowledged utterance ID stays unchanged for the API.
+    const reply = { id: id ? 'retry-' + ++retrySequence : messages.length, role: 'assistant' }
     function show(phase, data = {}) {
       update({ phase, messages: [...messages, { ...reply, utteranceId: id, ...data }] })
     }
@@ -193,12 +197,12 @@ export function createConversation(publish, { reconciliation = false, business }
       const check = refresh || Boolean(updated) || ![422, 429].includes(error.status)
       const feedback = {
         404: 'This activity is unavailable. Check its latest status.',
-        409: 'This draft has changed. Check the latest version before continuing.',
+        409: 'Please check the new details.',
         422: 'That answer wasn’t accepted. Please check it and try again.',
         429: 'Please wait before trying again.',
       }
       const message = updated ? 'Your answer was saved. I couldn’t refresh the review.'
-        : feedback[error.status] ?? 'I couldn’t verify the change. Check the draft before trying again.'
+        : feedback[error.status] ?? 'I couldn’t check your change. Please check again.'
       report(draftId, {
         error: message, refresh: check, updated, label, value: value ?? correction?.value,
         retryAt: retryTime(error.retryAfter),
@@ -253,7 +257,7 @@ export function createConversation(publish, { reconciliation = false, business }
       if (result.event || result.rejected) {
         reply.question = null
         reply.text = result.event ? 'This activity has been recorded.'
-          : 'Activity rejected. No transaction was recorded. You can describe it again in a new message.'
+          : 'I left this out of your records.'
       }
       const next = result.retry ? { intent: result.retry } : undefined
       const issues = { ...state.issues }
@@ -302,6 +306,16 @@ export function createConversation(publish, { reconciliation = false, business }
       ] })
     },
     answer,
+    answerTranscript(question, text, products) {
+      const last = state.messages.at(-1)
+      // Check the exact question instance, even if the same field was reopened.
+      if (!ready() || last?.question !== question || !canAnswerQuestion(last) ||
+          state.correction || state.review?.reserved) return false
+      const value = spokenValue(question, text, products)
+      if (value === null) return false
+      answer(question.draft.id, question.field, value, text)
+      return true
+    },
     selectActivity,
     rememberAnswer(id, field, value) {
       savedAnswers.set(id, { field, value })
