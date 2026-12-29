@@ -62,12 +62,12 @@ export const messages = { ...common, ...orders, ...setup, ...stock, ...conversat
 const languages = ['en-IN', 'te-IN', 'hi-IN']
 const preference = 'sakhi.language'
 
-export function readLanguage() {
+export function readLanguage(fallback = languages[0]) {
   try {
     const value = localStorage.getItem(preference)
     if (languages.includes(value)) return value
   } catch { /* Storage can be unavailable in private browsing. */ }
-  return languages[0]
+  return fallback
 }
 
 export function saveLanguage(locale) {

@@ -61,52 +61,47 @@ export function BusinessRecord({ report }) {
 export default function BusinessPrint({ report, dirty, disabled }) {
   const t = useTranslation()
   const sheet = useRef(null)
-  const [printing, setPrinting] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [status, setStatus] = useState('idle')
+  const printing = status === 'loading'
   const ready = !dirty && !disabled
 
   useEffect(() => {
     if (!printing || !ready) return
     let cancelled = false
-    function finish() { setPrinting(false) }
-    async function print() {
+    async function save() {
       try {
-        const page = sheet.current
-        if (!page) return
-        // Measure the mounted report with its final fonts, including Indic scripts.
-        await page.querySelector('img').decode()
+        const record = sheet.current.firstElementChild
+        const { captureRecord, downloadRecord } = await import('./recordPdf')
+        if (cancelled) return
+        await record.querySelector('img').decode()
         await document.fonts.ready
-        if (cancelled || !page.isConnected) return
-        const record = page.firstElementChild
-        record.style.zoom = Math.min(1, page.clientHeight / record.scrollHeight)
-        window.print()
+        if (cancelled) return
+        const pdf = await captureRecord(record)
+        if (cancelled || !record.isConnected) return
+        downloadRecord(pdf, report)
+        setStatus('success')
       } catch {
-        if (!cancelled) {
-          setFailed(true)
-          finish()
-        }
+        if (!cancelled) setStatus('failed')
       }
     }
-    window.addEventListener('afterprint', finish)
-    print()
-    return () => {
-      cancelled = true
-      window.removeEventListener('afterprint', finish)
-    }
+    save()
+    return () => { cancelled = true }
   }, [printing, report, t.locale, ready])
 
   return <div className="my-4">
     <button type="button" disabled={!ready || printing} aria-describedby="print-help"
       className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-full border border-action px-4 py-2 font-bold text-action hover:bg-accent disabled:cursor-wait disabled:opacity-60"
-      onClick={() => { setFailed(false); setPrinting(true) }}>
+      onClick={() => setStatus('loading')}>
       <FileDown size={18} aria-hidden="true" className="shrink-0" />
-      {t('Save business record as PDF')}
+      {t(status === 'failed' ? 'Try again' : 'Save business record as PDF')}
     </button>
     <p id="print-help" role="status" className="mt-2 text-sm">
-      {t(dirty ? 'Apply your dates first.' : 'Choose “Save as PDF”, select A4, then choose Save.')}
+      {dirty && t('Apply your dates first.')}
+      {printing && t('Preparing your PDF…')}
+      {status === 'success' && t('PDF download started.')}
+      {status === 'failed' && t('Couldn’t prepare your PDF. Please try again.')}
     </p>
-    {failed && <p role="alert">{t('Couldn’t open printing. Please try again.')}</p>}
     {printing && ready && createPortal(
-      <div ref={sheet} className="business-sheet"><BusinessRecord report={report} /></div>, document.body)}
+      <div aria-hidden="true" ref={sheet} className="business-sheet"><BusinessRecord report={report} /></div>, document.body)}
   </div>
 }

@@ -153,7 +153,24 @@ test('public invitation, loading, retry, estimated stock, unknown cash and empty
   assert.match(render(Entries, { report: { ...report, end_date: '2026-12-01' } }), /No entries in this period/)
 })
 
-test('print uses period totals and current readings, excluding private records in every language', async t => {
+test('PDF uses one A4 page and accurate byte offsets for binary image data', async () => {
+  const { a4Pdf } = await import('../src/features/business/recordPdf.js')
+  const image = new Blob([Uint8Array.of(255, 216, 0, 255, 217)])
+  const pdf = a4Pdf(image, 2100, 3200)
+  assert.equal(pdf.type, 'application/pdf')
+  const data = new TextDecoder('latin1').decode(await pdf.arrayBuffer())
+  assert.equal(data.match(/\/Type \/Page\b/g).length, 1)
+  assert.ok(data.includes('/MediaBox [0 0 595.28 841.89]'))
+  const start = Number(data.split('startxref\n')[1].split('\n')[0])
+  const lines = data.slice(start).split('\n')
+  assert.equal(lines[0], 'xref')
+  for (let id = 1; id <= 5; id++) {
+    const offset = Number(lines[id + 2].slice(0, 10))
+    assert.ok(data.startsWith(`${id} 0 obj`, offset))
+  }
+})
+
+test('PDF uses period totals and current readings, excluding private records in every language', async t => {
   const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true } })
   t.after(() => server.close())

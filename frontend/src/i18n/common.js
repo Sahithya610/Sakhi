@@ -1,9 +1,10 @@
 // English source text maps to Telugu and Hindi, in that order.
 export default {
   "Save business record as PDF": ["వ్యాపార లెక్కలను PDFగా సేవ్ చేయండి","कारोबार का रिकॉर्ड PDF में सेव करें"],
-  "Choose “Save as PDF”, select A4, then choose Save.": ["“Save as PDF” ఎంచుకోండి. కాగితం పరిమాణం A4 ఎంచుకుని “Save” నొక్కండి.","“Save as PDF” चुनें। कागज़ का आकार A4 चुनकर “Save” दबाएँ।"],
+  "Preparing your PDF…": ["మీ PDF సిద్ధమవుతోంది…","आपकी PDF तैयार हो रही है…"],
+  "PDF download started.": ["PDF డౌన్‌లోడ్ మొదలైంది.","PDF डाउनलोड शुरू हो गया है।"],
   "Apply your dates first.": ["ముందుగా ఎంచుకున్న తేదీలను వర్తింపజేయండి.","पहले चुनी हुई तारीखें लागू करें।"],
-  "Couldn’t open printing. Please try again.": ["ప్రింట్ తెర తెరుచుకోలేదు. మళ్లీ ప్రయత్నించండి.","प्रिंट विंडो नहीं खुली। फिर कोशिश करें।"],
+  "Couldn’t prepare your PDF. Please try again.": ["PDF సిద్ధం కాలేదు. మళ్లీ ప్రయత్నించండి.","PDF तैयार नहीं हो सकी। फिर कोशिश करें।"],
   "Confirmed activity": ["మీరు నిర్ధారించిన లావాదేవీలు","आपके पक्के किए हुए लेनदेन"],
   "When this record was prepared": ["ఈ నివేదిక తయారైన సమయానికి","यह रिकॉर्ड बनाते समय"],
   "Illustrative business records": ["ఉదాహరణకు చూపిన వ్యాపార లెక్కలు","उदाहरण के लिए कारोबार का रिकॉर्ड"],

@@ -9,6 +9,7 @@ import { resolveDestination } from './features/auth/navigation'
 import SetupGate from './features/onboarding/SetupGate'
 import AppLayout from './components/layout/AppLayout'
 import Home from './pages/Home'
+import ChooseLanguage from './pages/ChooseLanguage'
 import { createAdvisor } from './features/decide/advisor'
 
 const OnboardingPreview = import.meta.env.DEV ? lazyPage(() => import('./pages/Onboarding'), true) : null
@@ -19,23 +20,30 @@ const Understand = lazyPage(() => import('./pages/Understand'))
 const Decide = lazyPage(() => import('./pages/Decide'))
 
 export default function App() {
-  const [locale, setLocale] = useState(readLanguage)
+  const [preference, setPreference] = useState(() => readLanguage(null))
+  const locale = preference ?? 'en-IN'
+  const [preview, setPreview] = useState(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview'))
+  const isolated = ['auth', 'auth-local', 'onboarding'].includes(preview)
+  function chooseLanguage(value) {
+    saveLanguage(value)
+    setPreference(value)
+  }
   useEffect(() => {
     document.documentElement.lang = locale
     document.title = 'SAKHI | ' + translate(locale, 'Your business, in your words.')
-    saveLanguage(locale)
   }, [locale])
   return <Language.Provider value={locale}>
-    <Application locale={locale} setLocale={setLocale} />
+    {preference || isolated
+      ? <Application locale={locale} setLocale={chooseLanguage} preview={preview} exitPreview={() => setPreview(null)} />
+      : <ChooseLanguage onChoose={chooseLanguage} />}
   </Language.Provider>
 }
 
-function Application({ locale, setLocale }) {
+function Application({ locale, setLocale, preview, exitPreview }) {
   const t = useTranslation()
   const [destination, setView] = useState({ page: 'Home' })
   const main = useRef(null)
 
-  const preview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview')
   const onboardingPreview = preview === 'onboarding'
   const offline = preview === 'auth' || onboardingPreview
   const [session, setSession] = useState({ status: offline ? 'guest' : 'checking' })
@@ -89,6 +97,7 @@ function Application({ locale, setLocale }) {
       const url = new URL(window.location.href)
       url.searchParams.delete('preview')
       window.history.replaceState(null, '', url)
+      exitPreview()
     }
     if (session.status === 'guest') flow.reset()
     navigate('Home')

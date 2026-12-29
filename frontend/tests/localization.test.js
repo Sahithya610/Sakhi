@@ -45,11 +45,18 @@ test('only an allowed language is persisted, with private browsing fallback', t 
     else delete globalThis.localStorage
   })
   assert.equal(readLanguage(), 'en-IN')
+  assert.equal(readLanguage(null), null)
+  assert.equal(data.size, 0)
+  data.set('sakhi.language', 'unsupported')
+  assert.equal(readLanguage(null), null)
+  saveLanguage('en-IN')
+  assert.equal(readLanguage(null), 'en-IN')
   saveLanguage('te-IN')
   saveLanguage('user input')
   assert.deepEqual([...data], [['sakhi.language', 'te-IN']])
   assert.equal(readLanguage(), 'te-IN')
   globalThis.localStorage.getItem = () => { throw Error() }
+  assert.equal(readLanguage(null), null)
   assert.equal(readLanguage(), 'en-IN')
 })
 

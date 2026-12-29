@@ -18,7 +18,7 @@ export default function Header({ locale, onLocaleChange, compact = false, accoun
         <label className="flex items-center gap-2 rounded-full border border-ink/30 bg-white/60 px-3">
           <Languages size={18} aria-hidden="true" />
           <span className="sr-only">{t("Preferred language")}</span>
-          <select value={locale} onChange={event => onLocaleChange(event.target.value)}
+          <select lang={locale} value={locale} onChange={event => onLocaleChange(event.target.value)}
             aria-describedby="interface" className="min-h-11 cursor-pointer text-sm font-bold">
             <option value="en-IN">English</option>
             <option value="te-IN" lang="te">తెలుగు</option>

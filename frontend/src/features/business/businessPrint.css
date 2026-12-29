@@ -1,10 +1,9 @@
-/* Keep the same physical width while measuring and printing. */
+/* Measure offscreen at a fixed A4 content width, even on mobile. */
 .business-sheet {
   position: fixed;
   left: -300mm;
   top: 0;
   width: 185mm;
-  height: 270mm;
   visibility: hidden;
 }
 
@@ -17,8 +16,6 @@
   font: 11pt/1.5 var(--font-sans);
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
-  print-color-adjust: exact;
-  -webkit-print-color-adjust: exact;
 }
 .business-record header {
   display: flex;
@@ -51,18 +48,3 @@
 .business-record dd { font-size: 13pt; font-weight: 700; }
 .business-record footer { margin-top: 6mm; font-size: 10pt; }
 .business-record footer strong { color: var(--color-action); }
-
-@page sakhi-record {
-  size: A4 portrait;
-  margin: 12mm;
-}
-@media print {
-  html:has(.business-sheet), body:has(> .business-sheet) {
-    page: sakhi-record;
-    margin: 0;
-    padding: 0;
-    background: white;
-  }
-  body:has(> .business-sheet) > :not(.business-sheet) { display: none !important; }
-  .business-sheet { position: static; visibility: visible; margin-inline: auto; }
-}
