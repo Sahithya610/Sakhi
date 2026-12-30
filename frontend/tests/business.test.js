@@ -147,6 +147,13 @@ test('public invitation, loading, retry, estimated stock, unknown cash and empty
   assert.match(render(Feedback, { request: { loading: true } }), /Loading/)
   assert.match(render(Feedback, { request: { failed: true } }), /Try again/)
   const cards = render(Snapshot, { product, request: { data: summary } })
+  const deficit = render(Snapshot, { product, request: { data: {
+    ...summary, available_cash: { state: 'confirmed', value: '-50000.00' },
+  } } })
+  assert.match(deficit, /−₹50,000.00/)
+  assert.match(deficit, /Check your opening cash/)
+  assert.doesNotMatch(deficit, /Money available for your business/)
+  assert.doesNotMatch(cards, /Recorded spending exceeds/)
   for (const label of ['Unknown', 'Estimated', '₹0.00', '2.125', 'Jars', 'Pickle']) assert.ok(cards.includes(label))
   const report = { events: [], total_events: 0, offset: 0, generated_at: '2026-12-01T00:00:00Z', timezone: 'Asia/Kolkata' }
   assert.match(render(Entries, { report }), /Your diary is ready/)

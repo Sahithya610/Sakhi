@@ -69,6 +69,9 @@ test('spoken answers match the requested field and reject guesses or conflicting
   assert.equal(value('amount', 'Five hundred rupees.'), '500')
   assert.equal(value('amount', '₹50.20'), '50.20')
   assert.equal(value('amount', '500 రూపాయలు'), '500')
+  assert.equal(value('amount', '500 లేదా 600 రూపాయలు'), null)
+  assert.equal(value('amount', '₹500 या ₹600'), null)
+  assert.equal(value('event_type', 'cash లేదా అరువు'), null)
   for (const text of ['five jars', '500 or 600', '-500', '1.333', 'about 50', 'five six', 'paid in full']) {
     assert.equal(value('amount', text), null)
   }

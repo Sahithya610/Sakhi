@@ -1,5 +1,6 @@
 // English source text maps to Telugu and Hindi, in that order.
 export default {
+  "Recorded spending exceeds available cash. Check your opening cash and recent entries.": ["నమోదు చేసిన ఖర్చులు అందుబాటులో ఉన్న డబ్బు కంటే ఎక్కువగా ఉన్నాయి. మొదట ఉన్న డబ్బును, ఇటీవల నమోదు చేసిన లెక్కలను చూడండి.","दर्ज खर्च उपलब्ध नकदी से ज़्यादा है। शुरुआत की नकदी और हाल की एंट्री जाँचें।"],
   "Save business record as PDF": ["వ్యాపార లెక్కలను PDFగా సేవ్ చేయండి","कारोबार का रिकॉर्ड PDF में सेव करें"],
   "Preparing your PDF…": ["మీ PDF సిద్ధమవుతోంది…","आपकी PDF तैयार हो रही है…"],
   "PDF download started.": ["PDF డౌన్‌లోడ్ మొదలైంది.","PDF डाउनलोड शुरू हो गया है।"],

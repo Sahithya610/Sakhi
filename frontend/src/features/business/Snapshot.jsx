@@ -48,10 +48,15 @@ export function Snapshot({ product, request }) {
       </div>
     ) : feedback
   }
+  const cash = summary.available_cash
+  const negative = cash?.state !== 'unknown' && /^-.*[1-9]/.test(cash?.value)
   return (
     <section aria-label={t("Current balances")} className="grid gap-3 [overflow-wrap:anywhere] min-[380px]:grid-cols-2 md:grid-cols-3 xl:gap-5">
       <Metric icon={Wallet} title={t("Cash in hand")} reading={summary.available_cash}
-        color="bg-support min-[380px]:col-span-2 md:col-span-1">{t("Money available for your business.")}</Metric>
+        color="bg-support min-[380px]:col-span-2 md:col-span-1">
+        {negative ? t('Recorded spending exceeds available cash. Check your opening cash and recent entries.')
+          : t('Money available for your business.')}
+      </Metric>
       <Metric icon={Package} title={t("Stock available")} reading={summary.recorded_inventory}
         unit={product.unit} color="bg-accent">{product.name}</Metric>
       <Metric icon={HandCoins} title={t("Udhaar")} reading={summary.outstanding_receivables}
