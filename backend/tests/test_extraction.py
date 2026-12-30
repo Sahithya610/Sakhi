@@ -19,6 +19,7 @@ SALE = dict(**JARS, intent="sale", quantity=12, unit_price=130, payment="cash")
 
 @pytest.mark.parametrize("reference,expected", [
     ("कल", None), ("Kal", None), ("ನಾಳೆ", None), ("naale", None),
+    ("Eeroju", date(2026, 1, 1)), ("Ninna", date(2025, 12, 31)),
     ("बीता कल", date(2025, 12, 31)), ("आज", date(2026, 1, 1)),
     ("ಇಂದು", date(2026, 1, 1)), ("Ivattu", date(2026, 1, 1)),
     ("ನಿನ್ನೆ", date(2025, 12, 31)), ("Ninne", date(2025, 12, 31)),

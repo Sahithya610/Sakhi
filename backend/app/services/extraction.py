@@ -60,7 +60,7 @@ RELATIVE_DAYS = {"today": 0, "yesterday": 1, "day before yesterday": 2,
                  "आज": 0, "aaj": 0, "बीता कल": 1, "बीते कल": 1, "beeta kal": 1,
                  "ಇಂದು": 0, "ಇವತ್ತು": 0, "indu": 0, "ivattu": 0, "ivaththu": 0,
                  "ನಿನ್ನೆ": 1, "ninne": 1, "ಮೊನ್ನೆ": 2, "monne": 2,
-                 "ఈరోజు": 0, "నేడు": 0, "నిన్న": 1, "మొన్న": 2}
+                 "ఈరోజు": 0, "నేడు": 0, "eeroju": 0, "నిన్న": 1, "ninna": 1, "మొన్న": 2}
 
 
 def submit_activities(ledger: "LedgerService", utterance_id: UUID, batch: ActivityBatch | dict, *,
