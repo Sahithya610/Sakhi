@@ -1,18 +1,26 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
-import VoicePanel from '../features/voice/VoicePanel'
+import { useTranslation } from '../i18n/language'
+import { assistantText } from '../i18n/translate'
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import VoiceInput from '../features/voice/VoiceInput'
+import { pausesVoice } from '../features/voice/turns'
 import { initialVoiceMode, voiceSession } from '../features/voice/voiceSession'
 import { useReducedMotion } from 'motion/react'
 import useSpeech from '../hooks/useSpeech'
-import TransactionReviewCard from '../components/ui/TransactionReviewCard'
 import TypingReply from '../components/ui/TypingReply'
-import { ArrowUp, HandCoins, Mic, ReceiptText, ShoppingBag } from 'lucide-react'
+import { ArrowUp, HandCoins, Mic, RefreshCw, ReceiptText, ShoppingBag } from 'lucide-react'
 import VoiceCompanion from '../components/ui/VoiceCompanion'
 import ConversationHeader from '../components/layout/ConversationHeader'
 import MessageBubble from '../components/ui/MessageBubble'
-import ClarificationOptions from '../components/ui/ClarificationOptions'
+
+import { createConversation, idle } from '../features/understand/conversation'
+import Clarification from '../features/understand/Clarification'
+import useProducts from '../features/understand/useProducts'
+import DraftReview from '../features/understand/DraftReview'
 import TransactionConfirmationCard from '../components/ui/TransactionConfirmationCard'
+import ClarificationOptions from '../components/ui/ClarificationOptions'
 import Button from '../components/ui/Button'
-import { beginConfirmation, completeConfirmation, followUp, newSession, submitMessage } from '../mocks/demoSession'
+import { selectedDraft } from '../features/understand/review'
+import ActivityReview, { Proposals } from '../features/understand/ActivityReview'
 
 const starters = [
   { phrase: 'I sold something today', icon: ShoppingBag, color: 'bg-accent' },
@@ -21,55 +29,87 @@ const starters = [
 ]
 
 function VoiceCard({ onSpeak }) {
+  const t = useTranslation()
   return (
     <section className="rounded-panel bg-accent px-4 py-6 text-center sm:px-8">
-      <p className="text-xs font-bold tracking-[0.16em] text-action">YOUR SPACE TO TALK</p>
+      <p className="text-xs font-bold tracking-[0.16em] text-action">{t("YOUR SPACE TO TALK")}</p>
       <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
-        What's on your mind today?
+        {t("What's on your mind today?")}
       </h1>
-      <p className="mt-2 text-balance sm:text-lg">Big wins or little things — tell me how your business went today.</p>
+      <p className="mt-2 text-balance sm:text-lg">{t("Big wins or little things — tell me how your business went today.")}</p>
 
-      <button
-        type="button"
-        onClick={onSpeak}
-        className="group mx-auto mt-3 flex cursor-pointer flex-col items-center gap-6 rounded-panel px-4 pt-5 pb-1 font-heading text-lg font-bold hover:text-action motion-safe:transition motion-safe:active:scale-95"
-      >
-        <span className="size-20 rounded-full ring-[16px] ring-primary/15 group-hover:ring-primary/25 sm:size-24">
-          <VoiceCompanion>
-            <Mic className="size-1/2 text-white" strokeWidth={1.8} />
-          </VoiceCompanion>
-        </span>
-        Tap to talk to SAKHI
-      </button>
-      <p className="mt-2 text-balance">Your language. Your words. Your pace.</p>
-      <p role="status" className="mt-3 text-sm text-balance">
-        Speak naturally, just like you're talking to a friend.
-      </p>
+      {onSpeak && (
+        <>
+          <button
+            type="button"
+            onClick={onSpeak}
+            className="group mx-auto mt-3 flex cursor-pointer flex-col items-center gap-6 rounded-panel px-4 pt-5 pb-1 font-heading text-lg font-bold hover:text-action motion-safe:transition motion-safe:active:scale-95"
+          >
+            <span className="size-20 rounded-full ring-[16px] ring-primary/15 group-hover:ring-primary/25 sm:size-24">
+              <VoiceCompanion>
+                <Mic className="size-1/2 text-white" strokeWidth={1.8} />
+              </VoiceCompanion>
+            </span>
+            {t("Tap to talk to SAKHI")}
+          </button>
+          <p className="mt-2 text-balance">{t("Your language. Your words. Your pace.")}</p>
+          <p role="status" className="mt-3 text-sm text-balance">
+            {t("Speak naturally, just like you're talking to a friend.")}
+          </p>
+        </>
+      )}
     </section>
   )
 }
 
-export default function Understand({ entry, locale, onHome }) {
+export default function Understand({ entry, locale, onHome, business, onOrder }) {
+  const t = useTranslation()
   const speech = useSpeech(locale)
   const input = useRef(null)
   const log = useRef(null)
   const reducedMotion = useReducedMotion()
-  const [conversation, setConversation] = useState(newSession)
-  const { messages, options, state, typing, pending, error } = conversation
+  const [{ messages, phase, correction, issues, review, summaryError }, setConversation] = useState(idle)
+  const [session] = useState(() => createConversation(setConversation, { business }))
+  const [revealed, setRevealed] = useState(null)
+  const last = messages.at(-1)
+  const multiple = last?.batch?.drafts.length > 1
+  const reviewing = Boolean(selectedDraft(last))
+  const unfinished = last?.batch?.drafts.some(item => item.status === 'pending')
+  const finished = last?.batch?.drafts.length > 0 && !unfinished
+  const needsProducts = last?.batch?.drafts.some(item => item.fields?.product_id ||
+    item.missing_fields?.includes('product_id')) ||
+    ['quantity', 'product_id'].includes(last?.question?.field)
+  const catalog = useProducts(needsProducts ? last.utteranceId : null)
+  const applying = ['applying', 'confirm', 'reject', 'edit', 'check', 'summary'].includes(phase)
+  const locked = Boolean(applying || review?.check)
+  const retryAt = review?.retryAt || correction?.retryAt || last?.retryAt
+  const pending = phase === 'submitting' || phase === 'understanding'
+  const typing = pending || (last && !reducedMotion && revealed !== last &&
+    !(multiple && revealed?.batch === last.batch))
+  const finishReply = useCallback(() => setRevealed(last), [last])
+  const [wait, setWait] = useState(0)
+  useLayoutEffect(() => () => session.dispose(), [session])
   const active = messages.length > 0
   const [draft, setDraft] = useState('')
+  const [transcript, setTranscript] = useState(null)
   const [mode, dispatchVoice] = useReducer(voiceSession, entry, initialVoiceMode)
-  const voiceMode = mode !== 'text'
+  const hindi = locale?.startsWith('hi')
+  const voiceMode = !hindi && mode !== 'text'
   const panel = useRef(null)
   const focusDraft = useRef(false)
 
   useEffect(() => {
-    if (!pending) return
-    const timer = setTimeout(() => {
-      setConversation(previous => completeConfirmation(previous, pending, reducedMotion))
-    }, 550)
+    if (!retryAt) return
+    let timer
+    function tick() {
+      const seconds = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000))
+      setWait(seconds)
+      if (seconds) timer = setTimeout(tick, 1000)
+    }
+    timer = setTimeout(tick, 0)
     return () => clearTimeout(timer)
-  }, [pending, reducedMotion])
+  }, [retryAt])
+  const cooling = Boolean(retryAt && wait > 0)
 
   useLayoutEffect(() => {
     if (voiceMode) {
@@ -77,67 +117,93 @@ export default function Understand({ entry, locale, onHome }) {
       return
     }
     if ((!messages.length && !focusDraft.current) || document.querySelector('dialog[open]')) return
+    if (focusDraft.current === 'edit') {
+      focusDraft.current = false
+      input.current.focus()
+      input.current.form.scrollIntoView({ block: 'nearest' })
+      return
+    }
     focusDraft.current = false
-    input.current.focus({ preventScroll: true })
+    if (!last?.question && !multiple && !reviewing) input.current.focus({ preventScroll: true })
+    else input.current.blur()
+    if (multiple || reviewing) {
+      log.current.scrollIntoView({ block: 'nearest' })
+      return
+    }
     input.current.form.scrollIntoView({ block: 'nearest' })
-  }, [messages, voiceMode])
+  }, [messages, last, voiceMode, multiple, reviewing])
 
   useLayoutEffect(() => {
     if (!messages.length) return
     const area = log.current
-    const last = messages.at(-1)
-    if (!typing && (last.review || last.snapshot)) {
-      const card = area.querySelector('article:last-of-type')
-      // Keep Sakhi's confirmation visible above the summary, even on narrow screens.
-      const start = last.snapshot || card.offsetHeight > area.clientHeight ? card.previousElementSibling : card
-      const padding = start === card ? Math.min(12, (area.clientHeight - card.offsetHeight) / 2) : 12
-      area.scrollTop = start.offsetTop - padding
-    } else if (!typing && options?.length) {
-      // On narrow screens keep the question visible even if its choices need scrolling.
-      const question = area.lastElementChild.previousElementSibling
-      area.scrollTop = question.offsetTop - 12
-    } else {
-      area.scrollTop = area.scrollHeight
+    const latest = area.lastElementChild
+    if ((multiple || reviewing || last.question) && !typing) {
+      const reveal = () => {
+        const showReply = (last.event && (!multiple || last.selectedId === last.event.draft_id)) ||
+          (!multiple && (last.question || finished))
+        const start = (showReply ? latest.previousElementSibling : latest).offsetTop - 8
+        const editing = latest.contains(document.activeElement) && document.activeElement.matches('input')
+        if (!editing) area.scrollTop = correction || review?.error ? area.scrollHeight : start
+      }
+      reveal()
+      if (area.getBoundingClientRect().top < 0) area.scrollIntoView({ block: 'start' })
+      const observer = new ResizeObserver(reveal)
+      observer.observe(latest)
+      return () => observer.disconnect()
     }
-  }, [messages, typing, options, voiceMode])
-
-  const finishReply = useCallback(() => {
-    setConversation(previous => ({ ...previous, typing: false }))
-  }, [])
-
-  function updateDetails(details) {
-    setConversation(previous => ({
-      ...previous,
-      error: null,
-      state: { ...previous.state, details },
-    }))
-  }
+    area.scrollTop = latest.offsetHeight > area.clientHeight
+      ? latest.offsetTop
+      : area.scrollHeight
+  }, [messages, last, typing, voiceMode, correction, multiple, reviewing, review, finished])
 
   function handleVoice(action) {
     if (action === 'type' || action === 'end') focusDraft.current = true
+    speech.stop()
     dispatchVoice(action)
   }
 
   function chooseStarter(phrase) {
-    setDraft(phrase)
+    setDraft(t(phrase))
     input.current.focus()
     input.current.scrollIntoView({ block: 'nearest' })
   }
 
-  function send(text, fromOption = false) {
-    if (typing || pending) return
-    setConversation(previous => submitMessage(previous, messages.length, text, reducedMotion))
-    if (!fromOption) setDraft('')
-  }
-
   function handleSubmit(event) {
     event.preventDefault()
-    if (draft.trim()) send(draft.trim())
+    submitMessage(draft, locale)
+  }
+
+  function submitTranscript(text, language) {
+    // Keep any unsent typed draft separate. Never accept a duplicate-risk
+    // prompt or route a recording into a pending financial decision.
+    if (typing || cooling || locked || unfinished || last?.question || phase === 'submission-uncertain') return false
+    if (!session.submit(text, language)) return false
+    setTranscript({ id: messages.length, text })
+    return true
+  }
+
+  function editTranscript() {
+    if (draft && !window.confirm(t('Replace your unsent text with the transcript?'))) return
+    handleVoice('type')
+    if (voiceMode) focusDraft.current = 'edit'
+    else input.current.focus()
+    setDraft(transcript.text)
+  }
+
+  function submitMessage(text, language) {
+    if (typing || cooling || locked || !text.trim()) return false
+    if (unfinished && !window.confirm(t('This will start a new activity. Send it?'))) return false
+    const acceptRisk = phase === 'submission-uncertain' &&
+      window.confirm(t('The last message may already be saved. Send this as a new message anyway?'))
+    if (!session.submit(text, language, acceptRisk)) return false
+    setDraft('')
+    return true
   }
 
   function resetConversation() {
     speech.stop()
-    setConversation(newSession())
+    session.reset()
+    setTranscript(null)
     dispatchVoice('reset')
     setDraft('')
     window.scrollTo(0, 0)
@@ -146,53 +212,76 @@ export default function Understand({ entry, locale, onHome }) {
   return (
     <div className={`mx-auto grid max-w-4xl grid-cols-1 ${voiceMode ? 'gap-3' : 'gap-6'}`}>
       {active || voiceMode ? (
-        <ConversationHeader onReset={resetConversation} voiceMode={voiceMode} />
+        <ConversationHeader onReset={resetConversation} voiceMode={voiceMode} disabled={applying} />
       ) : (
-        <VoiceCard onSpeak={() => handleVoice('open')} />
+        <VoiceCard onSpeak={hindi ? null : () => handleVoice('open')} />
       )}
 
       {active ? (
         <div
           ref={log}
           role="log"
-          aria-label="Conversation messages"
+          aria-label={t("Conversation messages")}
+          style={(multiple || reviewing || last.failed || last.question) && !typing && !voiceMode ? { minHeight: multiple || reviewing ? '29rem' : '22rem' } : undefined}
           tabIndex={0}
           className={`conversation-log relative space-y-3 overflow-y-auto rounded-lg px-1 py-3 ${voiceMode
             ? 'h-[max(15rem,calc(100dvh-43rem))] lg:h-[max(15rem,calc(100dvh-36rem))]'
             : 'h-[max(13rem,calc(100dvh-28rem))] lg:h-[max(13rem,calc(100dvh-23rem))]'}`}
         >
           {messages.map(message => typing && message === messages.at(-1) ? (
-            <TypingReply key={message.id} text={message.text} log={log} onFinish={finishReply} />
+            <TypingReply key={message.id} text={message.role === 'assistant' ? assistantText(locale, message.text) : message.text} log={log} onFinish={finishReply} />
+          ) : message.event ? (
+            <TransactionConfirmationCard key={message.id} event={message.event} products={message.products} />
           ) : (
-            <Fragment key={message.id}>
-              <MessageBubble {...message} speech={speech} />
-              {message.review && (
-                <TransactionReviewCard
-                  type={state.type}
-                  details={state.details}
-                  onUpdate={updateDetails}
-                  confirming={Boolean(pending)}
-                  disabled={typing || Boolean(pending)}
-                  error={error}
-                  onConfirm={() => setConversation(previous => beginConfirmation(previous, message.id))}
-                />
+            <MessageBubble key={message.id} id={message.id} role={message.role} text={message.role === 'assistant' ? assistantText(locale, message.text) : message.text} speech={hindi ? null : speech}>
+              {message.id === transcript?.id && message === messages.at(-2) && !last.event && (
+                <button type="button" className="min-h-12 cursor-pointer font-bold text-action underline"
+                  disabled={locked || typing} onClick={editTranscript}>
+                  {t('Edit transcript')}
+                </button>
               )}
-              {message.confirmed && <p className="pl-10 text-sm font-bold">Confirmed for this demo</p>}
-              {message.snapshot && (
-                <>
-                  <TransactionConfirmationCard snapshot={message.snapshot} />
-                  <MessageBubble id={`follow-up-${message.id}`} role="assistant" text={followUp} speech={speech} />
-                </>
+              {message.batch?.drafts.length <= 1 && <Proposals proposals={message.batch.proposals} onOrder={!locked && !typing && onOrder} />}
+              {message.failed && (
+                <div className="mt-3 space-y-2">
+                  {message === last && message.retryable && (
+                    <button type="button" onClick={session.retry} disabled={Boolean(cooling)}
+                      className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-full border border-action px-4 font-bold text-action hover:bg-accent disabled:cursor-wait">
+                      <RefreshCw size={18} aria-hidden="true" /> {t("Try again")}
+                    </button>
+                  )}
+                  <p className="text-sm text-ink/80">{t("No transaction has been recorded.")}</p>
+                </div>
               )}
-              {message.closing && message === messages.at(-1) && <Button onClick={onHome}>Back to home</Button>}
-            </Fragment>
+            </MessageBubble>
           ))}
-          {!typing && options?.length > 0 && (
-            <ClarificationOptions key={messages.length} options={options} onSelect={text => send(text, true)} />
+          {!typing && (last.batch || last.closing) && (
+            <div className="space-y-3">
+              {summaryError && <p role="alert" className="rounded-xl bg-highlight p-3 text-sm">
+                {t("Activity recorded. I couldn’t refresh your balances.")}
+                <button className="min-h-12 px-2 font-bold text-action underline" disabled={applying}
+                  onClick={session.retrySummary}>{t("Refresh balances")}</button>
+              </p>}
+              {multiple && (
+                <ActivityReview catalog={catalog} message={last} session={session} issues={issues} onOrder={onOrder}
+                  busy={locked} cooling={cooling || review?.reserved} />
+              )}
+              {!multiple && last.question && !review?.reserved && (
+                <Clarification catalog={catalog} key={last.id} question={last.question} answer={session.answer}
+                  correction={correction} busy={locked} cooling={cooling} />
+              )}
+              {reviewing && <DraftReview messages={messages} catalog={catalog} session={session}
+                phase={phase} review={review} correction={correction} busy={applying || cooling} />}
+              {last.closing && <Button onClick={onHome}>{t("Back to Home")}</Button>}
+              {finished && !applying && <div className="max-w-md sm:ml-10">
+                <p className="text-sm">{t("Is there anything else you'd like to tell me about your business today?")}</p>
+                <ClarificationOptions options={['Record another activity', "I'm done for now"]}
+                  onSelect={option => session.continueConversation(option === "I'm done for now")} />
+              </div>}
+            </div>
           )}
         </div>
       ) : !voiceMode && <section>
-        <h2 className="mb-3 text-xl tracking-tight">Not sure where to start?</h2>
+        <h2 className="mb-3 text-xl tracking-tight">{t("Not sure where to start?")}</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           {starters.map(({ phrase, icon: Icon, color }) => (
             <button
@@ -204,7 +293,7 @@ export default function Understand({ entry, locale, onHome }) {
               <span className={`shrink-0 rounded-full p-2.5 ${color}`}>
                 <Icon size={20} aria-hidden="true" />
               </span>
-              {phrase}
+              {t(phrase)}
             </button>
           ))}
         </div>
@@ -212,41 +301,57 @@ export default function Understand({ entry, locale, onHome }) {
 
       {voiceMode ? (
         <div ref={panel}>
-          <VoicePanel mode={mode} compact={active} dispatch={handleVoice} />
-          {active && <p className="mt-2 text-center text-sm">Demo mode · Transactions are not permanently saved.</p>}
+          <VoiceInput locale={locale} compact={active} onExit={handleVoice}
+            conversation={{ message: last, speech, revealing: typing, submitTranscript,
+              answerTranscript: (question, text) => session.answerTranscript(question, text, catalog.products),
+              blocked: pausesVoice(last, locked || cooling || Boolean(correction || review?.reserved)) }}
+            playback={speech.playback.status} stopPlayback={speech.stop} processing={typing || locked || cooling}
+            available={4000 - (draft ? draft.length + 1 : 0)}
+            submitLabel={t(draft ? 'Add to typed message' : 'Send reviewed message')}
+            onUse={(text, language) => {
+              if (!draft) return submitMessage(text, language)
+              setDraft(draft + ' ' + text)
+              handleVoice('type')
+            }} />
+          {active && <p className="mt-2 text-center text-sm">{t("Messages can be saved. Transactions need your approval.")}</p>}
         </div>
       ) : <form onSubmit={handleSubmit}>
         <div className="flex items-end rounded-panel border border-ink/20 bg-white p-2 pl-4 has-[textarea:focus]:border-action has-[textarea:focus]:ring-1 has-[textarea:focus]:ring-action sm:gap-2 sm:pl-5">
           <textarea
             ref={input}
             autoFocus={entry === 'text'}
-            aria-label="Message to SAKHI"
+            aria-label={t("Message to SAKHI")}
             aria-describedby="draft-status"
-            placeholder={active ? 'Tell me in your own words...' : "Tell me what's on your mind..."}
+            placeholder={t(active ? 'Tell me in your own words...' : "Tell me what's on your mind...")}
             value={draft}
             onChange={event => setDraft(event.target.value)}
             rows={1}
             className="max-h-40 min-h-12 min-w-0 flex-1 resize-none scroll-my-16 rounded-lg py-3 placeholder:text-ink/75 focus-visible:outline-hidden [field-sizing:content]"
           />
-          <button
+          {!hindi && <button
             type="button"
             onClick={() => handleVoice('open')}
-            aria-label="Speak instead of typing"
+            aria-label={t("Speak instead of typing")}
             className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-accent active:bg-highlight"
           >
             <Mic size={22} aria-hidden="true" />
-          </button>
+          </button>}
           <button
             type="submit"
-            disabled={typing || Boolean(pending) || !draft.trim()}
-            aria-label="Send message"
+            disabled={typing || locked || cooling || !draft.trim()}
+            aria-label={t("Send message")}
             className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-full bg-action text-white enabled:hover:bg-action-hover disabled:cursor-not-allowed disabled:bg-accent disabled:text-action"
           >
             <ArrowUp aria-hidden="true" />
           </button>
         </div>
         <p id="draft-status" role="status" className="mt-3 text-center text-sm">
-          {active ? 'Demo mode · Transactions are not permanently saved.' : "We'll review everything together before saving."}
+          {transcript && messages.at(-2)?.id === transcript.id && !last.event && (
+            <span className="block">{t('Sending a correction creates a new message. It won’t change the original.')}</span>
+          )}
+          {cooling ? t('Please wait {seconds} seconds before trying again.', { seconds: wait })
+            : t(unfinished ? 'A new message won’t change these details.'
+              : active ? 'Messages can be saved. Transactions need your approval.' : "We'll review everything together before saving.")}
         </p>
       </form>}
     </div>

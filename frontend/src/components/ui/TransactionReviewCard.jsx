@@ -1,6 +1,8 @@
+import { useTranslation } from '../../i18n/language'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { HandCoins, LoaderCircle, Pencil, ReceiptText, ShieldCheck, ShoppingBag } from 'lucide-react'
-import { rupees, proposedSale, transactions, validateEdit } from '../../utils/transactionReview'
+import { HandCoins, LoaderCircle, Pencil, ReceiptText, ShoppingBag } from 'lucide-react'
+import { activities, activityDates } from '../../features/understand/clarifications'
+import { reviewFields, reviewRows, validateChanges } from '../../features/understand/review'
 import BusinessEffects from './BusinessEffects'
 import Button from './Button'
 
@@ -10,47 +12,29 @@ const badges = {
   payment: { icon: HandCoins, color: 'bg-support' },
 }
 
-function fieldsFor(type, values) {
-  const config = transactions[type]
-  const fields = [{ name: config.field, label: config.label }]
-  if (type === 'sale') fields.push({ name: 'quantity', label: 'Quantity', mode: 'numeric' })
-  fields.push({ name: 'amount', label: config.total, mode: 'decimal' })
-  if (type === 'payment') fields.push({ name: 'description', label: 'Payment description' })
-  fields.push({ name: 'paymentStatus', label: type === 'payment' ? 'Payment purpose' : 'Payment status', options: config.statuses })
-  if (type === 'payment' && values.paymentStatus === 'newSale') {
-    fields.push(
-      { name: 'product', label: 'Product' },
-      { name: 'quantity', label: 'Quantity', mode: 'numeric' },
-      { name: 'saleTotal', label: 'Total sale amount', mode: 'decimal' },
-    )
-  }
-  if (type === 'sale' && values.paymentStatus === 'partial') {
-    fields.push({ name: 'received', label: 'Amount received', mode: 'decimal' })
-  }
-  return fields
-}
-
-function ReviewForm({ type, details, onUpdate, onCancel }) {
-  const [draft, setDraft] = useState(details)
+export function ReviewForm({ fields, products, onUpdate, onCancel, disabled }) {
+  const t = useTranslation()
+  const [draft, setDraft] = useState(fields)
   const [errors, setErrors] = useState({})
 
   function submit(event) {
     event.preventDefault()
-    const result = validateEdit(type, draft)
+    const result = validateChanges(fields, draft, products)
     const firstError = Object.keys(result.errors)[0]
     if (firstError) {
       setErrors(result.errors)
       event.currentTarget.elements.namedItem(firstError).focus()
       return
     }
-    onUpdate(result.details)
+    if (Object.keys(result.changes).length) onUpdate(result.changes)
+    else onCancel()
   }
 
   return (
     <form onSubmit={submit} className="grid grid-cols-1 gap-4">
-      {fieldsFor(type, draft).map(({ name, label, options, mode }) => {
+      {reviewFields(draft, products).map(({ name, label, options, mode }) => {
         const control = {
-          name,
+          name, disabled,
           value: draft[name] ?? '',
           'aria-invalid': Boolean(errors[name]),
           'aria-describedby': errors[name] ? name + '-error' : undefined,
@@ -62,39 +46,36 @@ function ReviewForm({ type, details, onUpdate, onCancel }) {
         }
         return (
           <label key={name} className="min-w-0 text-sm font-medium">
-            {label}{mode === 'decimal' && ' (₹)'}
+            {t(label)}
             {options ? (
               <select {...control}>
-                {Object.entries(options).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
+                {Object.entries(options).map(([key, value]) => <option key={key} value={key}>{name === 'product_id' ? value : t(value)}</option>)}
               </select>
-            ) : <input {...control} inputMode={mode} />}
-            {errors[name] && <span role="alert" id={name + '-error'} className="mt-1 block text-action">{errors[name]}</span>}
+            ) : <input {...control} inputMode={mode}
+              type={name === 'occurred_at' && !fields.occurred_at?.includes('T') ? 'date' : 'text'}
+              max={name === 'occurred_at' ? activityDates()[0] : undefined} />}
+            {errors[name] && <span role="alert" id={name + '-error'} className="mt-1 block text-action">{t(errors[name])}</span>}
           </label>
         )
       })}
       <div className="flex flex-wrap gap-3">
-        <button type="submit" className="min-h-12 cursor-pointer rounded-full bg-action px-5 font-bold text-white hover:bg-action-hover">Update details</button>
-        <Button variant="secondary" onClick={onCancel}>Cancel</Button>
+        <button disabled={disabled} type="submit" className="min-h-12 cursor-pointer rounded-full bg-action px-5 font-bold text-white hover:bg-action-hover">{t("Update details")}</button>
+        <Button variant="secondary" disabled={disabled} onClick={onCancel}>{t("Cancel")}</Button>
       </div>
     </form>
   )
 }
 
-export default function TransactionReviewCard({ type, details, onUpdate, onConfirm, confirming, disabled, error }) {
+export default function TransactionReviewCard({ draft, products, onUpdate, onConfirm, confirming, disabled, policy, retry, children }) {
+  const t = useTranslation()
   const [editing, setEditing] = useState(false)
   const [hasEdited, setHasEdited] = useState(false)
   const heading = useRef(null)
-  const { icon: Icon, color } = badges[type]
-  const rows = fieldsFor(type, details).map(({ name, label, options, mode }) => {
-    const value = details[name]
-    return [label, options ? options[value] : mode === 'decimal' ? rupees(value) : value]
-  })
-  const sale = proposedSale(type, details)
-  if (sale) {
-    const { paid, due } = sale
-    if (details.paymentStatus === 'full') rows.push(['Amount received', rupees(paid)])
-    if (due > 0) rows.push(['Amount yet to receive', rupees(due)])
-  }
+  const { fields } = draft
+  const type = fields.event_type
+  const badge = type === 'credit_repayment' ? 'payment' : type === 'expense' ? 'expense' : 'sale'
+  const { icon: Icon, color } = badges[badge]
+  const rows = reviewRows(fields, products)
 
   useLayoutEffect(() => {
     if (document.activeElement === heading.current) {
@@ -114,41 +95,38 @@ export default function TransactionReviewCard({ type, details, onUpdate, onConfi
         <span className={`rounded-full p-2.5 ${color}`}><Icon aria-hidden="true" size={22} /></span>
         <div className="min-w-32 flex-1">
           <h2 ref={heading} tabIndex={-1} className="scroll-mt-12 text-lg">
-            {editing ? "Let's get the details right" : transactions[type].title}
+            {t(editing ? "Let's get the details right" : type === 'cash_sale' ? 'Cash sale' : activities[type])}
           </h2>
-          {!editing && <p className="text-sm">Ready for your review</p>}
         </div>
-        <span className="rounded-full bg-highlight px-3 py-1 text-xs font-bold">Not saved</span>
+        <span className="rounded-full bg-highlight px-3 py-1 text-xs font-bold">{t("Not recorded yet")}</span>
       </div>
 
       {editing ? (
-        <ReviewForm type={type} details={details} onCancel={() => changeMode(false)}
-          onUpdate={values => { onUpdate(values); changeMode(false) }} />
+        <ReviewForm fields={fields} products={products} disabled={disabled} onCancel={() => changeMode(false)}
+          onUpdate={onUpdate} />
       ) : (
         <>
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             {rows.map(([label, value]) => (
               <div key={label}>
-                <dt>{label}</dt>
-                <dd className="font-bold">{value}</dd>
+                <dt>{t(label)}</dt>
+                <dd className="font-bold">{label === 'Product' ? value : t(value)}</dd>
               </div>
             ))}
           </dl>
-          <BusinessEffects type={type} details={details} reveal={!hasEdited} />
+          {children}
+          {policy.confirm && <BusinessEffects fields={fields} products={products} reveal={!hasEdited} />}
           <div className="flex flex-wrap gap-3">
-            <Button onClick={onConfirm} disabled={disabled}>
+            {policy.confirm && <Button onClick={onConfirm} disabled={disabled}>
               <span className="inline-flex min-w-30 items-center justify-center gap-1">
-                {confirming ? <><LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />Confirming...</> : 'Confirm & save'}
+                {confirming ? <><LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />{t("Confirming...")}</> : t(retry ? 'Retry confirmation' : 'Confirm & record')}
               </span>
-            </Button>
+            </Button>}
             <Button variant="secondary" disabled={disabled} onClick={() => changeMode(true)}>
-              <Pencil aria-hidden="true" size={17} /> Edit details
+              <Pencil aria-hidden="true" size={17} /> {t("Edit details")}
             </Button>
           </div>
-          <p role="status" className="flex items-start gap-2 text-sm">
-            <ShieldCheck aria-hidden="true" className="shrink-0" size={18} />
-            {error || (confirming ? 'Confirming for this demo only…' : 'For this demo conversation only.')}
-          </p>
+          {retry && <p role="status" className="text-sm">{t("Still pending. Retrying uses the same reviewed details.")}</p>}
         </>
       )}
     </article>

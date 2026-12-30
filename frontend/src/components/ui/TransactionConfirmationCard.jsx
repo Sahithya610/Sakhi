@@ -1,37 +1,14 @@
+import { useTranslation } from '../../i18n/language'
 import { memo } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { proposedSale, rupees } from '../../utils/transactionReview'
+import { reviewRows } from '../../features/understand/review'
+import { activities } from '../../features/understand/clarifications'
 
-function summaryFor({ type, details }) {
-  const { paymentStatus, amount, customer, description, product, quantity, saleTotal } = details
-  const sale = proposedSale(type, details)
-  if (sale) {
-    return {
-      title: 'Sale confirmed!',
-      rows: [
-        ['Product', product], ['Quantity sold', quantity.toLocaleString('en-IN')],
-        ['Total sale amount', rupees(saleTotal ?? amount)], ['Money received', rupees(sale.paid)],
-        ['Pending payment', rupees(sale.due)],
-      ],
-    }
-  }
-  if (type === 'expense') {
-    return {
-      title: 'Expense confirmed!',
-      rows: [['Expense', description], ['Expense amount', rupees(amount)],
-        ['Payment status', paymentStatus === 'paid' ? 'Paid' : 'Unpaid']],
-    }
-  }
-  const advance = paymentStatus === 'advance'
-  const rows = [['Customer', customer], ['Payment description', description],
-    [advance ? 'Advance amount' : 'Money received', rupees(amount)]]
-  if (!advance) rows.push(['Proposed udhaar reduction (subject to backend verification)', rupees(amount)])
-  return { title: advance ? 'Advance confirmed!' : 'Repayment confirmed!', rows }
-}
-
-function TransactionConfirmationCard({ snapshot }) {
+function TransactionConfirmationCard({ event, products }) {
+  const t = useTranslation()
   const reduced = useReducedMotion()
-  const { title, rows } = summaryFor(snapshot)
+  const title = t(activities[event.event_type]) + ' ' + t('recorded')
+  const rows = reviewRows(event, products)
 
   return (
     <article className="demo-card max-w-2xl rounded-panel border border-ink/15 bg-white p-4 text-ink [overflow-wrap:anywhere] sm:ml-10 sm:p-6">
@@ -54,19 +31,15 @@ function TransactionConfirmationCard({ snapshot }) {
           </svg>
         </motion.span>
         <div>
-          <h2 className="text-lg">{title}</h2>
-          <p className="text-sm font-medium">Demo transaction</p>
+          <h2 className="text-lg">{t(title)}</h2>
         </div>
       </div>
       <div className="demo-summary mt-4">
         <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {rows.map(([label, value]) => (
-            <div key={label}><dt>{label}</dt><dd className="font-bold">{value}</dd></div>
+            <div key={label}><dt>{t(label)}</dt><dd className="font-bold">{label === 'Product' ? value : t(value)}</dd></div>
           ))}
         </dl>
-        <p className="mt-4 border-t border-ink/10 pt-3 text-sm">
-          Recorded for this demo session only. No permanent business records have changed.
-        </p>
       </div>
     </article>
   )

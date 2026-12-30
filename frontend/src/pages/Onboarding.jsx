@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/language'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Package, Store, Wallet } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
@@ -38,16 +39,17 @@ function StepIcon({ step }) {
 }
 
 function Summary({ answers, locked, edit, disabled }) {
+  const t = useTranslation()
   return (
     <dl className="rounded-panel border border-ink/15 bg-white px-5 text-left">
       {summaryRows(answers).map(([label, value], index) => (
         <div key={label} className="flex flex-wrap justify-between">
-          <dt className="text-sm text-ink/80">{label}</dt>
+          <dt className="text-sm text-ink/80">{t(label)}</dt>
           <dd className="flex max-w-full items-center gap-2 font-bold">
-            <span className="min-w-0">{value}</span>
+            <span className="min-w-0">{(index === 2 && answers.unit !== 'Other') || index === 3 ? t(value) : value}</span>
             {!locked[index] && <button type="button" disabled={disabled}
-              onClick={() => edit([0, 1, 1, 2][index])} aria-label={'Edit ' + label}
-              className="min-h-10 cursor-pointer px-1 text-sm text-action underline underline-offset-4">Edit</button>}
+              onClick={() => edit([0, 1, 1, 2][index])} aria-label={t('Edit {label}', { label: t(label) })}
+              className="min-h-10 cursor-pointer px-1 text-sm text-action underline underline-offset-4">{t("Edit")}</button>}
           </dd>
         </div>
       ))}
@@ -57,6 +59,7 @@ function Summary({ answers, locked, edit, disabled }) {
 
 export default function Onboarding({ account, locale, onLocaleChange, onHome, records = {},
   draft, busy, progress, message, recovery, onSubmit }) {
+  const t = useTranslation()
   const cashSaved = records.business?.opening_cash != null
   const locked = [records.business, records.product, records.product, cashSaved]
   const first = !records.business ? 0 : !records.product ? 1 : cashSaved ? 3 : 2
@@ -121,56 +124,56 @@ export default function Onboarding({ account, locale, onLocaleChange, onHome, re
           <button type="button" onClick={back} disabled={busy || recovery}
             className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg font-bold hover:text-action">
             <ArrowLeft aria-hidden="true" size={18} />
-            {review ? 'Edit amount' : step === first ? (account ? 'Home' : 'Exit preview') : 'Back'}
+            {t(review ? 'Edit amount' : step === first ? (account ? 'Home' : 'Exit preview') : 'Back')}
           </button>
-          <span className="text-sm font-bold">Step {step + 1} of 4</span>
+          <span className="text-sm font-bold">{t('Step {step} of 4', { step: step + 1 })}</span>
         </div>
-        <div className="setup-progress" role="progressbar" aria-label="Business setup"
+        <div className="setup-progress" role="progressbar" aria-label={t("Business setup")}
           aria-valuemin={0} aria-valuemax={4} aria-valuenow={step + 1}>
           {steps.map(({ title }, i) => (
             <span key={title} data-filled={i <= step} />
           ))}
         </div>
         <StepIcon key={`icon-${step}`} step={step} />
-        {step === 0 && <p className="mb-3 text-xs font-bold tracking-[0.16em] text-action">A LITTLE ABOUT YOUR WORLD</p>}
+        {step === 0 && <p className="mb-3 text-xs font-bold tracking-[0.16em] text-action">{t("A LITTLE ABOUT YOUR WORLD")}</p>}
         <h1 ref={heading} tabIndex={-1} className="text-3xl leading-tight font-extrabold tracking-tight text-balance outline-none sm:text-4xl">
-          {review ? 'Review your opening cash' : current.title}
+          {t(review ? 'Review your opening cash' : current.title)}
         </h1>
         <p className="mt-3 text-balance sm:text-lg">
-          {review ? 'Is this the amount available for your business right now?' : current.description}
+          {t(review ? 'Is this the amount available for your business right now?' : current.description)}
         </p>
 
         <form key={review ? 'review' : step} onSubmit={advance} noValidate autoComplete="off" className="setup-form mt-7">
-          {step === 0 && <Field name="business" label="What do you call your business?"
-            placeholder="Enter your business name" value={answers.business} change={change}
-            helper="Don't have an official name? That's perfectly fine. Use whatever you call your work." />}
+          {step === 0 && <Field name="business" label={t("What do you call your business?")}
+            placeholder={t("Enter your business name")} value={answers.business} change={change}
+            helper={t("Don't have an official name? That's perfectly fine. Use whatever you call your work.")} />}
           {step === 1 && <ProductFields answers={answers} change={change} />}
           {step === 2 && (review ? (
             <p className="cash-review rounded-2xl p-5 font-heading text-2xl font-extrabold wrap-anywhere tabular-nums">
               {formatCash(amount)}
             </p>
           ) : (
-            <Field name="cash" label="Opening cash in INR (optional)" placeholder="Enter an amount"
+            <Field name="cash" label={t("Opening cash in INR (optional)")} placeholder={t("Enter an amount")}
               value={answers.cash} change={change}
-              helper="Include only money available for your business today. Leave out personal savings and money you expect to receive." />
+              helper={t("Include only money available for your business today. Leave out personal savings and money you expect to receive.")} />
           ))}
           {step === 3 && <Summary answers={answers} locked={locked} disabled={busy || recovery}
             edit={index => { setStep(index); setEditing(true); setNotice(false) }} />}
-          {step === 3 && message && !progress && <p role="alert" className="mt-3 text-sm text-action">{message}</p>}
+          {step === 3 && message && !progress && <p role="alert" className="mt-3 text-sm text-action">{t(message)}</p>}
           <Button type="submit" disabled={!valid || busy}
             className="mt-6 min-h-14 w-full disabled:cursor-not-allowed disabled:bg-accent disabled:text-ink motion-safe:transition motion-safe:enabled:active:scale-[.98]">
-            {progress || (recovery ? 'Check saved details' : review ? 'Confirm amount' : current.action)}
+            {t(progress || (recovery ? 'Check saved details' : review ? 'Confirm amount' : current.action))}
             <ArrowRight size={18} aria-hidden="true" />
           </Button>
           {step === 2 && !review && <button type="button" disabled={busy} onClick={() => showSummary(null)}
             className="mt-2 min-h-12 cursor-pointer rounded-lg font-bold text-action underline-offset-4 hover:underline">
-            I'll do this later
+            {t("I'll do this later")}
           </button>}
         </form>
-        {step === 0 && <p className="mt-6 text-sm">One little step at a time. ♡</p>}
+        {step === 0 && <p className="mt-6 text-sm">{t("One little step at a time. ♡")}</p>}
         {step === 3 && <p role="status" className="mt-4 text-sm text-ink/80">
-          {onSubmit ? (progress ? <span className="sr-only">{progress}</span> : 'We’ll keep existing records and save only missing details.')
-            : notice ? 'Preview only. Nothing was saved. You can go back to edit your answers.' : 'UI preview only. Your information has not been saved.'}
+          {onSubmit ? (progress ? <span className="sr-only">{t(progress)}</span> : t('We’ll keep existing records and save only missing details.'))
+            : notice ? t('Preview only. Nothing was saved. You can go back to edit your answers.') : t('UI preview only. Your information has not been saved.')}
         </p>}
       </main>
     </div>

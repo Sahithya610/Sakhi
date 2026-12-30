@@ -1,14 +1,17 @@
+import { useTranslation } from '../../i18n/language'
 import { useEffect, useRef, useState } from 'react'
 import Header from '../../components/layout/Header'
 import Button from '../../components/ui/Button'
-import Onboarding from '../../pages/Onboarding'
+import { lazyPage } from '../../components/layout/lazyPage'
 import { mergeSaved, readSetup, submitSetup } from './setup'
 
+const Onboarding = lazyPage(() => import('../../pages/Onboarding'), true)
 const cashProgress = 'Saving your opening cash...'
 
 // The backend flag checks business existence only. An active product is also
 // required, including after a reload between the two creation requests.
-export default function SetupGate({ identity, account, verifySetup, page, children, ...screen }) {
+export default function SetupGate({ identity, account, verifySetup, page, children, business, ...screen }) {
+  const t = useTranslation()
   const [records, setRecords] = useState(null)
   const [mode, setMode] = useState('loading')
   const [message, setMessage] = useState('')
@@ -25,7 +28,7 @@ export default function SetupGate({ identity, account, verifySetup, page, childr
     const { signal } = controller
     const timer = setTimeout(async () => {
       try {
-        const saved = await readSetup(owner, signal)
+        const saved = await business.setup()
         if (signal.aborted) return
         setRecords(saved)
         setMode(!required && saved.product ? 'ready' : 'form')
@@ -41,7 +44,7 @@ export default function SetupGate({ identity, account, verifySetup, page, childr
       clearTimeout(timer)
       controller.abort()
     }
-  }, [mode, owner, required])
+  }, [mode, business, required])
 
   useEffect(() => () => request.current?.abort(), [])
 
@@ -77,6 +80,7 @@ export default function SetupGate({ identity, account, verifySetup, page, childr
         setMode('form')
         return
       }
+      business.clear()
       const saved = await submitSetup(answers, owner, signal, report)
       signal.throwIfAborted()
       await verifySetup(signal)
@@ -114,11 +118,11 @@ export default function SetupGate({ identity, account, verifySetup, page, childr
   if (mode === 'ready' && !required) {
     return children(page === 'My Business' && records.business.opening_cash === null && (
       <div className="mt-5 text-center">
-        <p className="mb-3">Opening cash hasn’t been provided.</p>
+        <p className="mb-3">{t("Opening cash hasn’t been provided.")}</p>
         <Button variant="secondary" onClick={() => {
           setMessage('')
           setMode('form')
-        }}>Review opening cash</Button>
+        }}>{t("Review opening cash")}</Button>
       </div>
     ))
   }
@@ -135,15 +139,15 @@ export default function SetupGate({ identity, account, verifySetup, page, childr
       <main className="mx-auto my-auto max-w-md text-center">
         {mode === 'success' ? (
           <div role="status" className="rounded-panel bg-support p-8">
-            <h1 className="text-3xl">Your business is ready!</h1>
+            <h1 className="text-3xl">{t("Your business is ready!")}</h1>
           </div>
         ) : mode === 'error' ? (
           <>
-            <p role="alert" className="mb-5">{message}</p>
-            <Button onClick={() => { setMessage(''); setMode('loading') }}>Try again</Button>
+            <p role="alert" className="mb-5">{t(message)}</p>
+            <Button onClick={() => { setMessage(''); setMode('loading') }}>{t("Try again")}</Button>
           </>
-        ) : <p role="status">Checking your business details…</p>}
-        {mode !== 'success' && <button onClick={screen.onHome} className="mx-auto mt-4 block min-h-12 cursor-pointer font-bold text-action">Back to Home</button>}
+        ) : <p role="status">{t("Checking your business details…")}</p>}
+        {mode !== 'success' && <button onClick={screen.onHome} className="mx-auto mt-4 block min-h-12 cursor-pointer font-bold text-action">{t("Back to Home")}</button>}
       </main>
     </div>
   )

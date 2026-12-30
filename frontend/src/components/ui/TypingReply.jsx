@@ -1,10 +1,13 @@
+import { useTranslation } from '../../i18n/language'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import MessageBubble from './MessageBubble'
 
 export default function TypingReply({ text, onFinish, log }) {
+  const t = useTranslation()
   const [length, setLength] = useState(0)
 
   useEffect(() => {
+    if (!text) return
     let count = 0
     const step = Math.max(1, Math.ceil(text.length / 40))
     function reveal() {
@@ -16,7 +19,7 @@ export default function TypingReply({ text, onFinish, log }) {
       setLength(count)
       timer = setTimeout(reveal, 35)
     }
-    let timer = setTimeout(reveal, 600)
+    let timer = setTimeout(reveal, 0)
     return () => clearTimeout(timer)
   }, [text, onFinish])
 
@@ -30,7 +33,7 @@ export default function TypingReply({ text, onFinish, log }) {
         <span key={index} className="size-2 rounded-full bg-primary motion-safe:animate-pulse"
           style={{ animationDelay: index * 160 + 'ms' }} />
       ))}
-      <span className="ml-2">Sakhi is typing...</span>
+      <span className="ml-2">{t("Sakhi is typing...")}</span>
     </span>
   )
 

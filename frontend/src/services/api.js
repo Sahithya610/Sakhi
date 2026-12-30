@@ -50,11 +50,12 @@ export async function apiRequest(path, options = {}) {
   return result
 }
 
-async function send(path, { method = 'GET', body, signal, timezone }, owner) {
+async function send(path, { method = 'GET', body, signal, timezone, responseType }, owner) {
   const url = getApiBaseUrl() + path
   const headers = {}
   if (timezone) headers['X-Timezone'] = timezone
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const multipart = body instanceof FormData
+  if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json'
   if (owner && method !== 'GET') headers['X-CSRF-Token'] = owner.csrfToken
 
   let response
@@ -66,12 +67,19 @@ async function send(path, { method = 'GET', body, signal, timezone }, owner) {
       cache: 'no-store',
       redirect: 'error',
       headers,
-      body: JSON.stringify(body),
+      body: multipart ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, 'network_error', 'Could not reach the service.')
   }
 
+  if (response.ok && responseType === 'mp3') {
+    if (response.status === 200 && response.headers.get('Content-Type')?.split(';')[0] === 'audio/mpeg') {
+      const audio = await response.blob().catch(() => null)
+      if (audio?.size) return audio
+    }
+    throw new ApiError(response.status, 'invalid_audio', 'Playback was interrupted.')
+  }
   if (response.status === 204) return
   const data = await response.json().catch(() => null)
   if (!response.ok) {

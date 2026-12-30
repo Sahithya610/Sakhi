@@ -1,7 +1,9 @@
+import { useTranslation } from '../../i18n/language'
 import Logo from './Logo'
 import SpeakerControl from './SpeakerControl'
 
-export default function MessageBubble({ id, role, text, speech }) {
+export default function MessageBubble({ id, role, text, speech, children }) {
+  const t = useTranslation()
   const assistant = role === 'assistant'
   const style = assistant
     ? 'rounded-bl-md border border-ink/15 bg-white'
@@ -12,9 +14,10 @@ export default function MessageBubble({ id, role, text, speech }) {
       {assistant && <span aria-hidden="true" className="flex shrink-0 [&_img]:size-8"><Logo iconOnly /></span>}
       <div className={`max-w-[82%] rounded-2xl px-4 py-3 text-ink [overflow-wrap:anywhere] ${style}`}>
         <p className="whitespace-pre-wrap">
-          <span className="sr-only">{assistant ? 'Sakhi' : 'You'}: </span>
+          <span className="sr-only">{t(assistant ? 'Sakhi' : 'You')}: </span>
           {text}
         </p>
+        {children}
         {assistant && speech && <SpeakerControl id={id} text={text} speech={speech} />}
       </div>
     </div>

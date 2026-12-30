@@ -1,0 +1,50 @@
+/* Measure offscreen at a fixed A4 content width, even on mobile. */
+.business-sheet {
+  position: fixed;
+  left: -300mm;
+  top: 0;
+  width: 185mm;
+  visibility: hidden;
+}
+
+.business-record {
+  width: 185mm;
+  margin-inline: auto;
+  color: var(--color-ink);
+  background: white;
+  border-top: 1.5mm solid var(--color-primary);
+  font: 11pt/1.5 var(--font-sans);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.business-record header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4mm;
+  padding-block: 5mm;
+}
+.business-record h1 { font-size: 20pt; line-height: 1.35; }
+.business-record h2 { font-size: 14pt; }
+.business-record section {
+  margin-top: 6mm;
+  padding: 5mm;
+  border: .3mm solid var(--color-accent);
+  border-radius: 5mm;
+  background: var(--color-canvas);
+}
+.business-record section + section {
+  border-color: var(--color-support);
+  background: var(--color-support);
+}
+.business-record dl {
+  margin-top: 3mm;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3mm 6mm;
+}
+.business-record dl > div { border-top: .2mm solid #34463d33; padding-top: 2mm; }
+.business-record dt { font-size: 10pt; }
+.business-record dd { font-size: 13pt; font-weight: 700; }
+.business-record footer { margin-top: 6mm; font-size: 10pt; }
+.business-record footer strong { color: var(--color-action); }
