@@ -83,6 +83,11 @@ def provider(*responses, timeout=13, retries=1, rate_exception=RuntimeError):
         llm, async_client=sdk, timeout_seconds=timeout,
         max_retries=retries, rate_limited_exception=rate_exception,
     )
+    if timeout == 0.02:
+        # These tests exercise transport cancellation with a 20 ms fake
+        # budget. Build the actual schema before starting their timer.
+        schema = instance._response_schema()
+        instance._response_schema = lambda: schema
     return instance, models
 
 
@@ -479,6 +484,83 @@ async def test_timeout_budget_and_cooperative_cancellation():
     with pytest.raises(asyncio.CancelledError):
         await task
     assert cancelled.is_set()
+
+
+@async_test
+async def test_request_timeout_shrinks_on_repair():
+    source = "Spent 25 rupees."
+    async def malformed():
+        await asyncio.sleep(0.015)
+        return SimpleNamespace(text="{")
+
+    instance, models = provider(malformed, response([{
+        "intent": "expense", "stated_total": "25", "evidence": source,
+    }]))
+    await instance.extract(context(source))
+    first, second = (call["config"].http_options.timeout for call in models.calls)
+    assert 0 < second < first <= 13000
+
+
+@async_test
+async def test_result_after_event_loop_pause_is_rejected():
+    # Simulate a resumed event loop before its delayed timeout callback runs.
+    import time
+    source = "Kal 5 pickle jars 500 rupees mein beche."
+    async def late():
+        time.sleep(0.04)
+        return SimpleNamespace(text=response([sale(source, date_reference="Kal")]))
+
+    instance, models = provider(late, timeout=0.02)
+    with pytest.raises(TimeoutError) as caught:
+        await instance.extract(context(source, lang="hi-IN"))
+    assert caught.value.stage == "provider_deadline"
+    assert len(models.calls) == 1
+
+
+@async_test
+async def test_sdk_suppressing_deadline_cancellation_cannot_return_a_batch():
+    source = "Spent 25 rupees."
+    async def suppress():
+        try:
+            await asyncio.sleep(1)
+        except asyncio.CancelledError:
+            return SimpleNamespace(text=response([{
+                "intent": "expense", "stated_total": "25", "evidence": source,
+            }]))
+
+    instance, models = provider(suppress, timeout=0.02)
+    with pytest.raises(TimeoutError):
+        await instance.extract(context(source))
+    assert len(models.calls) == 1
+
+
+@pytest.mark.parametrize("error", [TimeoutError(), httpx.ReadTimeout("private")])
+@async_test
+async def test_sdk_timeout_is_not_retried_as_oserror(error):
+    instance, models = provider(error)
+    with pytest.raises(TimeoutError) as caught:
+        await instance.extract(context("Spent 25 rupees."))
+    assert caught.value.stage == "sdk_timeout"
+    assert len(models.calls) == 1
+
+
+@async_test
+async def test_external_cancellation_wins_over_sdk_return():
+    started = asyncio.Event()
+    async def suppress():
+        started.set()
+        try:
+            await asyncio.sleep(1)
+        except asyncio.CancelledError:
+            return SimpleNamespace(text="{}")
+
+    instance, models = provider(suppress)
+    task = asyncio.create_task(instance.extract(context("Spent 25 rupees.")))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert len(models.calls) == 1
 
 
 @async_test

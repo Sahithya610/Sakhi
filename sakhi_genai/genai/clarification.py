@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from sakhi_genai.genai.output_schemas import ExtractionResult
+from sakhi_genai.genai.language_registry import canonical_language
 from sakhi_genai.genai.validators import ValidationResult, ValidationStatus, validate_extraction
 
 @dataclass(frozen=True)
@@ -59,7 +60,7 @@ def clarify(extraction: ExtractionResult, preferred_language: str | None = None,
         field = ('ambiguous_date' if 'date' in detail else
                  'ambiguous_product' if 'product' in detail or 'item' in detail else
                  'price_basis' if 'price' in detail else 'intent')
-    lang = (preferred_language or extraction.language.value).split('-',1)[0].lower()
+    lang = canonical_language(preferred_language or extraction.language.value)
     questions = BASE.get(lang, BASE['en'])
     return ClarificationResult(result, questions.get(field, questions.get('total_amount', questions['intent'])), field)
 

@@ -7,7 +7,7 @@ from typing import Literal, Protocol
 from uuid import UUID
 
 import anyio
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 from sqlalchemy import select
 
 from app.core.temporal import zone_for
@@ -24,6 +24,8 @@ from app.services.financial import SaleCalculation
 from app.services.ledger import LedgerError
 from app.services.transactions import LedgerService
 from sakhi_genai.genai.activity_provider import ProviderUnsupportedTurn
+from sakhi_genai.genai.language_registry import canonical_language
+from sakhi_genai.genai.confirmation import regional_read_back
 
 TIMEOUT_SECONDS = 15
 MAX_BYTES = 65536
@@ -159,6 +161,7 @@ class Understanding(Contract):
     status: Literal["review_required", "clarification_required", "operations_proposed", "closed"]
     language: str
     drafts: list[DraftResponse]
+    read_backs: dict[UUID, str] = Field(default_factory=dict)
     original_sales: dict[UUID, SaleCalculation]
     clarifications: list[ReviewHelp]
     proposals: list[OperationProposal]
@@ -174,9 +177,32 @@ class Snapshot:
     context: ExtractionContext
 
 
+REVIEW_QUESTIONS = {
+    "hi": {
+        "occurred_at": "लेनदेन किस तारीख को हुआ?", "product_id": "कौन सा उत्पाद और पंजीकृत इकाई सही है?",
+        "quantity": "मात्रा कितनी थी?", "amount": "कुल राशि कितनी थी?",
+        "payment": "पूरी रकम मिली, पूरी उधार है या कुछ रकम मिली?",
+        "partial": "आंशिक भुगतान दर्ज नहीं कर सकते। विवरण गलत हो तो रद्द करके फिर से दर्ज करें।",
+        "conflict": "राशियाँ मेल नहीं खातीं। प्रति इकाई कीमत गलत हो तो रद्द करके फिर से दर्ज करें।",
+        "correction": "सुधार के लिए कौन सा पंजीकृत उत्पाद और इकाई चुनें?",
+    },
+    "kn": {
+        "occurred_at": "ವಹಿವಾಟು ಯಾವ ದಿನಾಂಕದಂದು ನಡೆಯಿತು?", "product_id": "ಯಾವ ಉತ್ಪನ್ನ ಮತ್ತು ನೋಂದಾಯಿತ ಘಟಕ ಸರಿಯಾಗಿದೆ?",
+        "quantity": "ಪ್ರಮಾಣ ಎಷ್ಟು?", "amount": "ಒಟ್ಟು ಮೊತ್ತ ಎಷ್ಟು?",
+        "payment": "ಪೂರ್ಣ ಹಣ ಸಿಕ್ಕಿದೆಯೇ, ಸಂಪೂರ್ಣ ಸಾಲವೇ ಅಥವಾ ಭಾಗಶಃ ಪಾವತಿಯೇ?",
+        "partial": "ಭಾಗಶಃ ಪಾವತಿಯನ್ನು ದಾಖಲಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ. ವಿವರ ತಪ್ಪಿದ್ದರೆ ರದ್ದು ಮಾಡಿ ಮತ್ತೆ ನಮೂದಿಸಿ.",
+        "conflict": "ಮೊತ್ತಗಳು ಹೊಂದಿಕೆಯಾಗುತ್ತಿಲ್ಲ. ಘಟಕದ ಬೆಲೆ ತಪ್ಪಿದ್ದರೆ ರದ್ದು ಮಾಡಿ ಮತ್ತೆ ನಮೂದಿಸಿ.",
+        "correction": "ತಿದ್ದುಪಡಿಗೆ ಯಾವ ನೋಂದಾಯಿತ ಉತ್ಪನ್ನ ಮತ್ತು ಘಟಕವನ್ನು ಆಯ್ಕೆ ಮಾಡಬೇಕು?",
+    },
+}
+
+
 def review(snapshot: Snapshot, drafts: list[DraftResponse], batch: ActivityBatch | None,
            zone: str) -> Understanding:
     activities = batch.activities if batch else []
+    language = canonical_language(snapshot.context.preferred_language)
+    prompts = REVIEW_QUESTIONS.get(language, {})
+    read_backs = {}
     proposals = []
     for activity in activities:
         if not isinstance(activity, OperationProposal):
@@ -189,10 +215,10 @@ def review(snapshot: Snapshot, drafts: list[DraftResponse], batch: ActivityBatch
                    if normalize_product_name(p.name) == product_key and product_key]
         unresolved = list(activity.unresolved)
         if len(matches) != 1:
-            unresolved.append("Clarify which registered product this correction refers to")
+            unresolved.append(prompts.get("correction", "Clarify which registered product this correction refers to"))
         elif (not activity.unit
               or normalize_unit(activity.unit) != normalize_unit(matches[0].unit)):
-            unresolved.append("Clarify the correction unit using the registered product unit")
+            unresolved.append(prompts.get("correction", "Clarify the correction unit using the registered product unit"))
         proposals.append(activity.model_copy(update={"unresolved": unresolved})
                          if unresolved != activity.unresolved else activity)
     facts = [a for a in activities if not isinstance(a, OperationProposal)]
@@ -206,17 +232,31 @@ def review(snapshot: Snapshot, drafts: list[DraftResponse], batch: ActivityBatch
             continue
         questions = list(fact.unresolved) if fact else []
         action = "cancel_and_replace" if questions else "edit"
+        questions.extend(prompts[key] for key in draft.missing_fields if key in prompts)
         if isinstance(fact, SaleActivity):
             if sales[draft.id].unsupported_partial:
-                questions.append("Partial settlement is unsupported. Cancel and replace only if incorrect")
+                questions.append(prompts.get("partial", "Partial settlement is unsupported. Cancel and replace only if incorrect"))
                 action = "cancel_and_replace"
             elif "event_type" in draft.missing_fields:
-                questions.append("Check whether payment was full cash, full credit or partial")
+                questions.append(prompts.get("payment", "Check whether payment was full cash, full credit or partial"))
                 if not fact.unresolved:
                     action = "review_payment"
-            if fact.unit_price is not None and draft.contradictions:
-                questions.append("If the unit price is wrong, cancel and replace this draft")
+            if (prompts or fact.unit_price is not None) and draft.contradictions:
+                questions.append(prompts.get("conflict", "If the unit price is wrong, cancel and replace this draft"))
         if not (questions or draft.missing_fields or draft.contradictions):
+            fields = draft.fields
+            if prompts and fields.event_type in {
+                "cash_sale", "credit_sale", "expense", "production", "credit_repayment",
+                "opening_stock", "gift", "damage",
+            }:
+                product = next((p for key, p in zip(snapshot.product_ids, snapshot.context.products)
+                                if key == fields.product_id), None)
+                if fields.product_id is None or product:
+                    read_backs[draft.id] = regional_read_back(
+                        language, fields.event_type, when=fields.occurred_at, quantity=fields.quantity,
+                        item=product.name if product else None, unit=product.unit if product else None,
+                        amount=fields.amount, each=fact.unit_price if isinstance(fact, SaleActivity) else None,
+                    )
             continue
         item = ReviewHelp(draft_id=draft.id, questions=questions, action=action)
         edited = {key for patch in draft.corrections for key in patch.model_fields_set}
@@ -238,7 +278,7 @@ def review(snapshot: Snapshot, drafts: list[DraftResponse], batch: ActivityBatch
         status = "review_required"
     else:
         status = "operations_proposed" if proposals else "closed"
-    return Understanding(utterance_id=snapshot.source_id, status=status,
+    return Understanding(utterance_id=snapshot.source_id, status=status, read_backs=read_backs,
                          language=batch.language if batch else snapshot.context.preferred_language,
                          drafts=drafts, original_sales=sales, clarifications=help_items, proposals=proposals)
 

@@ -22,6 +22,45 @@ from tests.test_extraction import SALE, STAMP, batch
 CONTEXT = ExtractionContext("Query", "te-IN", STAMP, "UTC", (), None)
 
 
+@pytest.mark.parametrize("locale,unit,today,ambiguous,ask,payment", [
+    ("hi-IN", "जार", "Aaj", "kal", "दर्ज", "उधार"),
+    ("kn-IN", "ಜಾರ್", "ಇವತ್ತು", "ನಾಳೆ", "ದಾಖಲಿಸಲೇ", "ಸಾಲ"),
+])
+def test_localized_adapter_review(locale, unit, today, ambiguous, ask, payment):
+    from decimal import Decimal
+    from app.schemas.events import DraftResponse
+    from app.services.drafts import missing
+    from app.services.extraction import prepare_batch
+    from tests.test_extraction import PRODUCT, SOURCE
+
+    context = ExtractionContext("pickle", locale, STAMP, "UTC", (ProductInfo("Pickle", "jar"),), None)
+    snapshot = Snapshot(uuid4(), SOURCE.id, (PRODUCT.id,), None, 0, context)
+
+    def render(reference, settlement):
+        row = dict(SALE, unit=unit, quantity="2", unit_price="1234567.89", payment=settlement,
+                   date_reference=reference, evidence=f"{reference} 2 {unit} Pickle")
+        activities = ActivityBatch.model_validate({"language": locale, "activities": [row]})
+        result, origins = prepare_batch(activities, SOURCE, [PRODUCT], "UTC")
+        fields = result.drafts[0].fields
+        assert fields.quantity == 2
+        assert fields.amount == (Decimal("2469135.78") if settlement == "credit" else None)
+        assert origins[0]["activity"]["evidence"] == row["evidence"]
+        draft = DraftResponse(id=uuid4(), created_at=STAMP, business_id=snapshot.business_id,
+                              utterance_id=SOURCE.id, status="pending", fields=fields,
+                              provenance={}, corrections=[], missing_fields=missing(fields))
+        return review(snapshot, [draft], activities, "UTC")
+
+    ready = render(today, "credit")
+    text = ready.read_backs[ready.drafts[0].id]
+    assert all(word in text for word in (ask, payment, "Pickle", "2469135.78", "2026-01-01"))
+    unclear = render(ambiguous, "unknown")
+    assert unclear.status == "clarification_required" and not unclear.read_backs
+    assert len(unclear.clarifications[0].questions) == 2
+    assert any(payment in question for question in unclear.clarifications[0].questions)
+    partial = render(today, "partial")
+    assert partial.clarifications[0].action == "cancel_and_replace" and not partial.read_backs
+
+
 @pytest.mark.parametrize("extra", ["owner_id", "activities", "language", "timezone", "original_text"])
 def test_only_pending_reference_is_accepted(extra):
     with pytest.raises(ValidationError):

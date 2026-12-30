@@ -26,7 +26,7 @@ from google.genai import errors, types
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, ValidationError, model_validator
 
-from sakhi_genai.genai.language_registry import LANGUAGES, canonical_language
+from sakhi_genai.genai.language_registry import LANGUAGES, canonical_language, normalize_response, regional_number
 from sakhi_genai.genai.llm_client import LLMClient, _error_category, _gemini_developer_json_schema
 
 # This is the actual backend contract, not a GenAI duplicate. The FastAPI
@@ -124,6 +124,20 @@ class ActivityProviderTimeout(TimeoutError):
     stage = "provider_deadline"
     status_code = None
     sanitized_message = "Integrated GenAI extraction budget exhausted"
+
+
+def _remaining_seconds(deadline: asyncio.Timeout) -> float:
+    """Reject late results even when the timer callback could not run during sleep."""
+    when = deadline.when()
+    if when is None or deadline.expired():
+        raise ActivityProviderTimeout()
+    task = asyncio.current_task()
+    if task and task.cancelling():
+        raise asyncio.CancelledError()
+    remaining = when - asyncio.get_running_loop().time()
+    if remaining <= 0:
+        raise ActivityProviderTimeout()
+    return remaining
 
 
 class ActivityProviderValidationError(ValidationError):
@@ -296,6 +310,7 @@ class ActivityExtractionProvider:
                         repair_error.json_repair_attempted = exc.stage == "json_parsing"
                         raise
                 _validate_serialized_size(batch)
+                _remaining_seconds(deadline)
                 logger.info(
                     "sakhi_genai_extraction stage=complete category=success model=%s "
                     "attempt_count=%d latency_ms=%d http_status=200",
@@ -375,19 +390,29 @@ class ActivityExtractionProvider:
                 # Pause the integrated 13-second clock during benchmark-only
                 # spacing. API, retry backoff, parse and validation stay timed.
                 loop = asyncio.get_running_loop()
-                remaining_before_pacing = max(0.0, (deadline.when() or loop.time()) - loop.time())
+                remaining_before_pacing = _remaining_seconds(deadline)
                 deadline.reschedule(None)
                 try:
                     await self.request_pacer()
                 finally:
                     deadline.reschedule(loop.time() + remaining_before_pacing)
+            # The shared SDK client can have a longer default. Cap every
+            # attempt, including repairs, at the remaining integrated budget.
+            timeout_ms = int(1000 * min(_remaining_seconds(deadline),
+                                        self.llm_client.settings.llm_timeout_seconds))
+            if timeout_ms < 1:  # SDK treats zero as unbounded.
+                raise ActivityProviderTimeout()
+            attempt_config = config.model_copy(update={
+                "http_options": types.HttpOptions(timeout=timeout_ms),
+            })
             try:
                 stats["attempt_count"] += 1
                 response = await self.async_client.models.generate_content(
                     model=self.llm_client.settings.gemini_model,
                     contents=prompt,
-                    config=config,
+                    config=attempt_config,
                 )
+                _remaining_seconds(deadline)
                 raw = getattr(response, "text", None)
                 if not isinstance(raw, str) or not raw.strip():
                     raise _invalid_output("empty structured response", stage="response_parsing")
@@ -422,8 +447,7 @@ class ActivityExtractionProvider:
                 delay = _retry_after_seconds(exc)
                 if delay is None:
                     delay = min(0.5, 0.15 * (2 ** attempt)) + random.uniform(0.0, 0.1)
-                remaining = max(0.0, (deadline.when() or asyncio.get_running_loop().time())
-                                - asyncio.get_running_loop().time())
+                remaining = _remaining_seconds(deadline)
                 if delay + 0.1 >= remaining:
                     if last_status == 429:
                         self._raise_rate_limited(category, last_status)
@@ -431,22 +455,27 @@ class ActivityExtractionProvider:
                 retry_budget[0] -= 1
                 attempt += 1
                 await asyncio.sleep(delay)
+            except ActivityProviderTimeout:
+                raise
+            except (httpx.TimeoutException, TimeoutError):
+                # TimeoutError is an OSError subclass. Do not retry it as a network failure.
+                error = ActivityProviderTimeout()
+                error.stage = "sdk_timeout"
+                raise error from None
             except (httpx.TransportError, ConnectionError, OSError):
                 if retry_budget[0] <= 0:
                     raise ActivityProviderError(
                         "Gemini network request failed.", category="network_error",
                         stage="api_execution",
                     ) from None
-                remaining = max(0.0, (deadline.when() or asyncio.get_running_loop().time())
-                                - asyncio.get_running_loop().time())
+                remaining = _remaining_seconds(deadline)
                 delay = min(0.5, 0.15 * (2 ** attempt)) + random.uniform(0.0, 0.1)
                 if delay + 0.1 >= remaining:
                     raise ActivityProviderTimeout() from None
                 retry_budget[0] -= 1
                 attempt += 1
                 await asyncio.sleep(delay)
-            except TimeoutError:
-                raise
+
     def _raise_rate_limited(self, category: str, status_code: int) -> None:
         exception_type = self.rate_limited_exception
         if exception_type is None:
@@ -498,6 +527,8 @@ For order intent, a question such as "Can I accept an order for 30 jars?" asks f
 
 Every required extraction key must be present. For each key, use the explicitly stated value when known and null when unknown; never omit a required key or replace unknown with zero. Preserve contradictory stated values in their separate fields without choosing or reconciling them. Unsupported settlement details remain facts only and never authorize or execute a transaction. For sale, whenever a founder explicitly states quantity, unit_price, stated_total, payment, paid, or outstanding, include that fact even if another sale field is absent. Keep each amount in its distinct field. Payment is cash, credit, partial, or unknown; never infer payment. Never calculate quantity \u00d7 price, totals, outstanding amounts, balances, or inventory. Preserve explicit zero. Use decimal strings, with no more than 3 fractional quantity digits or 2 fractional money digits; never round a source value. A partial settlement remains payment=partial and is not a cash/credit sale.
 
+Handle Hindi, Kannada, Latin transliteration, Hindi-English and Kannada-English alongside Telugu and English. Keep English tokens and native script unchanged. पाँच/paanch and ಐದು/aidu mean five. Extract only unambiguous numbers as decimal strings. Never guess ranges or approximate values. बेचा/beche and ಮಾರಿದೆ/sell madide mean sale, not proof of payment. पूरा भुगतान मिला/full payment mila or full cash received indicates cash, उधार/udhaar or ಸಾಲಕ್ಕೆ/saalakke indicates credit. Keep partial receipts separate. Preserve आज/aaj, कल/kal, बीता कल, ಇಂದು/ಇವತ್ತು/ivattu, ನಿನ್ನೆ/ninne, ಮೊನ್ನೆ/monne, ನಾಳೆ/naale exactly as date_reference. Bare kal may mean yesterday or tomorrow. Leave date resolution and clarification to backend review. Never turn future plans into completed activities. Ask any necessary unresolved questions in the preferred language.
+
 When the founder explicitly names a product or unit in original_text, populate product_name and unit with the explicit mention for every applicable activity (sale, production, opening_inventory, gift, damage, stock_observation, and order proposals). Preserve the exact product/unit wording from the utterance, including plural or regional-language forms. Return null only when a field was not stated or cannot be grounded. Registered product/unit context can help interpret a mention, but never select a product just because it is the only one listed, never invent a product, and never convert or assume a unit. Do not emit UUIDs.
 
 For a correction, put only facts explicitly stated in the current original_text into structured fields. For example, "Actually 12 bottles, not jars" means quantity=12 and unit="bottles"; do not copy pending quantity, amount, date, payment, or product as newly stated facts. Keep the operation non-executing and retain the correction wording in reference. A pending order mentioned with "recheck", "reassess", or equivalent means order_reassessment, not a new order_check; do not reuse the pending quantity or invent an order ID unless the current utterance itself states a supported reference.
@@ -515,6 +546,10 @@ _FLAT_RESPONSE_INTRO = (
 _FLAT_ACTIVITY_SYSTEM_INSTRUCTION = _ACTIVITY_SYSTEM_INSTRUCTION.replace(
     _LEGACY_RESPONSE_INTRO, _FLAT_RESPONSE_INTRO, 1
 ) + """
+
+Financial grounding: a full-payment statement (ಪೂರ್ಣ ಹಣ ನಗದು ಸಿಕ್ಕಿತು, full payment mila) describes payment status only. Never copy stated_total into paid. Populate paid only for an amount explicitly attached to a receipt or payment. Do not derive zero outstanding.
+
+Kannada-English: a group of goods followed by "X rupees ge maaride" or "X rupees ge credit mele maaride" states the sale total for that group. Use unit_price only for a per-unit cue like each, per jar, prati, ondakke or ಒಂದಕ್ಕೆ. Keep a separate paid amount and baaki (outstanding) verbatim in their own fields. If the price basis is unclear, leave both price fields null and ask whether it is per item or the total in unresolved. In "oil ge X rupees spend madide", ge marks the expense purpose and X is the expense stated_total.
 
 Flat response contract: the response has top-level disposition, language, and activities. Do not wrap activities in a batch object. Every activity uses the same flat object shape, regardless of intent. Include every schema key. For fields that are not stated or do not apply to that intent, return null (unresolved may be null or an explicit list). Keep activities in utterance order. Never choose an intent because it has fewer fields; classify the source meaning first. The flat object is an extraction format only, not a backend transaction payload.
 
@@ -1140,12 +1175,16 @@ def _parse_flat_activity_response(raw: str, source: str, expected_language: str,
     activities = []
     for item in response.activities:
         if item.evidence and item.evidence in source:
-            item = _normalize_flat_number_words(item)
-        if item.intent == "sale" and item.payment in (None, "unknown") and _explicit_full_payment(source):
+            item = _normalize_flat_number_words(item, expected_language)
+        if (item.intent == "sale" and item.payment in (None, "unknown")
+                and item.paid is None and item.outstanding is None
+                and item.evidence and _explicit_full_payment(item.evidence)):
             item = item.model_copy(update={"payment": "cash"})
-        activities.append(
-            _flat_activity_to_backend_model(item).model_dump(mode="json", exclude_unset=True)
-        )
+        validated = _flat_activity_to_backend_model(item)
+        if (expected_language == "kn-IN" and item.evidence and item.evidence in source
+                and len(response.activities) == 1):
+            validated = _ground_kannada_amounts(validated, source)
+        activities.append(validated.model_dump(mode="json", exclude_unset=True))
     backend_response = {
         "disposition": "activity_batch",
         "batch": {"language": expected_language, "activities": activities},
@@ -1157,6 +1196,83 @@ def _parse_flat_activity_response(raw: str, source: str, expected_language: str,
         products,
         response_metadata=response_metadata,
     )
+
+
+_KN_CURRENCY = r"(?:rupees?|rs|roopayi|ರೂಪಾಯಿ)(?![\w\u0c80-\u0cff])"
+_KN_AMOUNT = r"(?P<amount>\d+(?:\.\d{1,2})?|[a-z\u0c80-\u0cff]+(?: (?:nooru|ನೂರು))?)"
+_KN_EXPENSE = re.compile(
+    r"(?:[a-z\u0c80-\u0cff]+ ){1,4}ge ₹?" + _KN_AMOUNT + " " + _KN_CURRENCY
+    + r" (?:spend|spent|kharchu) (?:madide|maadide)"
+)
+_KN_PRICE_QUESTION = "ಈ ಬೆಲೆ ಪ್ರತಿ ಘಟಕಕ್ಕಾ ಅಥವಾ ಒಟ್ಟು ಮಾರಾಟಕ್ಕಾ?"
+
+
+def _kn_amount(match: re.Match) -> Decimal | None:
+    phrase = match["amount"]
+    if re.fullmatch(r"\d+(?:\.\d{1,2})?", phrase):
+        return Decimal(phrase)
+    number = regional_number(phrase, "kn")
+    return Decimal(number) if number is not None else None
+
+
+def _ground_kannada_amounts(activity: BaseModel, source: str) -> BaseModel:
+    """Correct field roles only for a single grounded clause, never compute a price."""
+    text = " ".join(source.casefold().split()).rstrip(".।!")
+    evidence = " ".join(activity.evidence.casefold().split()).rstrip(".।!")
+    if isinstance(activity, BackendMoneyActivity) and activity.intent == "expense":
+        match = _KN_EXPENSE.fullmatch(text)
+        if match and activity.stated_total is None and not activity.unresolved:
+            amount = _kn_amount(match)
+            if amount is not None and text[match.start("amount"):] in evidence:
+                # The remapped batch is validated again with the backend Money type.
+                return activity.model_copy(update={"stated_total": amount})
+        return activity
+    if not isinstance(activity, BackendSaleActivity):
+        return activity
+
+    # Status-only receipt clauses contain no second amount. Never erase a
+    # different value (potential contradiction) or a separately stated receipt.
+    if (activity.payment == "cash" and activity.paid is not None
+            and activity.paid == activity.stated_total
+            and re.search(r"(?:ರೂಪಾಯಿಗೆ|rupees ge) (?:ಮಾರಿದೆ|maaride|sell madide)[, ]+"
+                          r"(?:ಪೂರ್ಣ ಹಣ (?:ನಗದು )?ಸಿಕ್ಕಿತು|full (?:cash|payment) (?:sikkitu|bandide|received))$", text)
+            and not re.search(r"\b(?:paid|advance)\b|ಪಾವತಿ|ಮುಂಗಡ", text)
+            and len(re.findall(r"ರೂಪಾಯಿ|rupees?", text)) == 1):
+        activity = activity.model_copy(update={"paid": None})
+
+    if not activity.unit or activity.unresolved:
+        return activity
+    # Require the price immediately after the stated group. A bare 'ge'
+    # elsewhere (e.g. after an expense purpose) says nothing about price basis.
+    unit = re.escape(activity.unit.casefold())
+    if unit in {"jar", "bottle", "packet", "piece"}:
+        unit += "s?"
+    price = re.search(r"(?<!\S)" + unit + r" ₹?" + _KN_AMOUNT + " " + _KN_CURRENCY, text)
+    if not price or price[0] not in evidence:
+        return activity
+    value = _kn_amount(price)
+    if value is None:
+        return activity
+    suffix = text[price.end():]
+    each = r"(?:each|per (?:unit|item|jar|bottle|packet)|prati|ondakke|ಪ್ರತಿ|ಒಂದಕ್ಕೆ)"
+    per_unit = bool(re.search(r"(?<!\S)" + each + r"(?=$|[\s,])", text))
+    group_sale = re.match(r" ge (?:credit mele )?(?:maaride|maride|sell madide)(?:$|,)", suffix)
+    total = bool((group_sale and not per_unit) or re.search(r"\b(?:total|ottu)\b|ಒಟ್ಟು", text))
+    if re.search(r"\b(?:or|maybe|about|approx|athava)\b|ಅಥವಾ|\?", text):
+        total = per_unit = False
+    # Leave multi-amount clauses to normal validation. Do not overwrite a
+    # conflicting provider value or combine payment amounts.
+    if len(re.findall(r"(?<!\S)" + _KN_CURRENCY, text)) != 1:
+        return activity
+    if ((activity.unit_price is not None and activity.stated_total is not None)
+            or any(v is not None and v != value for v in (activity.unit_price, activity.stated_total))):
+        return activity.model_copy(update={"unresolved": [_KN_PRICE_QUESTION]})
+    if per_unit and not total:
+        return activity.model_copy(update={"unit_price": value, "stated_total": None})
+    if total and not per_unit:
+        return activity.model_copy(update={"unit_price": None, "stated_total": value})
+    return activity.model_copy(update={"unit_price": None, "stated_total": None,
+                                       "unresolved": [_KN_PRICE_QUESTION]})
 
 
 _ENGLISH_ONES = {
@@ -1177,26 +1293,42 @@ _TELUGU_NUMBER_PHRASES = {
 
 def _english_number_words(value: str) -> int | None:
     tokens = value.casefold().replace("-", " ").split()
-    tokens = [token for token in tokens if token != "and"]
-    if not tokens:
+
+    def under_thousand(words):
+        hundreds = 0
+        if len(words) >= 2 and words[1] == "hundred":
+            digit = _ENGLISH_ONES.get(words[0], 0)
+            if not 1 <= digit <= 9:
+                return None
+            hundreds = digit * 100
+            words = words[2:]
+            if not words:
+                return hundreds
+            if words[0] == "and":
+                words = words[1:]
+        if len(words) == 1:
+            tail = _ENGLISH_ONES.get(words[0], _ENGLISH_TENS.get(words[0]))
+            return hundreds + tail if tail is not None else None
+        if len(words) == 2 and words[0] in _ENGLISH_TENS:
+            digit = _ENGLISH_ONES.get(words[1], 0)
+            if 1 <= digit <= 9:
+                return hundreds + _ENGLISH_TENS[words[0]] + digit
         return None
-    total = current = 0
-    for token in tokens:
-        if token in _ENGLISH_ONES:
-            current += _ENGLISH_ONES[token]
-        elif token in _ENGLISH_TENS:
-            current += _ENGLISH_TENS[token]
-        elif token == "hundred" and 1 <= current <= 9:
-            current *= 100
-        elif token == "thousand" and current:
-            total += current * 1000
-            current = 0
-        else:
-            return None
-    return total + current
+
+    if "thousand" not in tokens:
+        return under_thousand(tokens)
+    split = tokens.index("thousand")
+    thousands = under_thousand(tokens[:split])
+    if not thousands:
+        return None
+    rest = tokens[split + 1:]
+    if not rest:
+        return thousands * 1000
+    tail = under_thousand(rest[1:] if rest[0] == "and" else rest)
+    return thousands * 1000 + tail if tail is not None else None
 
 
-def _normalize_flat_number_words(activity: FlatProviderActivity) -> FlatProviderActivity:
+def _normalize_flat_number_words(activity: FlatProviderActivity, language: str) -> FlatProviderActivity:
     """Normalize a numeric word phrase already extracted, without deriving facts."""
     updates: dict[str, str] = {}
     evidence_folded = activity.evidence.casefold()
@@ -1204,11 +1336,13 @@ def _normalize_flat_number_words(activity: FlatProviderActivity) -> FlatProvider
         value = getattr(activity, field_name)
         if not isinstance(value, str) or re.fullmatch(r"\s*\d+(?:\.\d+)?\s*", value):
             continue
-        phrase = " ".join(value.casefold().replace("-", " ").split())
-        if phrase not in evidence_folded:
+        phrase = " ".join(value.casefold().split())
+        if not re.search(r"(?:^|[\s,₹])" + re.escape(phrase) + r"(?=$|[\s.,!?।])", evidence_folded):
             continue
-        number = _TELUGU_NUMBER_PHRASES.get(phrase)
+        number = regional_number(phrase, language)
         if number is None:
+            number = _TELUGU_NUMBER_PHRASES.get(phrase)
+        if number is None and re.fullmatch(r"[a-z]+(?:[ -][a-z]+)*", phrase):
             number = _english_number_words(phrase)
         if number is not None:
             updates[field_name] = str(number)
@@ -1216,9 +1350,13 @@ def _normalize_flat_number_words(activity: FlatProviderActivity) -> FlatProvider
 
 
 def _explicit_full_payment(source: str) -> bool:
+    if re.search(r"(?i)\b(?:not|no|never|nahi|nahin|illa|partial|pending|credit|udhaar|baaki)\b"
+                 r"|नहीं|नही|बाकी|उधार|ಇಲ್ಲ|ಬಾಕಿ|ಸಾಲ|\?", source):
+        return False
     return bool(re.search(
         r"(?iu)\b(?:received|collected|got|paid)\s+(?:the\s+)?full\s+payment\b|"
-        r"\b(?:full\s+payment)\s+(?:was\s+)?(?:received|collected|paid)\b", source,
+        r"\bfull\s+payment\s+(?:(?:was\s+)?(?:received|collected|paid)|mila|bandide)\b|"
+        r"(?:पूरा भुगतान मिला|ಪೂರ್ಣ ಪಾವತಿ ಸಿಕ್ಕಿದೆ)(?=$|[\s.,!।])", source,
     ))
 
 
@@ -1246,6 +1384,7 @@ def _has_currentness_cue(source: str) -> bool:
     cues = (
         "right now", "currently", "just now", "just made", "just sold",
         "ఇప్పుడే", "ఇప్పుడు", "ఇప్పుడిప్పుడే",
+        "अभी", "abhi", "ಈಗ", "ಈಗಷ್ಟೇ", "eegashte",
     )
     return any(cue in text for cue in cues)
 
@@ -1261,14 +1400,9 @@ def _contains_uuid(value: Any) -> bool:
 
 
 def _confirmation_only(source: str) -> bool:
-    normalized = " ".join(source.strip().casefold().rstrip(".!?।,;:").split())
-    explicit = {
-        "yes", "yeah", "y", "confirm", "record it", "అవును", "avunu",
-        "हाँ", "हां", "haan", "han", "ஆம்", "aam", "ಹೌದು", "howdu",
-        "അതെ", "athe", "हो", "होय", "ho", "hoy", "হ্যাঁ", "hya",
-        "હા", "haa", "ਹਾਂ", "haan",
-    }
-    ambiguous = {"okay", "ok", "సరే", "sare", "சரி", "sari", "ठीक है", "theek hai"}
+    normalized = normalize_response(source)
+    explicit = {normalize_response(word) for spec in LANGUAGES.values() for word in spec.affirmative}
+    ambiguous = {"okay", "ok", "ಸರಿ", "जी", "ji", "ठीक है", "theek hai"}
     return normalized in explicit or normalized in ambiguous
 
 

@@ -111,6 +111,7 @@ def test_clarification_answer_provenance_is_kept_separate_from_normalized_value(
 
 @pytest.mark.parametrize("language,correction_text,cancel_text", [
     ("hi", "बदलें राशि को 200", "रद्द"),
+    ("kn-en", "ಬದಲಿಸಿ ಮೊತ್ತ 200", "ರದ್ದು ಮಾಡಿ"),
     ("ta", "திருத்து தொகை 200", "ரத்து"),
 ])
 def test_multilingual_correction_and_cancellation_stay_local(language, correction_text, cancel_text):
@@ -135,4 +136,26 @@ def test_multilingual_correction_and_cancellation_stay_local(language, correctio
     assert cancelled.status == "rejected"
     assert manager.get("f", "s").pending_event is None
     assert not backend.calls
+
+
+@pytest.mark.parametrize("locale,yes,ask", [
+    ("hi-en", "हाँ", "दर्ज"), ("kn-en", "ಹೌದು", "ದಾಖಲಿಸಲೇ"),
+])
+def test_mixed_gate_requires_explicit_current_confirmation(locale, yes, ask):
+    manager = ConversationManager()
+    manager.begin_extraction("f", "s")
+    event = ExtractionResult(intent=Intent.SALE, language=Language.CODE_MIXED,
+                             quantity=2, item="pickle", total_amount=200)
+    c = manager.submit_extraction("f", "s", event)
+    c.preferred_language = canonical_language(locale)
+    gate = ConfirmationService(manager)
+    assert ask in gate.read_back("f", "s")
+    for reply in ["जी", "ji", "ठीक है", "ಸರಿ", "sari", "ok", yes + "?", yes + "…", yes + " maybe"]:
+        assert gate.respond("f", "s", reply).outcome == "clarification_required"
+        with pytest.raises(PermissionError):
+            gate.claim_execution_once("f", "s")
+    assert gate.respond("f", "s", yes).outcome == "confirmed"
+    gate.claim_execution_once("f", "s")
+    with pytest.raises(PermissionError):
+        gate.claim_execution_once("f", "s")
 

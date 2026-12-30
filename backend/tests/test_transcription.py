@@ -88,10 +88,12 @@ def test_guards_and_disabled(cfg):
         assert response.status_code == 503 and not calls
 
 
-@pytest.mark.parametrize("hint", [None, "unknown", "te-IN", "en-IN"])
+@pytest.mark.parametrize("hint", [None, "unknown", "te-IN", "en-IN", "hi-IN", "kn-IN"])
 def test_exact_provider_contract_and_no_business_writes(hint, caplog):
     data = {} if hint is None else {"language_code": hint}
     result = RESULT if hint != "en-IN" else {"transcript": "  12 jars.", "language_code": "en-IN"}
+    if hint in ("hi-IN", "kn-IN"):
+        result = {"language_code": hint, "transcript": "आज pickle jars" if hint == "hi-IN" else "ಇಂದು pickle jars"}
     stream = reply({**result, "private": "ignored"})
     with (browser(config(), stream, media="application/json") as (client, headers, calls),
           patch("app.services.transactions.LedgerService.__init__", side_effect=AssertionError),
@@ -183,7 +185,7 @@ def test_extra_malformed_duplicate_and_oversize():
     # All eight requests must reach multipart validation for the same founder.
     cfg = config(stt_max_audio_bytes=200, stt_requests_per_minute=12)
     with browser(cfg, reply()) as (client, headers, calls):
-        for fields in ({"language_code": "hi-IN"}, {"language_code": ""}, {"owner_id": "private"}):
+        for fields in ({"language_code": "ta-IN"}, {"language_code": ""}, {"owner_id": "private"}):
             assert client.post(URL, headers=headers, files=upload(FRAME), data=fields).status_code == 422
         assert client.post(URL, headers=headers, files=upload(FRAME * 2)).status_code == 422
         assert client.post(URL, headers=headers, files=upload(wav())).status_code == 422
@@ -234,7 +236,7 @@ def test_invalid_provider_envelope(media, data):
     ({**RESULT, "transcript": " "}, "transcription_failed"),
     ({**RESULT, "language_probability": 1.1}, "transcription_failed"),
     ({**RESULT, "language_probability": "0.7"}, "transcription_failed"),
-    ({**RESULT, "language_code": "hi-IN"}, "unsupported_language"),
+    ({**RESULT, "language_code": "ta-IN"}, "unsupported_language"),
     ({**RESULT, "language_code": None}, "language_undetected"),
 ])
 def test_bad_result(data, code):

@@ -1,10 +1,14 @@
 import re
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.common import Contract
 
+
+SpeechLocale = Literal["en-IN", "te-IN", "hi-IN", "kn-IN"]
+SPEECH_LOCALES = get_args(SpeechLocale)
+STT_HINTS = ("unknown", *SPEECH_LOCALES)
 
 # Reject common accidental disclosures. Never redact or rewrite financial values.
 PRIVATE = re.compile(
@@ -18,7 +22,7 @@ PRIVATE = re.compile(
 
 class SpeechRequest(Contract):
     text: str = Field(strict=True, min_length=1, max_length=3500, repr=False)
-    language_code: Literal["te-IN", "en-IN"]
+    language_code: SpeechLocale
 
     @field_validator("text")
     @classmethod
@@ -45,5 +49,5 @@ class ProviderTranscript(BaseModel):
 
 class Transcript(Contract):
     transcript: str = Field(repr=False)
-    language_code: Literal["en-IN", "te-IN"]
+    language_code: SpeechLocale
     language_probability: float | None

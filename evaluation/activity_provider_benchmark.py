@@ -19,6 +19,7 @@ import sys
 import time
 from typing import Any
 
+import httpx
 from google.genai import errors as genai_errors
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +43,7 @@ from sakhi_genai.genai.llm_client import LLMClient  # noqa: E402
 from sakhi_genai.genai.llm_client import _error_category  # noqa: E402
 
 _FINANCIAL_VALUE_FIELDS = ("quantity", "unit_price", "stated_total", "paid", "outstanding", "payment")
+_REGIONAL_DATASETS = {"synthetic_hi_kn_activity_provider": 24, "synthetic_hi_kn_five_case_regression": 5}
 
 
 def _value_presence(mapping: dict[str, Any], field: str) -> str:
@@ -119,6 +121,8 @@ class TimedAsyncClient:
         self.request_events: list[dict[str, Any]] = []
 
     async def generate_content(self, **kwargs: Any) -> Any:
+        options = getattr(kwargs.get("config"), "http_options", None)
+        timeout_ms = getattr(options, "timeout", None)
         started = time.perf_counter()
         status_code = None
         category = None
@@ -132,7 +136,10 @@ class TimedAsyncClient:
                 f" with HTTP {status_code}." if status_code is not None else "."
             )
             raise
-        except TimeoutError:
+        except asyncio.CancelledError:
+            category = "cancelled"
+            raise
+        except (TimeoutError, httpx.TimeoutException):
             category = "timeout"
             message = "Gemini request timed out."
             raise
@@ -148,6 +155,10 @@ class TimedAsyncClient:
                 "category": category,
                 "sanitized_message": message,
                 "latency_ms": latency_ms,
+                "sdk_timeout_ms": timeout_ms,
+                # A large overrun can include a suspended host or blocked loop.
+                # Do not attribute all elapsed time to the remote service.
+                "elapsed_over_budget": timeout_ms is not None and latency_ms > timeout_ms + 1000,
             })
 
 
@@ -320,7 +331,7 @@ def _mean(values: list[float]) -> float | None:
 
 _EXPLICIT_PAYMENT_CUE_RE = re.compile(
     r"(?iu)(?:\b(?:cash|credit|partial|paid|payment|balance|pending|outstanding|"
-    r"udhaar|advance|settled)\b|नकद|उधार|आंशिक|भुगतान|बाकी|"
+    r"udhaar|advance|settled|baaki|saalakke)\b|ನಗದು|ಸಾಲ|ಪಾವತಿ|ಬಾಕಿ|नकद|उधार|आंशिक|भुगतान|बाकी|"
     r"நக|கடன்|பகுதி|செலுத்த|பாக்கி|నగదు|అప్పు|పాక్షిక|చెల్ల|బాకీ)"
 )
 
@@ -360,8 +371,11 @@ async def run(dataset_path: Path, report_path: Path, *,
               provider_path: str = "legacy",
               safe_report: bool = False) -> dict[str, Any]:
     dataset = json.loads(dataset_path.read_text(encoding="utf-8"))
+    if report_path.resolve() == dataset_path.resolve():
+        raise ValueError("Use a separate output path for the benchmark report")
     dataset_type = dataset.get("dataset_type")
     if dataset_type not in {
+        *_REGIONAL_DATASETS,
         "synthetic_unseen_activity_provider_development",
         "synthetic_activity_provider_focused_regression",
         "synthetic_activity_provider_five_case_diagnostic",
@@ -373,7 +387,12 @@ async def run(dataset_path: Path, report_path: Path, *,
     cases = dataset.get("cases")
     if not isinstance(cases, list):
         raise ValueError("dataset cases must be a list")
-    if dataset_type == "synthetic_activity_provider_five_case_diagnostic":
+    if dataset_type in _REGIONAL_DATASETS:
+        count = _REGIONAL_DATASETS[dataset_type]
+        if len(cases) != count or provider_path != "flat":
+            raise ValueError(f"Hindi/Kannada evaluation requires {count} cases and --provider flat")
+        safe_report = True
+    elif dataset_type == "synthetic_activity_provider_five_case_diagnostic":
         if len(cases) != 5:
             raise ValueError("five-case diagnostic dataset must contain exactly five cases")
     elif dataset_type == "synthetic_activity_provider_nine_case_demo_diagnostic":
@@ -401,6 +420,8 @@ async def run(dataset_path: Path, report_path: Path, *,
     cases = cases[:max_cases]
 
     settings = Settings.from_env()
+    if dataset_type in _REGIONAL_DATASETS and settings.gemini_model != "gemini-3.5-flash-lite":
+        raise ValueError("Set GEMINI_MODEL=gemini-3.5-flash-lite before regional evaluation")
     llm_client = LLMClient(settings)
     timed_client = TimedAsyncClient(llm_client.client.aio)
     request_gate = _RequestRateGate(requests_per_minute)
@@ -463,10 +484,10 @@ async def run(dataset_path: Path, report_path: Path, *,
                 failure_stage = getattr(exc, "stage", "api_execution")
                 sanitized_message = getattr(exc, "sanitized_message",
                                             "Gemini rate limit or quota restriction.")
-            except TimeoutError:
+            except TimeoutError as exc:
                 error = "timeout"
                 provider_outcome = "timeout"
-                failure_stage = "provider_deadline"
+                failure_stage = "sdk_timeout" if getattr(exc, "stage", None) == "sdk_timeout" else "provider_deadline"
                 sanitized_message = "Integrated GenAI extraction budget exhausted."
             except ActivityProviderError as exc:
                 error = exc.category
@@ -512,7 +533,10 @@ async def run(dataset_path: Path, report_path: Path, *,
                 "end_to_end_latency_ms": (time.perf_counter() - started) * 1000,
                 "metrics": metrics,
             }
-            if not safe_report:
+            if safe_report:
+                row.pop("diagnostic")
+                row.pop("sanitized_message")
+            else:
                 row["actual"] = result.model_dump(mode="json", exclude_unset=True) if result is not None else None
             rows.append(row)
             checkpoint(complete=False)

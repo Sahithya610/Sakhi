@@ -1,0 +1,678 @@
+{
+  "dataset_type": "synthetic_hi_kn_activity_provider",
+  "cases": [
+    {
+      "id": "hi_cash",
+      "group": "hi",
+      "language": "hi-IN",
+      "input": "आज पाँच जार अचार 500 रुपये में बेचा, पूरा भुगतान मिला।",
+      "products": [
+        {
+          "name": "अचार",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "आज",
+            "evidence": "आज पाँच जार अचार 500 रुपये में बेचा, पूरा भुगतान मिला।",
+            "product_name": "अचार",
+            "unit": "जार",
+            "quantity": "5",
+            "stated_total": "500.00",
+            "payment": "cash"
+          }
+        ],
+        "clarification_required": false
+      }
+    },
+    {
+      "id": "hi_credit",
+      "group": "hi",
+      "language": "hi-IN",
+      "input": "आज दो जार अचार 200 रुपये में उधार बेचे।",
+      "products": [
+        {
+          "name": "अचार",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "आज",
+            "evidence": "आज दो जार अचार 200 रुपये में उधार बेचे।",
+            "product_name": "अचार",
+            "unit": "जार",
+            "quantity": "2",
+            "stated_total": "200.00",
+            "payment": "credit"
+          }
+        ],
+        "clarification_required": false
+      }
+    },
+    {
+      "id": "hi_expense",
+      "group": "hi",
+      "language": "hi-IN",
+      "input": "Aaj tel par 50 rupaye kharch kiye.",
+      "products": [
+        {
+          "name": "अचार",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "expense",
+            "date_reference": "Aaj",
+            "evidence": "Aaj tel par 50 rupaye kharch kiye.",
+            "stated_total": "50.00"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hi_production",
+      "group": "hi",
+      "language": "hi-IN",
+      "input": "आज तीन जार अचार बनाया।",
+      "products": [
+        {
+          "name": "अचार",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "production",
+            "date_reference": "आज",
+            "evidence": "आज तीन जार अचार बनाया।",
+            "product_name": "अचार",
+            "unit": "जार",
+            "quantity": "3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hi_partial",
+      "group": "hi",
+      "language": "hi-IN",
+      "input": "आज दो जार अचार 200 रुपये में बेचे, 80 मिले, 120 बाकी हैं।",
+      "products": [
+        {
+          "name": "अचार",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "आज",
+            "evidence": "आज दो जार अचार 200 रुपये में बेचे, 80 मिले, 120 बाकी हैं।",
+            "product_name": "अचार",
+            "unit": "जार",
+            "quantity": "2",
+            "stated_total": "200.00",
+            "payment": "partial",
+            "paid": "80.00",
+            "outstanding": "120.00"
+          }
+        ],
+        "clarification_required": true
+      }
+    },
+    {
+      "id": "hi_unknown",
+      "group": "hi",
+      "language": "hi-IN",
+      "input": "कल पाँच जार अचार 500 रुपये में बेचा।",
+      "products": [
+        {
+          "name": "अचार",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "कल",
+            "evidence": "कल पाँच जार अचार 500 रुपये में बेचा।",
+            "product_name": "अचार",
+            "unit": "जार",
+            "quantity": "5",
+            "stated_total": "500.00",
+            "payment": "unknown"
+          }
+        ],
+        "clarification_required": true
+      }
+    },
+    {
+      "id": "kn_cash",
+      "group": "kn",
+      "language": "kn-IN",
+      "input": "ಇಂದು ಐದು ಜಾರ್ ಉಪ್ಪಿನಕಾಯಿ 500 ರೂಪಾಯಿಗೆ ಮಾರಿದೆ, ಪೂರ್ಣ ಹಣ ನಗದು ಸಿಕ್ಕಿತು.",
+      "products": [
+        {
+          "name": "ಉಪ್ಪಿನಕಾಯಿ",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "ಇಂದು",
+            "evidence": "ಇಂದು ಐದು ಜಾರ್ ಉಪ್ಪಿನಕಾಯಿ 500 ರೂಪಾಯಿಗೆ ಮಾರಿದೆ, ಪೂರ್ಣ ಹಣ ನಗದು ಸಿಕ್ಕಿತು.",
+            "product_name": "ಉಪ್ಪಿನಕಾಯಿ",
+            "unit": "ಜಾರ್",
+            "quantity": "5",
+            "stated_total": "500.00",
+            "payment": "cash"
+          }
+        ],
+        "clarification_required": false
+      }
+    },
+    {
+      "id": "kn_credit",
+      "group": "kn",
+      "language": "kn-IN",
+      "input": "ನಿನ್ನೆ ಎರಡು ಜಾರ್ ಉಪ್ಪಿನಕಾಯಿ 200 ರೂಪಾಯಿಗೆ ಸಾಲಕ್ಕೆ ಮಾರಿದೆ.",
+      "products": [
+        {
+          "name": "ಉಪ್ಪಿನಕಾಯಿ",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "ನಿನ್ನೆ",
+            "evidence": "ನಿನ್ನೆ ಎರಡು ಜಾರ್ ಉಪ್ಪಿನಕಾಯಿ 200 ರೂಪಾಯಿಗೆ ಸಾಲಕ್ಕೆ ಮಾರಿದೆ.",
+            "product_name": "ಉಪ್ಪಿನಕಾಯಿ",
+            "unit": "ಜಾರ್",
+            "quantity": "2",
+            "stated_total": "200.00",
+            "payment": "credit"
+          }
+        ],
+        "clarification_required": false
+      }
+    },
+    {
+      "id": "kn_expense",
+      "group": "kn",
+      "language": "kn-IN",
+      "input": "Monne ennege 50 roopayi kharchu madide.",
+      "products": [
+        {
+          "name": "ಉಪ್ಪಿನಕಾಯಿ",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "expense",
+            "date_reference": "Monne",
+            "evidence": "Monne ennege 50 roopayi kharchu madide.",
+            "stated_total": "50.00"
+          }
+        ]
+      }
+    },
+    {
+      "id": "kn_production",
+      "group": "kn",
+      "language": "kn-IN",
+      "input": "ಇವತ್ತು ಮೂರು ಜಾರ್ ಉಪ್ಪಿನಕಾಯಿ ತಯಾರಿಸಿದೆ.",
+      "products": [
+        {
+          "name": "ಉಪ್ಪಿನಕಾಯಿ",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "production",
+            "date_reference": "ಇವತ್ತು",
+            "evidence": "ಇವತ್ತು ಮೂರು ಜಾರ್ ಉಪ್ಪಿನಕಾಯಿ ತಯಾರಿಸಿದೆ.",
+            "product_name": "ಉಪ್ಪಿನಕಾಯಿ",
+            "unit": "ಜಾರ್",
+            "quantity": "3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "kn_partial",
+      "group": "kn",
+      "language": "kn-IN",
+      "input": "ಇಂದು ಎರಡು ಜಾರ್ ಉಪ್ಪಿನಕಾಯಿ 200 ರೂಪಾಯಿಗೆ ಮಾರಿದೆ, 80 ಸಿಕ್ಕಿತು, 120 ಬಾಕಿ.",
+      "products": [
+        {
+          "name": "ಉಪ್ಪಿನಕಾಯಿ",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "ಇಂದು",
+            "evidence": "ಇಂದು ಎರಡು ಜಾರ್ ಉಪ್ಪಿನಕಾಯಿ 200 ರೂಪಾಯಿಗೆ ಮಾರಿದೆ, 80 ಸಿಕ್ಕಿತು, 120 ಬಾಕಿ.",
+            "product_name": "ಉಪ್ಪಿನಕಾಯಿ",
+            "unit": "ಜಾರ್",
+            "quantity": "2",
+            "stated_total": "200.00",
+            "payment": "partial",
+            "paid": "80.00",
+            "outstanding": "120.00"
+          }
+        ],
+        "clarification_required": true
+      }
+    },
+    {
+      "id": "kn_unknown",
+      "group": "kn",
+      "language": "kn-IN",
+      "input": "ನಿನ್ನೆ ಐದು ಜಾರ್ ಉಪ್ಪಿನಕಾಯಿ 500 ರೂಪಾಯಿಗೆ ಮಾರಿದೆ.",
+      "products": [
+        {
+          "name": "ಉಪ್ಪಿನಕಾಯಿ",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "ನಿನ್ನೆ",
+            "evidence": "ನಿನ್ನೆ ಐದು ಜಾರ್ ಉಪ್ಪಿನಕಾಯಿ 500 ರೂಪಾಯಿಗೆ ಮಾರಿದೆ.",
+            "product_name": "ಉಪ್ಪಿನಕಾಯಿ",
+            "unit": "ಜಾರ್",
+            "quantity": "5",
+            "stated_total": "500.00",
+            "payment": "unknown"
+          }
+        ],
+        "clarification_required": true
+      }
+    },
+    {
+      "id": "hi_en_cash",
+      "group": "hi_en",
+      "language": "hi-IN",
+      "input": "Aaj 5 pickle jars 500 rupees mein beche, full payment mila.",
+      "products": [
+        {
+          "name": "pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "Aaj",
+            "evidence": "Aaj 5 pickle jars 500 rupees mein beche, full payment mila.",
+            "product_name": "pickle",
+            "unit": "jars",
+            "quantity": "5",
+            "stated_total": "500.00",
+            "payment": "cash"
+          }
+        ],
+        "clarification_required": false
+      }
+    },
+    {
+      "id": "hi_en_credit",
+      "group": "hi_en",
+      "language": "hi-IN",
+      "input": "Aaj do pickle jars 200 rupees mein udhaar beche.",
+      "products": [
+        {
+          "name": "pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "Aaj",
+            "evidence": "Aaj do pickle jars 200 rupees mein udhaar beche.",
+            "product_name": "pickle",
+            "unit": "jars",
+            "quantity": "2",
+            "stated_total": "200.00",
+            "payment": "credit"
+          }
+        ],
+        "clarification_required": false
+      }
+    },
+    {
+      "id": "hi_en_expense",
+      "group": "hi_en",
+      "language": "hi-IN",
+      "input": "Aaj oil par 50 rupees spend kiye.",
+      "products": [
+        {
+          "name": "pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "expense",
+            "date_reference": "Aaj",
+            "evidence": "Aaj oil par 50 rupees spend kiye.",
+            "stated_total": "50.00"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hi_en_production",
+      "group": "hi_en",
+      "language": "hi-IN",
+      "input": "Aaj teen pickle jars banaye.",
+      "products": [
+        {
+          "name": "pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "production",
+            "date_reference": "Aaj",
+            "evidence": "Aaj teen pickle jars banaye.",
+            "product_name": "pickle",
+            "unit": "jars",
+            "quantity": "3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hi_en_partial",
+      "group": "hi_en",
+      "language": "hi-IN",
+      "input": "Aaj 2 pickle jars 200 rupees mein beche, 80 paid, 120 baaki.",
+      "products": [
+        {
+          "name": "pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "Aaj",
+            "evidence": "Aaj 2 pickle jars 200 rupees mein beche, 80 paid, 120 baaki.",
+            "product_name": "pickle",
+            "unit": "jars",
+            "quantity": "2",
+            "stated_total": "200.00",
+            "payment": "partial",
+            "paid": "80.00",
+            "outstanding": "120.00"
+          }
+        ],
+        "clarification_required": true
+      }
+    },
+    {
+      "id": "hi_en_unknown",
+      "group": "hi_en",
+      "language": "hi-IN",
+      "input": "Kal 5 pickle jars 500 rupees mein beche.",
+      "products": [
+        {
+          "name": "pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "Kal",
+            "evidence": "Kal 5 pickle jars 500 rupees mein beche.",
+            "product_name": "pickle",
+            "unit": "jars",
+            "quantity": "5",
+            "stated_total": "500.00",
+            "payment": "unknown"
+          }
+        ],
+        "clarification_required": true
+      }
+    },
+    {
+      "id": "kn_en_cash",
+      "group": "kn_en",
+      "language": "kn-IN",
+      "input": "Ivattu 5 pickle jars 500 rupees ge sell madide, 500 rupees cash bandide.",
+      "products": [
+        {
+          "name": "pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "Ivattu",
+            "evidence": "Ivattu 5 pickle jars 500 rupees ge sell madide, 500 rupees cash bandide.",
+            "product_name": "pickle",
+            "unit": "jars",
+            "quantity": "5",
+            "stated_total": "500.00",
+            "payment": "cash",
+            "paid": "500.00"
+          }
+        ],
+        "clarification_required": false
+      }
+    },
+    {
+      "id": "kn_en_credit",
+      "group": "kn_en",
+      "language": "kn-IN",
+      "input": "Ninne eradu pickle jars 200 rupees ge credit mele maaride.",
+      "products": [
+        {
+          "name": "pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "Ninne",
+            "evidence": "Ninne eradu pickle jars 200 rupees ge credit mele maaride.",
+            "product_name": "pickle",
+            "unit": "jars",
+            "quantity": "2",
+            "stated_total": "200.00",
+            "payment": "credit"
+          }
+        ],
+        "clarification_required": false
+      }
+    },
+    {
+      "id": "kn_en_expense",
+      "group": "kn_en",
+      "language": "kn-IN",
+      "input": "Monne oil ge 50 rupees spend madide.",
+      "products": [
+        {
+          "name": "pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "expense",
+            "date_reference": "Monne",
+            "evidence": "Monne oil ge 50 rupees spend madide.",
+            "stated_total": "50.00"
+          }
+        ]
+      }
+    },
+    {
+      "id": "kn_en_production",
+      "group": "kn_en",
+      "language": "kn-IN",
+      "input": "Ivattu mooru pickle jars ready madide.",
+      "products": [
+        {
+          "name": "pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "production",
+            "date_reference": "Ivattu",
+            "evidence": "Ivattu mooru pickle jars ready madide.",
+            "product_name": "pickle",
+            "unit": "jars",
+            "quantity": "3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "kn_en_partial",
+      "group": "kn_en",
+      "language": "kn-IN",
+      "input": "Ivattu 2 pickle jars 200 rupees ge maaride, 80 paid, 120 baaki.",
+      "products": [
+        {
+          "name": "pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "Ivattu",
+            "evidence": "Ivattu 2 pickle jars 200 rupees ge maaride, 80 paid, 120 baaki.",
+            "product_name": "pickle",
+            "unit": "jars",
+            "quantity": "2",
+            "stated_total": "200.00",
+            "payment": "partial",
+            "paid": "80.00",
+            "outstanding": "120.00"
+          }
+        ],
+        "clarification_required": true
+      }
+    },
+    {
+      "id": "kn_en_unknown",
+      "group": "kn_en",
+      "language": "kn-IN",
+      "input": "Ninne 5 pickle jars 500 rupees ge maaride.",
+      "products": [
+        {
+          "name": "pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "date_reference": "Ninne",
+            "evidence": "Ninne 5 pickle jars 500 rupees ge maaride.",
+            "product_name": "pickle",
+            "unit": "jars",
+            "quantity": "5",
+            "stated_total": "500.00",
+            "payment": "unknown"
+          }
+        ],
+        "clarification_required": true
+      }
+    }
+  ]
+}

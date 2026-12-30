@@ -137,7 +137,7 @@ The FastAPI lifespan creates one `FlatActivityExtractionProvider` and one `LLMCl
 | Variable | Default | Behavior |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | unset | Optional for this lifecycle phase; absent means provider disabled |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Non-empty model name |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | See the [multilingual handover](../docs/multilingual_hi_kn.md) |
 | `LLM_TEMPERATURE` | `0.1` | Inclusive range 0 through 2 |
 | `LLM_MAX_OUTPUT_TOKENS` | `2048` | Positive integer |
 | `LLM_TIMEOUT_SECONDS` | `30` | Positive seconds; SDK HTTP timeout is set in milliseconds |

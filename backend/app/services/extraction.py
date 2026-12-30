@@ -29,6 +29,10 @@ UNIT_ALIASES = {
     "kilogram": "kilogram", "kilograms": "kilogram", "kg": "kilogram",
     "gram": "gram", "grams": "gram", "g": "gram",
     "litre": "litre", "litres": "litre", "liter": "litre", "liters": "litre",
+    "जार": "jar", "जारों": "jar", "ಜಾರ್": "jar", "ಜಾರ್‌ಗಳು": "jar", "ಜಾರ್ಗಳು": "jar",
+    "बोतल": "bottle", "बोतलें": "bottle", "ಬಾಟಲಿ": "bottle", "ಬಾಟಲಿಗಳು": "bottle",
+    "पैकेट": "packet", "ಪ್ಯಾಕೆಟ್": "packet", "किलो": "kilogram", "ಕಿಲೋ": "kilogram",
+    "ग्राम": "gram", "ಗ್ರಾಂ": "gram", "लीटर": "litre", "ಲೀಟರ್": "litre",
     # Explicit Telugu forms observed in the synthetic MVP extraction data.
     "జార్": "jar", "జార్లు": "jar", "జార్లను": "jar",
     "సీసా": "bottle", "సీసాలు": "bottle",
@@ -53,6 +57,9 @@ def normalize_unit(value: str) -> str:
 
 
 RELATIVE_DAYS = {"today": 0, "yesterday": 1, "day before yesterday": 2,
+                 "आज": 0, "aaj": 0, "बीता कल": 1, "बीते कल": 1, "beeta kal": 1,
+                 "ಇಂದು": 0, "ಇವತ್ತು": 0, "indu": 0, "ivattu": 0, "ivaththu": 0,
+                 "ನಿನ್ನೆ": 1, "ninne": 1, "ಮೊನ್ನೆ": 2, "monne": 2,
                  "ఈరోజు": 0, "నేడు": 0, "నిన్న": 1, "మొన్న": 2}
 
 

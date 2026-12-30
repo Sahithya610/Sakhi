@@ -55,8 +55,8 @@ def live_preflight():
     genai_settings = GenAISettings.from_env(require_api_key=False)
     if not genai_settings.gemini_api_key:
         pytest.fail("Live smoke preflight failed: Gemini credentials are not configured")
-    if genai_settings.gemini_model != "gemini-2.5-flash":
-        pytest.fail("Live smoke preflight failed: configured model is not gemini-2.5-flash")
+    if genai_settings.gemini_model != "gemini-3.5-flash-lite":
+        pytest.fail("Live smoke preflight failed: configured model is not gemini-3.5-flash-lite")
 
     from app.core.config import Settings as BackendSettings
 
@@ -105,7 +105,7 @@ def live_authenticated_business(live_report_path, cfg, writers):
             pytest.fail("Live smoke preflight failed: app-scoped GenAI provider is unavailable")
         if not isinstance(provider, FlatActivityExtractionProvider):
             pytest.fail("Live smoke preflight failed: app-scoped provider is not the flat provider")
-        if provider.llm_client.settings.gemini_model != "gemini-2.5-flash":
+        if provider.llm_client.settings.gemini_model != "gemini-3.5-flash-lite":
             pytest.fail("Live smoke preflight failed: app-scoped provider model does not match configuration")
         if provider.timeout_seconds > 13 or provider.max_retries > 1:
             pytest.fail("Live smoke preflight failed: integrated timeout/retry limits changed")

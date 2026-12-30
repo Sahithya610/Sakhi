@@ -105,7 +105,7 @@ def test_session_origin_csrf_and_validation():
             assert client.post(URL, json=BODY, headers={**headers, **change}).status_code == 403
         for change in ({"text": " "}, {"text": 12}, {"text": "x" * 1001}, {"text": "x" * 20000},
                        {"text": "+91 98765 43210"}, {"text": str(uuid4())}, {"text": "OTP 123456"},
-                       {"language_code": "hi-IN"}, {"user_id": str(uuid4())}, {"model": "other"},
+                       {"language_code": "ta-IN"}, {"user_id": str(uuid4())}, {"model": "other"},
                        {"speaker": "other"}, {"api_key": KEY}, {"url": "https://wrong.example"},
                        {TEXT: KEY}):
             result = client.post(URL, json={**BODY, **change}, headers=headers)
@@ -129,6 +129,7 @@ def test_connect_failure(failure, status):
 
 
 @pytest.mark.parametrize("text,language", [
+    ("आज 5 jars", "hi-IN"), ("ಇಂದು 5 jars", "kn-IN"),
     (TEXT, "te-IN"), ("మీకు నమస్కారం", "te-IN"), ("  You have 12 jars. ₹1,490.00  ", "en-IN"),
 ])
 def test_exact_payload_and_stream(text, language, caplog):

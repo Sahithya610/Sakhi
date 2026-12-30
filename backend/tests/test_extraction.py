@@ -17,6 +17,17 @@ JARS = dict(product_name="Pickle", unit="jar", date_reference="yesterday")
 SALE = dict(**JARS, intent="sale", quantity=12, unit_price=130, payment="cash")
 
 
+@pytest.mark.parametrize("reference,expected", [
+    ("कल", None), ("Kal", None), ("ನಾಳೆ", None), ("naale", None),
+    ("बीता कल", date(2025, 12, 31)), ("आज", date(2026, 1, 1)),
+    ("ಇಂದು", date(2026, 1, 1)), ("Ivattu", date(2026, 1, 1)),
+    ("ನಿನ್ನೆ", date(2025, 12, 31)), ("Ninne", date(2025, 12, 31)),
+    ("ಮೊನ್ನೆ", date(2025, 12, 30)), ("Monne", date(2025, 12, 30)),
+])
+def test_regional_dates(reference, expected):
+    assert resolve_time(reference, STAMP, "Asia/Kolkata") == expected
+
+
 def batch(*activities):
     return {"language": "te-IN", "activities": list(activities)}
 
