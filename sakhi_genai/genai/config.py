@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 @dataclass(frozen=True)
 class Settings:
     gemini_api_key: str
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     llm_temperature: float = 0.1
     llm_max_output_tokens: int = 2048
     llm_timeout_seconds: float = 30.0
@@ -21,7 +21,7 @@ class Settings:
         key = os.getenv("GEMINI_API_KEY", "").strip()
         if require_api_key and not key:
             raise ValueError("GEMINI_API_KEY is required. Set it in your environment or .env file.")
-        model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+        model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
         if not model:
             raise ValueError("GEMINI_MODEL must not be empty.")
         try:

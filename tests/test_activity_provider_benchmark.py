@@ -153,8 +153,10 @@ def test_single_telugu_credit_diagnostic_is_an_exact_utf8_case_copy():
                                   "activities": case["expected"]["activities"]})
 
 
-@pytest.mark.parametrize("dataset_path", [NINE_CASE_DATASET, SINGLE_CASE_DATASET],
-                         ids=["nine_case", "single_case"])
+@pytest.mark.parametrize("dataset_path", [NINE_CASE_DATASET, SINGLE_CASE_DATASET,
+                                         DATASET.with_name("activity_provider_hi_kn.json"),
+                                         DATASET.with_name("activity_provider_hi_kn_five.json")],
+                         ids=["nine_case", "single_case", "hi_kn", "hi_kn_five"])
 def test_safe_live_report_omits_utterances_and_model_output(tmp_path, monkeypatch, dataset_path):
     class FakeClient:
         def __init__(self, settings):
@@ -169,21 +171,38 @@ def test_safe_live_report_omits_utterances_and_model_output(tmp_path, monkeypatc
             raise ProviderUnsupportedTurn("private text must not be serialized")
 
     monkeypatch.setattr(live_benchmark, "Settings", SimpleNamespace(from_env=lambda: SimpleNamespace(
-        gemini_model="gemini-test-no-request", llm_temperature=0.1)))
+        gemini_model="gemini-3.5-flash-lite", llm_temperature=0.1)))
     monkeypatch.setattr(live_benchmark, "LLMClient", FakeClient)
     monkeypatch.setattr(live_benchmark, "FlatActivityExtractionProvider", UnsupportedProvider)
     report_path = tmp_path / "safe-report.json"
     report = asyncio.run(live_benchmark.run(
         dataset_path, report_path, requests_per_minute=1000,
-        provider_path="flat", safe_report=True,
+        provider_path="flat", safe_report="hi_kn" not in dataset_path.name,
     ))
     saved_text = report_path.read_text(encoding="utf-8")
     assert report["safe_report"] is True
     assert len(report["cases"]) == len(json.loads(dataset_path.read_text(encoding="utf-8"))["cases"])
     assert all("actual" not in case for case in report["cases"])
     assert "Yesterday, I sold five jars" not in saved_text
+    assert "पाँच जार" not in saved_text and "ಐದು ಜಾರ್" not in saved_text
     assert "private text must not be serialized" not in saved_text
-    assert "gemini-test-no-request" in saved_text
+    assert "gemini-3.5-flash-lite" in saved_text
+
+
+def test_attempt_timing_flags_suspension_scale_overrun(monkeypatch):
+    async def cancelled(**kwargs):
+        raise asyncio.CancelledError()
+
+    ticks = iter([0.0, 1822.049])
+    monkeypatch.setattr(live_benchmark, "time", SimpleNamespace(perf_counter=lambda: next(ticks)))
+    client = live_benchmark.TimedAsyncClient(SimpleNamespace(models=SimpleNamespace(generate_content=cancelled)))
+    config = SimpleNamespace(http_options=SimpleNamespace(timeout=12998))
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(client.generate_content(config=config, contents="private"))
+    event, = client.request_events
+    assert event["category"] == "cancelled"
+    assert event["sdk_timeout_ms"] == 12998 and event["elapsed_over_budget"]
+    assert "private" not in json.dumps(event)
 
 
 def test_expected_supported_payloads_validate_against_actual_backend_schema():

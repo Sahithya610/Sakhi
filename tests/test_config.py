@@ -4,11 +4,12 @@ from sakhi_genai.genai.config import Settings
 
 
 def test_defaults(monkeypatch):
+    monkeypatch.setattr("sakhi_genai.genai.config.load_dotenv", lambda: None)
     monkeypatch.setenv("GEMINI_API_KEY", "key")
     for name in ("GEMINI_MODEL", "LLM_TEMPERATURE", "LLM_MAX_OUTPUT_TOKENS", "LLM_TIMEOUT_SECONDS", "LLM_MAX_RETRIES"):
         monkeypatch.delenv(name, raising=False)
     settings = Settings.from_env()
-    assert settings.gemini_model == "gemini-2.5-flash"
+    assert settings.gemini_model == "gemini-3.5-flash-lite"
     assert settings.llm_temperature == 0.1
     assert settings.llm_max_output_tokens == 2048
 

@@ -1,0 +1,458 @@
+{
+  "dataset_type": "synthetic_activity_provider_nine_case_demo_diagnostic",
+  "provider_path": "flat",
+  "safe_report": true,
+  "model": "gemini-3.5-flash-lite",
+  "temperature": 0.1,
+  "completed_cases": 9,
+  "case_count": 9,
+  "complete": true,
+  "stopped_reason": null,
+  "requests_per_minute_cap": 5.0,
+  "successful_provider_cases": 9,
+  "failed_provider_cases": 0,
+  "completion_rate": 1.0,
+  "retry_count": 3,
+  "timeout_rate": 0.0,
+  "cases_with_retries_rate": 0.3333333333333333,
+  "mean_api_latency_ms": 2191.0304583531492,
+  "mean_end_to_end_latency_ms": 14831.048366678362,
+  "metrics": {
+    "json_parse_valid": 1.0,
+    "backend_schema_valid": 1.0,
+    "schema_valid": 1.0,
+    "required_key_completeness": 1.0,
+    "product_unit_completeness": 1.0,
+    "financial_field_completeness": 1.0,
+    "evidence_grounded": 1.0,
+    "overall_provider_accepted": 1.0,
+    "route_correct": 1.0,
+    "intent_correct": 1.0,
+    "financial_correct": 0.6444444444444444,
+    "product_unit_correct": 1.0,
+    "payment_correct": 1.0,
+    "temporal_correct": 1.0,
+    "clarification_need_correct": 1.0,
+    "clarification_correction_correct": null
+  },
+  "cases": [
+    {
+      "case_id": "demo_sale_en_words_full_yesterday",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 0.016200006939470768,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        2095.7383000059053
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 2095.7383000059053
+        }
+      ],
+      "end_to_end_latency_ms": 2121.2977999821305,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": 1.0,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 0.8,
+        "product_unit_correct": 1.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": 1.0,
+        "clarification_correction_correct": null
+      }
+    },
+    {
+      "case_id": "demo_production_en_today",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 9889.671099954285,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1552.8405000222847
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1552.8405000222847
+        }
+      ],
+      "end_to_end_latency_ms": 11445.294299977832,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": 1.0,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": 1.0,
+        "payment_correct": null,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": null,
+        "clarification_correction_correct": null
+      }
+    },
+    {
+      "case_id": "demo_expense_en_words_yesterday",
+      "language": "en-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10440.959800034761,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        2919.2512000445276
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 2919.2512000445276
+        }
+      ],
+      "end_to_end_latency_ms": 13363.885500002652,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": null,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 0.0,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": null,
+        "clarification_correction_correct": null
+      }
+    },
+    {
+      "case_id": "demo_credit_sale_te_yesterday",
+      "language": "te-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 9072.638200013898,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        2434.1626000823453
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 2434.1626000823453
+        }
+      ],
+      "end_to_end_latency_ms": 11510.858900030144,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": 1.0,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 0.8,
+        "product_unit_correct": 1.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": 1.0,
+        "clarification_correction_correct": null
+      }
+    },
+    {
+      "case_id": "demo_production_te_number_words",
+      "language": "te-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 2,
+      "rate_limit_wait_ms": 20280.639099888504,
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        1103.8008000468835,
+        3967.730400036089
+      ],
+      "api_attempts": [
+        {
+          "status_code": 503,
+          "category": "service_unavailable",
+          "sanitized_message": "Gemini request failed (service_unavailable) with HTTP 503.",
+          "latency_ms": 1103.8008000468835
+        },
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 3967.730400036089
+        }
+      ],
+      "end_to_end_latency_ms": 25532.387500046752,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": 1.0,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": 1.0,
+        "payment_correct": null,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": null,
+        "clarification_correction_correct": null
+      }
+    },
+    {
+      "case_id": "demo_expense_te_number_words",
+      "language": "te-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 2,
+      "rate_limit_wait_ms": 18590.24789999239,
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        1218.9600999699906,
+        1968.828900018707
+      ],
+      "api_attempts": [
+        {
+          "status_code": 503,
+          "category": "service_unavailable",
+          "sanitized_message": "Gemini request failed (service_unavailable) with HTTP 503.",
+          "latency_ms": 1218.9600999699906
+        },
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1968.828900018707
+        }
+      ],
+      "end_to_end_latency_ms": 21997.495600022376,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": null,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 0.0,
+        "product_unit_correct": null,
+        "payment_correct": null,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": null,
+        "clarification_correction_correct": null
+      }
+    },
+    {
+      "case_id": "demo_partial_sale_mixed",
+      "language": "mixed",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10024.151800083928,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1355.4257999639958
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1355.4257999639958
+        }
+      ],
+      "end_to_end_latency_ms": 11383.334700018167,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": 1.0,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 0.4,
+        "product_unit_correct": 1.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": null,
+        "clarification_correction_correct": null
+      }
+    },
+    {
+      "case_id": "demo_sale_mixed_missing_payment",
+      "language": "mixed",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 10639.444399974309,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        4917.534100008197
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 4917.534100008197
+        }
+      ],
+      "end_to_end_latency_ms": 15561.213599983603,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": 1.0,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 0.8,
+        "product_unit_correct": 1.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": 1.0,
+        "clarification_correction_correct": null
+      }
+    },
+    {
+      "case_id": "demo_production_mixed_yesterday",
+      "language": "mixed",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 2,
+      "rate_limit_wait_ms": 17556.664799922146,
+      "retry_count": 1,
+      "api_request_count": 2,
+      "api_latency_ms": [
+        1272.0643000211567,
+        1486.02850001771
+      ],
+      "api_attempts": [
+        {
+          "status_code": 503,
+          "category": "service_unavailable",
+          "sanitized_message": "Gemini request failed (service_unavailable) with HTTP 503.",
+          "latency_ms": 1272.0643000211567
+        },
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1486.02850001771
+        }
+      ],
+      "end_to_end_latency_ms": 20563.667400041595,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": 1.0,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "product_unit_correct": 1.0,
+        "payment_correct": null,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": null,
+        "clarification_correction_correct": null
+      }
+    }
+  ],
+  "methodology": "Provider-only synthetic evaluation; mocked tests are separate. Every case is a single logical provider call with bounded provider retries. Failed calls remain in completion reporting; no human or native-speaker validation is claimed."
+}

@@ -438,7 +438,7 @@ def test_diagnostic_log_is_sanitized_and_identifies_validation_stage(caplog):
     logged = caplog.text
     assert "stage=evidence_validation" in logged
     assert "attempt_count=1" in logged and "latency_ms=" in logged
-    assert "gemini-2.5-flash" in logged
+    assert "gemini-3.5-flash-lite" in logged
     assert source not in logged and response_secret not in logged and "test-key" not in logged
 
 
@@ -452,3 +452,131 @@ def test_flat_malformed_response_uses_the_existing_single_repair_budget():
     assert result.activities[0].intent == "expense"
     assert len(models.calls) == 2
     assert "JSON REPAIR" in models.calls[1]["contents"]
+
+
+HI_KN_CASES = json.loads((Path(__file__).parents[1] / "evaluation/activity_provider_hi_kn.json")
+                         .read_text(encoding="utf8"))["cases"]
+
+
+@pytest.mark.parametrize("case", HI_KN_CASES, ids=lambda case: case["id"])
+def test_regional_flat_contract(case):
+    from collections import Counter
+    assert Counter(c["group"] for c in HI_KN_CASES) == dict.fromkeys(("hi", "kn", "hi_en", "kn_en"), 6)
+    expected, = case["expected"]["activities"]
+    row = activity(**expected)
+    if case["id"].endswith("_cash"):
+        if case["group"] in ("hi", "kn"):
+            row["quantity"] = "पाँच" if case["group"] == "hi" else "ಐದು"
+        if case["language"] == "hi-IN":
+            row["payment"] = "unknown"
+    if case["id"].endswith("_production"):
+        row["quantity"] = case["input"].split()[1]
+    provider, _ = build_provider(flat_response([row], language="mixed"))
+    result = run(provider.extract(Context(case["input"], case["language"],
+                                          products=tuple(Product(**p) for p in case["products"]))))
+    assert result.language == case["language"]
+    assert result.activities[0].evidence == case["input"]
+    assert result == ActivityBatch.model_validate({"language": result.language, "activities": [expected]})
+
+
+@pytest.mark.parametrize("locale,amount", [
+    ("hi-en", "paanch sau"), ("kn-en", "aidu nooru"), ("hi-IN", "पाँच सौ"), ("kn-IN", "ಐನೂರು"),
+])
+def test_regional_amount_words(locale, amount):
+    source = f"{amount} rupees"
+    provider, _ = build_provider(flat_response([activity("expense", source, stated_total=amount)]))
+    batch = run(provider.extract(Context(source, locale)))
+    assert batch.language == locale[:2] + "-IN"
+    assert batch.activities[0].stated_total == Decimal("500")
+    assert batch.activities[0].evidence == source
+
+
+@pytest.mark.parametrize("value", ["पाँच या छह", "paanchish", "10.001", "five or six", "five six", "five-six"])
+def test_uncertain_or_overprecise_amount_is_never_coerced(value):
+    provider, _ = build_provider(flat_response([activity("expense", value, stated_total=value)]))
+    with pytest.raises(ValidationError):
+        run(provider.extract(Context(value, "hi-IN")))
+
+
+@pytest.mark.parametrize("reply", ["जी", "ಸರಿ", "ಹೌದು?", "हाँ दर्ज करें"])
+def test_review_only_turn_never_reaches_extraction(reply):
+    provider, models = build_provider()
+    with pytest.raises(ProviderUnsupportedTurn):
+        run(provider.extract(Context(reply, "hi-IN")))
+    assert not models.calls
+
+
+def test_full_payment_is_local_to_one_activity_and_never_inferred_from_negation():
+    first = "Aaj 5 pickle jars 500 rupees mein beche, full payment mila."
+    second = "Aaj 2 pickle jars 200 rupees mein beche, full payment nahi mila."
+    rows = [activity("sale", evidence, payment="unknown") for evidence in (first, second)]
+    provider, _ = build_provider(flat_response(rows))
+    batch = run(provider.extract(Context(first + " " + second, "hi-IN")))
+    assert [row.payment for row in batch.activities] == ["cash", "unknown"]
+
+
+def test_five_case_dataset_is_an_unchanged_subset():
+    path = Path(__file__).parents[1] / "evaluation/activity_provider_hi_kn_five.json"
+    cases = json.loads(path.read_text(encoding="utf8"))["cases"]
+    ids = {"kn_cash", "kn_en_credit", "kn_en_partial", "kn_en_expense", "hi_en_unknown"}
+    assert {case["id"] for case in cases} == ids
+    assert cases == [case for case in HI_KN_CASES if case["id"] in ids]
+
+
+@pytest.mark.parametrize("case_id,wrong_fields", [
+    ("kn_cash", {"paid": "500"}),
+    ("kn_en_credit", {"unit_price": "200", "stated_total": None}),
+    ("kn_en_partial", {"unit_price": "200.00", "stated_total": None}),
+    ("kn_en_expense", {"stated_total": None}),
+])
+def test_kannada_financial_field_recovery(case_id, wrong_fields):
+    # The safe report records presence only. These are simulated values.
+    case = next(c for c in HI_KN_CASES if c["id"] == case_id)
+    expected, = case["expected"]["activities"]
+    row = activity(**{**expected, **wrong_fields})
+    provider, _ = build_provider(flat_response([row]))
+    result = run(provider.extract(Context(case["input"], "kn-IN")))
+    assert result == ActivityBatch.model_validate({"language": "kn-IN", "activities": [expected]})
+    actual, = result.activities
+    assert actual.evidence == case["input"]
+    if case_id == "kn_en_partial":
+        assert calculate_sale(dict(quantity=actual.quantity, stated_total=actual.stated_total,
+                                   paid=actual.paid, outstanding=actual.outstanding,
+                                   payment=actual.payment)).unsupported_partial
+
+
+@pytest.mark.parametrize("phrase,amount", [
+    ("50.25", Decimal("50.25")), ("ಐವತ್ತು", Decimal(50)), ("aivattu", Decimal(50)),
+    ("eradu nooru", Decimal(200)), ("50 or 60", None), ("50.123", None), ("about 50", None),
+])
+def test_expense_recovery_requires_one_exact_amount(phrase, amount):
+    text = f"Monne oil ge {phrase} rupees spend madide."
+    provider, _ = build_provider(flat_response([activity("expense", text)]))
+    item, = run(provider.extract(Context(text, "kn-IN"))).activities
+    assert item.stated_total == amount and item.evidence == text
+
+
+@pytest.mark.parametrize("suffix,basis", [
+    ("each", "each"), ("per jar", "each"), ("total", "total"),
+    ("", "unclear"), ("each or total?", "unclear"),
+])
+def test_kannada_price_basis_is_grounded_before_financial_review(suffix, basis):
+    text = f"Ivattu 2 pickle jars 123.45 rupees {suffix}."
+    row = activity("sale", text, product_name="pickle", quantity="2", unit="jars",
+                   unit_price=None if basis == "each" else "123.45",
+                   stated_total="123.45" if basis == "each" else None, payment="credit")
+    provider, _ = build_provider(flat_response([row]))
+    sale, = run(provider.extract(Context(text, "kn-IN"))).activities
+    assert sale.evidence == text
+    assert sale.unit_price == (Decimal("123.45") if basis == "each" else None)
+    assert sale.stated_total == (Decimal("123.45") if basis == "total" else None)
+    assert bool(sale.unresolved) == (basis == "unclear")
+
+
+def test_cash_receipt_explicitly_repeated_is_retained():
+    text = "ಇಂದು 5 ಜಾರ್ ಉಪ್ಪಿನಕಾಯಿ 500 ರೂಪಾಯಿಗೆ ಮಾರಿದೆ, 500 ರೂಪಾಯಿ ನಗದು ಸಿಕ್ಕಿತು."
+    row = activity("sale", text, quantity="5", unit="ಜಾರ್", stated_total="500",
+                   paid="500.00", payment="cash")
+    provider, _ = build_provider(flat_response([row]))
+    sale, = run(provider.extract(Context(text, "kn-IN"))).activities
+    assert sale.paid == sale.stated_total == Decimal(500)

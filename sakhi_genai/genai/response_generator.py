@@ -7,6 +7,7 @@ without asking an LLM to restate them.
 from typing import Any
 
 from sakhi_genai.genai.conversation import ConversationState
+from sakhi_genai.genai.confirmation import REVIEW_TEXT
 from sakhi_genai.genai.output_schemas import ExtractionResult, Intent, Language
 from sakhi_genai.genai.language_registry import canonical_language
 
@@ -21,6 +22,8 @@ class ResponseGenerator:
             "temporary_failure": {"en":"I couldn't complete that step. Your pending details are saved for review.", "te":"\u0c08 \u0c2a\u0c28\u0c3f \u0c2a\u0c42\u0c30\u0c4d\u0c24\u0c3f \u0c15\u0c3e\u0c32\u0c47\u0c26\u0c41. \u0c2e\u0c40 \u0c35\u0c3f\u0c35\u0c30\u0c3e\u0c32\u0c41 \u0c38\u0c2e\u0c40\u0c15\u0c4d\u0c37 \u0c15\u0c4b\u0c38\u0c02 \u0c09\u0c28\u0c4d\u0c28\u0c3e\u0c2f\u0c3f.", "hi":"Yeh kaam poora nahi hua. Aapki jaankari samiksha ke liye surakshit hai.", "ta":"Indha seyalai mudikka mudiyavillai. Ungal vivarangal parisilanaiyil ullana."},
             "rejected": {"en":"Okay, I cancelled this pending event.", "te":"\u0c38\u0c30\u0c47, \u0c08 \u0c2a\u0c46\u0c02\u0c21\u0c3f\u0c02\u0c17\u0c4d \u0c35\u0c3f\u0c35\u0c30\u0c3e\u0c28\u0c4d\u0c28\u0c3f \u0c30\u0c26\u0c4d\u0c26\u0c41 \u0c1a\u0c47\u0c36\u0c3e\u0c28\u0c41.", "hi":"Theek hai, yeh lambit vivaran radd kiya.", "ta":"Sari, indha niluvai vivarathai rathu seithen."},
             "completed": {"en":"Recorded. The backend confirmed the event.", "te":"\u0c28\u0c2e\u0c4b\u0c26\u0c48\u0c02\u0c26\u0c3f. Backend \u0c27\u0c4d\u0c30\u0c41\u0c35\u0c40\u0c15\u0c30\u0c3f\u0c02\u0c1a\u0c3f\u0c02\u0c26\u0c3f.", "hi":"Darj hua. Backend ne pushti ki.", "ta":"Padhivu seiyyappattadhu. Backend urudhippaduthiyadhu."}}
+        if status == "rejected" and language_key in REVIEW_TEXT:
+            return REVIEW_TEXT[language_key]["cancel"]
         if status in localized and status != "completed":
             return localized[status].get(language_key, localized[status]["en"])
         if status == "temporary_failure":
@@ -42,6 +45,8 @@ class ResponseGenerator:
             if event and event.intent == Intent.BUSINESS_PROGRESS_RECORD:
                 return self._progress_localized(backend_result, language_key)
             if state == ConversationState.COMPLETED:
+                if language_key in REVIEW_TEXT:
+                    return REVIEW_TEXT[language_key]["recorded"]
                 return "Recorded. The backend confirmed the event." if language != Language.TELUGU else "నమోదైంది. బ్యాకెండ్ నిర్ధారించింది."
         if status == "completed":
             return localized["completed"].get(language_key, localized["completed"]["en"]) if language != Language.TELUGU else "బ్యాకెండ్ అభ్యర్థనను పూర్తి చేసింది."

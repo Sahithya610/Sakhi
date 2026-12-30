@@ -8,7 +8,7 @@ from fastapi.routing import APIRoute
 from app.api.access import trusted_owner
 from app.api.common import ERRORS, RESPONSES
 from app.schemas.common import ErrorResponse
-from app.schemas.speech import SpeechRequest, Transcript
+from app.schemas.speech import STT_HINTS, SpeechRequest, Transcript
 from app.services.transcription import unavailable
 from app.services.ledger import LedgerError
 from app.services.speech import SpeechStream
@@ -58,7 +58,7 @@ upload_schema = {
     "type": "object", "required": ["file"], "additionalProperties": False,
     "properties": {
         "file": {"type": "string", "format": "binary"},
-        "language_code": {"type": "string", "enum": ["unknown", "en-IN", "te-IN"], "default": "unknown"},
+        "language_code": {"type": "string", "enum": list(STT_HINTS), "default": "unknown"},
     },
 }
 

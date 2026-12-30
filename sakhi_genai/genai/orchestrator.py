@@ -5,7 +5,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from sakhi_genai.genai.backend_client import BackendError
-from sakhi_genai.genai.confirmation import ConfirmationService
+from sakhi_genai.genai.confirmation import ConfirmationService, REVIEW_TEXT
+from sakhi_genai.genai.clarification import BASE
+from sakhi_genai.genai.language_registry import regional_number
 from sakhi_genai.genai.conversation import Conversation, ConversationManager, ConversationState
 from sakhi_genai.genai.entity_extractor import EntityExtractor
 from sakhi_genai.genai.language_registry import LANGUAGES, canonical_language, normalize_response
@@ -17,13 +19,19 @@ from sakhi_genai.genai.validators import ValidationResult, validate_extraction
 
 _REGIONAL_NUMBERS = {
     "te": {"ఒకటి": 1, "రెండు": 2, "మూడు": 3, "నాలుగు": 4, "ఐదు": 5, "ఆరు": 6, "ఏడు": 7, "ఎనిమిది": 8, "తొమ్మిది": 9, "పది": 10},
-    "hi": {"एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पाँच": 5, "छह": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10},
     "ta": {"ஒன்று": 1, "ஒரு": 1, "இரண்டு": 2, "மூன்று": 3, "நான்கு": 4, "ஐந்து": 5, "ஆறு": 6, "ஏழு": 7, "எட்டு": 8, "ஒன்பது": 9, "பத்து": 10},
 }
 
 
 def parse_regional_number(text: str, language: str | None) -> float | None:
     """Parse only a small unambiguous set; otherwise ask again."""
+    key = canonical_language(language)
+    if key in {"hi", "kn"}:
+        phrase = normalize_response(text).removeprefix("₹").strip()
+        phrase = re.sub(r"\s+(?:रुपये|रुपए|ರೂಪಾಯಿ|rupees|rupaye|jars|जार|ಜಾರ್)$", "", phrase)
+        if re.fullmatch(r"\d+(?:\.\d+)?", phrase):
+            return float(phrase)
+        return regional_number(phrase, key)
     match = re.search(r"\d+(?:\.\d+)?", text.replace(",", ""))
     if match:
         return float(match.group())
@@ -62,13 +70,15 @@ class SakhiOrchestrator:
             selected = canonical_language(preferred_language)
             if selected is None:
                 return self._result("language_unavailable", "That language is not available yet. Please choose one of the supported languages.", c)
-            c.preferred_language = selected
+            if selected != "code_mixed" or not c.preferred_language:
+                c.preferred_language = selected
         try:
             cancel_words = {normalize_response(word) for spec in LANGUAGES.values() for word in spec.cancel + spec.negative}
             normalized_text = normalize_response(text)
             if c.state in {ConversationState.AWAITING_CLARIFICATION, ConversationState.AWAITING_CONFIRMATION} and any(normalized_text == word or normalized_text.startswith(word + " ") for word in cancel_words):
                 c = self.conversations.cancel(founder.founder_id, founder.session_id)
-                return self._result("rejected", "Okay, I cancelled this pending event.", c)
+                words = REVIEW_TEXT.get(c.preferred_language, {})
+                return self._result("rejected", words.get("cancel", "Okay, I cancelled this pending event."), c)
             if c.state == ConversationState.AWAITING_CLARIFICATION:
                 return self._answer_clarification(founder, text, c)
             if c.state == ConversationState.AWAITING_CONFIRMATION:
@@ -141,9 +151,9 @@ class SakhiOrchestrator:
             value: object = text.strip()
             if field == "price_basis":
                 basis_text = text.lower()
-                if any(term in basis_text for term in ("each", "per", "item", "ఒక్కో")):
+                if any(term in basis_text for term in ("each", "per", "item", "ఒక్కో", "प्रति", "हर एक", "ಪ್ರತಿ")):
                     target_field = "unit_price"
-                elif any(term in basis_text for term in ("total", "whole", "altogether", "మొత్తం")):
+                elif any(term in basis_text for term in ("total", "whole", "altogether", "మొత్తం", "कुल", "ಒಟ್ಟು")):
                     target_field = "total_amount"
                 else:
                     return self._result("clarification", c.clarification_question or "Please clarify.", c)
@@ -157,7 +167,7 @@ class SakhiOrchestrator:
                 c.pending_event = ExtractionResult.model_validate(data)
                 self.conversations._validate(c)
                 return self._after_validation(founder, c)
-            if field in {"quantity", "amount", "paid_amount", "remaining_amount", "target_quantity", "available_quantity"}:
+            if field in {"quantity", "amount", "total_amount", "unit_price", "paid_amount", "remaining_amount", "target_quantity", "available_quantity"}:
                 value = parse_regional_number(text, c.preferred_language or c.pending_event.language.value)
                 if value is None:
                     return self._result("clarification", c.clarification_question or "Please provide a number.", c)
@@ -191,7 +201,7 @@ class SakhiOrchestrator:
                 updated = self.conversations.correct(founder.founder_id, founder.session_id, field, value, provenance=text)
                 return self._result("confirmation_required", self.confirmation.read_back(founder.founder_id, founder.session_id, c.preferred_language), updated,
                                     validate_extraction(updated.pending_event))
-            return self._result("clarification_required", "Which detail should I correct?", c)
+            return self._result("clarification_required", BASE.get(c.preferred_language, BASE["en"])["correction_target"], c)
         # Explicit no clears pending event. An affirmative is authorized by the
         # ConfirmationService and only then routed to the allowlisted registry.
         response = self.confirmation.respond(founder.founder_id, founder.session_id, text)
