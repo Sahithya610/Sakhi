@@ -2,8 +2,11 @@ import { cancelDraft, confirmDraft, getDraft, getRecordedEvent, patchDraft, unde
 import { sameFields } from './review.js'
 
 function replaceDraft(batch, draft) {
+  const readBacks = { ...batch.read_backs }
+  delete readBacks[draft.id]
   return {
     ...batch,
+    read_backs: readBacks,
     drafts: batch.drafts.map(item => item.id === draft.id ? draft : item),
     clarifications: batch.clarifications.filter(item => item.draft_id !== draft.id),
   }
@@ -28,7 +31,9 @@ export async function performReview(action, batch, draft, options) {
   }
   if (action.kind === 'reject') {
     const rejected = await cancelDraft(id, options)
-    if (rejected?.id !== id || rejected.status !== 'rejected') throw new Error('Unverified rejection')
+    if (rejected?.id !== id || rejected.status !== 'rejected' ||
+        (rejected.business_id && rejected.business_id !== draft.business_id) ||
+        (rejected.utterance_id && rejected.utterance_id !== batch.utterance_id)) throw new Error('Unverified rejection')
     return { batch: replaceDraft(batch, rejected), rejected: true }
   }
   if (action.kind === 'edit') {

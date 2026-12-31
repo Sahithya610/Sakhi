@@ -1,8 +1,20 @@
 import { ApiError, setApiSession, watchSessionIssues } from '../../services/api.js'
-import { getCurrentUser, verifyOtp, logout } from '../../services/auth.js'
+import { getCurrentUser, login, register, verifyOtp, logout } from '../../services/auth.js'
 import { requestChallenge, requestErrorMessage } from './requestChallenge.js'
 
 function messageFor(action, error) {
+  if (action === 'login' || action === 'register') {
+    switch (error.status) {
+      case 401: return 'Check your username and password and try again.'
+      case 409: return 'That username is unavailable. Choose another one.'
+      case 422: return 'Check your username and password and try again.'
+      case 429: return 'Too many attempts. Please wait before trying again.'
+      case 503: return 'Sign-in and registration are unavailable. Please try again later.'
+      case 403:
+      case 0: return 'Unable to connect. Check your connection and the local demo address, then try again.'
+      default: return 'Something went wrong. Please try again.'
+    }
+  }
   if (action === 'request' || action === 'resend') return requestErrorMessage(error)
   if (action === 'logout') return 'We couldn’t confirm logout. Check your connection and try again.'
   if (error instanceof ApiError) {
@@ -111,7 +123,7 @@ export function createAuthFlow(onChange, onLogout) {
     try {
       next = await operation(request.signal)
     } catch (error) {
-      if (error.status === 401) next = previous.identity ? { expired: true } : {}
+      if (error.status === 401 && action !== 'login' && action !== 'register') next = previous.identity ? { expired: true } : {}
       else if (action === 'logout' && error.status === 403) next = await refreshAfterForbidden(request.signal, action)
       else if (action === 'restore') next = { status: 'check-error' }
       else next = { ...previous, error: messageFor(action, error), retryLogout: action === 'logout' }
@@ -158,6 +170,14 @@ export function createAuthFlow(onChange, onLogout) {
     },
     clearError() {
       if (state.error) update({ ...state, error: '' })
+    },
+    login(username, password) {
+      if (!state.identity) return run('login', async signal =>
+        authenticated(await login(username, password, signal)))
+    },
+    register(username, password) {
+      if (!state.identity) return run('register', async signal =>
+        authenticated(await register(username, password, signal)))
     },
     request(number) {
       if (state.identity || Date.now() < Date.parse(state.challenge?.resend_at)) return

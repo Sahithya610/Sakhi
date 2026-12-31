@@ -3,6 +3,12 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 
+// Standalone development previews manage their own selectors outside App.
+if (import.meta.env.DEV && ['my-business', 'reconcile', 'decide'].includes(new URLSearchParams(location.search).get('preview'))) {
+  const { loadLanguage } = await import('./i18n/translate.js')
+  await Promise.all([loadLanguage('te-IN'), loadLanguage('kn-IN')])
+}
+
 const root = createRoot(document.getElementById('root'))
 
 // Select the isolated preview before App mounts or starts session restoration.

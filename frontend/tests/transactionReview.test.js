@@ -9,6 +9,9 @@ import { createConversation } from '../src/features/understand/conversation.js'
 import { createTurns, pausesVoice } from '../src/features/voice/turns.js'
 import { createBusinessData } from '../src/features/business/data.js'
 import { reviewPolicy, reviewRows, selectedDraft, validateChanges } from '../src/features/understand/review.js'
+import { reviewNarration } from '../src/features/understand/readBack.js'
+import { transcriptState } from '../src/features/understand/transcript.js'
+import { translate } from '../src/i18n/translate.js'
 
 const products = [{ id: 'p', name: 'Pickle', unit: 'Jars', is_active: true }]
 const fields = {
@@ -33,7 +36,7 @@ const summary = {
 }
 const fail = (status, code) => Response.json({ error: { code } }, { status })
 
-async function start(t, responses = [], initial = batch, options) {
+async function start(t, responses = [], initial = batch, options, spoken = false) {
   setApiSession('test')
   t.after(() => setApiSession(null))
   const queue = [{ id: 'u' }, initial, ...responses]
@@ -50,10 +53,92 @@ async function start(t, responses = [], initial = batch, options) {
   const session = createConversation(next => { state = next }, options)
   const last = () => state.messages.at(-1)
   const act = (kind, changes) => session.reviewDraft(kind, selectedDraft(last()), products, changes)
-  session.submit('Activity', 'en-IN')
+  session.submit('Activity', 'en-IN', false, spoken)
   await settle()
   return { session, calls, last, act, state: () => state }
 }
+
+test('transcript correction awaits verified cancellation and invalidates the old approval', async t => {
+  const { session, calls, last, state, act } = await start(t, [
+    { ...draft, status: 'rejected' }, { id: 'new' }, { ...batch, utterance_id: 'new',
+      drafts: [{ ...draft, id: 'new-draft', utterance_id: 'new' }] },
+  ], batch, {}, true)
+  const obsolete = selectedDraft(last())
+  assert.equal(session.submit('corrected', 'kn-IN'), false)
+  const cancel = act('reject')
+  assert.equal(session.submit('corrected', 'kn-IN'), false)
+  assert.equal(await cancel, true)
+  assert.equal(transcriptState(state().messages).editable, true)
+  assert.equal(session.submit('corrected', 'kn-IN'), true)
+  assert.equal(session.submit('corrected', 'kn-IN'), false)
+  await settle()
+  await session.reviewDraft('confirm', obsolete, products)
+  assert.equal(state().messages[0].text, 'Activity')
+  assert.equal(obsolete.provenance.quantity.evidence, 'original <mention>')
+  assert.deepEqual(calls.slice(2).map(call => call.path), ['/drafts/d/cancel', '/utterances', '/utterances/new/understand'])
+  assert.equal(state().review, undefined)
+})
+
+test('uncertain cancellation never allows replacement until the rejection is verified', async t => {
+  const { session, act, state, calls } = await start(t, [
+    new Error(), { ...draft, status: 'rejected' },
+  ], batch, {}, true)
+  await act('reject')
+  assert.equal(state().review.check, true)
+  assert.equal(session.submit('changed', 'en-IN', true), false)
+  await act('check')
+  assert.equal(transcriptState(state().messages).pending, false)
+  assert.deepEqual(calls.slice(2).map(c => c.path), ['/drafts/d/cancel', '/drafts/d'])
+})
+
+test('multi-activity corrections leave siblings independent and never replay a confirmed source', async t => {
+  const sibling = { ...draft, id: 'other' }
+  const { session, act, last, state, calls } = await start(t, [
+    { ...draft, status: 'rejected' }, { ...event, draft_id: 'other' }, summary,
+  ], { ...batch, drafts: [draft, sibling] }, {}, true)
+  session.selectActivity('d')
+  await act('reject')
+  assert.equal(last().batch.drafts[1].status, 'pending')
+  assert.equal(session.submit('replacement', 'en-IN'), false)
+  session.selectActivity('other')
+  await act('confirm')
+  const turn = transcriptState(state().messages)
+  assert.equal(turn.editable, false)
+  assert.equal(turn.partialReplacement, true)
+  assert.equal(session.submit('  ACTIVITY. ', 'en-IN'), false)
+  assert.deepEqual(calls.slice(2).map(c => c.path), ['/drafts/d/cancel', '/drafts/other/confirm', '/summary'])
+})
+
+test('UUID-specific read-backs follow selection, reject stale language and never replace questions', () => {
+  const first = 'ಒಟ್ಟು ₹500.00'
+  const second = 'ಒಟ್ಟು ₹600.00'
+  const message = { batch: { ...batch, drafts: [draft, { ...draft, id: 'other' }],
+    read_backs: { other: second, d: first } } }
+  assert.equal(reviewNarration(message, 'kn-IN'), undefined)
+  message.selectedId = 'd'
+  assert.equal(reviewNarration(message, 'kn-IN'), first)
+  message.selectedId = 'other'
+  assert.equal(reviewNarration(message, 'kn-IN'), second)
+  const fallback = 'Please check these details before you confirm.'
+  assert.equal(reviewNarration(message, 'hi-IN'), translate('hi-IN', fallback))
+  assert.equal(reviewNarration({ ...message, question: {} }, 'kn-IN'), undefined)
+  delete message.batch.read_backs.other
+  assert.equal(reviewNarration(message, 'kn-IN'), translate('kn-IN', fallback))
+})
+
+test('edit refreshes Hindi narration, rejection invalidates it and neither posts a transaction', async t => {
+  const updated = { ...draft, fields: { ...fields, amount: '450.00' } }
+  const fresh = { ...batch, drafts: [updated], read_backs: { d: 'कुल ₹450.00' } }
+  const { act, last, calls } = await start(t, [updated, fresh, { ...updated, status: 'rejected' }],
+    { ...batch, read_backs: { d: 'पुराना विवरण' } })
+  assert.equal(reviewNarration(last(), 'hi-IN'), 'पुराना विवरण')
+  await act('edit', { ...fields, amount: '450.00' })
+  assert.equal(reviewNarration(last(), 'hi-IN'), 'कुल ₹450.00')
+  await act('reject')
+  assert.equal(reviewNarration(last(), 'hi-IN'), undefined)
+  assert.equal(last().batch.read_backs.d, undefined)
+  assert.ok(!calls.some(call => call.path.endsWith('/confirm')))
+})
 
 test('expense extraction speaks review and receipt once, waits for explicit confirmation and continuation', async t => {
   const expense = { ...fields, event_type: 'expense', quantity: null, product_id: null, amount: '500' }

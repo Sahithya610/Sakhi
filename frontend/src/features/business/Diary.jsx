@@ -46,12 +46,12 @@ function Totals({ report }) {
       <h3 className="font-bold">{t("Period totals ·")} {start || end ? (start || t('Beginning')) + ' ' + t('to') + ' ' + (end || t('Latest')) : t('All dates')}</h3>
       <dl className="mt-3 grid gap-4 sm:grid-cols-3">
         {Object.entries(categories).map(([key, label]) => (
-          <div key={key}><dt className="text-sm">{t(label)}</dt><dd className="font-bold">{formatDecimal(totals[key], true)}</dd></div>
+          <div key={key}><dt className="text-sm">{t(label)}</dt><dd className="font-bold">{t(formatDecimal(totals[key], true))}</dd></div>
         ))}
         <div><dt className="text-sm">{t("Orders accepted")}</dt><dd className="font-bold">{totals.orders_accepted}</dd></div>
         {report.products.map(item => (
           <div key={item.product_id}><dt className="text-sm">{t("Made ·")} {item.name}</dt>
-            <dd className="font-bold">{formatDecimal(item.period_production)} {item.unit}</dd></div>
+            <dd className="font-bold">{t(formatDecimal(item.period_production))} {item.unit}</dd></div>
         ))}
       </dl>
     </section>

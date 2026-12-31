@@ -51,6 +51,23 @@ test('empty, blocked, oversized, cancelled and late clips never submit or replay
   turns.submitTranscript(clip('failed'), submit)
 })
 
+test('selecting another draft stops stale narration and never resumes the mic in review', () => {
+  const { turns, next } = session()
+  turns.begin(first)
+  const review = { blocked: true, selectedReview: 'first-draft' }
+  assert.equal(next(review), 'speak')
+  assert.equal(next({ ...review, playback: done }), undefined)
+  assert.equal(next(review), undefined)
+  const second = { ...review, selectedReview: 'second-draft' }
+  assert.equal(next(second), 'speak')
+  assert.equal(next({ ...second, playback: { status: 'speaking', id: reply.id } }), undefined)
+  assert.equal(next({ ...review, playback: { status: 'speaking', id: reply.id } }), 'stop')
+  assert.equal(next(review), 'speak')
+  assert.equal(next({ ...review, busy: true, playback: { status: 'starting', id: reply.id } }), 'stop')
+  assert.equal(next({ ...review, message: { ...reply, id: 4 } }), 'speak')
+  assert.equal(next({ ...review, message: { ...reply, id: 4 }, playback: { status: 'idle', completedId: 4 } }), undefined)
+})
+
 test('explicit session skips history and waits for completed turns', () => {
   const { turns, next } = session()
   assert.equal(next(), undefined)
@@ -202,4 +219,17 @@ test('only natural playback completion releases audio and authorizes the next re
   player.stop()
   late()
   assert.deepEqual(playback, idle)
+})
+
+test('a receipt locks its own draft but another selected question can resume listening', () => {
+  const draft = { id: 'b', status: 'pending', missing_fields: ['amount'] }
+  const message = { ...reply, selectedId: 'b', event: { draft_id: 'a' },
+    batch: { drafts: [{ id: 'a', status: 'confirmed' }, draft], status: 'clarification_required' },
+    question: { field: 'amount', draft } }
+  assert.equal(pausesVoice({ ...message, selectedId: 'a' }), true)
+  assert.equal(pausesVoice(message), false)
+  const { turns, next } = session()
+  turns.begin(first)
+  assert.equal(next({ message }), 'speak')
+  assert.equal(next({ message, playback: done }), 'listen')
 })

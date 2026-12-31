@@ -42,16 +42,49 @@ test('Sarvam transport preserves CSRF, credentials, no-store, timezone, browser 
   assert.deepEqual(JSON.parse(calls[1][1].body), { text: transcript.transcript, language_code: 'te-IN' })
 })
 
-test('language follows response script, blocks Hindi, private records and excessive text', () => {
+test('language follows response script, blocks private records and excessive text', () => {
   assert.equal(responseLanguage('Hello', 'te-IN'), 'en-IN')
   assert.equal(responseLanguage('తెలుగు and English', 'en-IN'), 'te-IN')
-  assert.equal(responseLanguage('Hello', 'hi-IN'), null)
-  assert.equal(responseLanguage('नमस्ते', 'en-IN'), null)
+  assert.equal(responseLanguage('Hello', 'hi-IN'), 'en-IN')
+  assert.equal(responseLanguage('नमस्ते', 'en-IN'), 'hi-IN')
   assert.ok(playbackWarning('{"amount":1}', 'en-IN'))
   assert.ok(playbackWarning('OTP', 'en-IN'))
   assert.ok(!playbackWarning('🌸'.repeat(1000), 'en-IN'))
   assert.ok(playbackWarning('🌸'.repeat(1001), 'en-IN'))
 })
+
+for (const [locale, text] of [
+  ['en-IN', 'I sold 5 jars.'], ['te-IN', 'నేను 5 jars అమ్మాను.'],
+  ['hi-IN', 'आज मैंने 5 jars बेचे।'], ['kn-IN', 'ಇಂದು 5 jars ಮಾರಿದೆ.'],
+]) {
+  test(locale + ' sends the speech hint and plays the exact mixed response once', async t => {
+    const calls = []
+    mock(t, async (url, { body }) => {
+      calls.push(new URL(url).pathname)
+      if (url.endsWith('/stt')) {
+        assert.equal(body.get('language_code'), locale)
+        return Response.json({ transcript: text, language_code: locale, language_probability: null })
+      }
+      assert.deepEqual(JSON.parse(body), { text, language_code: locale })
+      return new Response('audio', { headers: { 'Content-Type': 'audio/mpeg' } })
+    })
+    assert.equal((await transcribe(clip, signal, locale)).transcript, text)
+    const states = []
+    const player = createPlayer({
+      URL: { createObjectURL: () => 'blob:mock', revokeObjectURL() {} },
+      Audio: class {
+        play() { this.onplaying(); this.onended() }
+        pause() {}
+        removeAttribute() {}
+        load() {}
+      },
+    }, state => states.push(state), locale)
+    await player.speak(7, text, { session: true })
+    assert.deepEqual(calls, ['/api/v1/speech/stt', '/api/v1/speech/tts'])
+    assert.deepEqual(states.map(state => state.status), ['starting', 'speaking', 'idle'])
+    assert.equal(states.at(-1).completedId, 7)
+  })
+}
 
 for (const status of [401, 403, 422, 502, 503, 504]) {
   test('binary request handles JSON failure ' + status + ' without replay', async t => {
@@ -83,7 +116,7 @@ test('recording format selection and clip validation fail closed', async t => {
   for (const data of [new Blob(), new Blob(['x']), new Blob([new Uint8Array(maxBytes+1)], { type: 'audio/webm' })]) {
     await assert.rejects(transcribe(data, signal), { status: 422 })
   }
-  await assert.rejects(transcribe(clip, signal, 'hi-IN'), { status: 422 })
+  await assert.rejects(transcribe(clip, signal, 'mixed'), { status: 422 })
 })
 
 function recording(data = clip) {

@@ -2,14 +2,14 @@
 @import "./styles/animations.css";
 
 /* Allow room for vowel marks and longer words in narrow controls. */
-:is(:lang(te), :lang(hi)):is(button, label, h1, h2, h3, p, select) {
+:is(:lang(te), :lang(hi), :lang(kn)):is(button, label, h1, h2, h3, p, select) {
   line-height: 1.55;
   overflow-wrap: anywhere;
   letter-spacing: normal;
 }
 
 @media (max-width: 480px) {
-  nav:is(:lang(te), :lang(hi)) button {
+  nav:is(:lang(te), :lang(hi), :lang(kn)) button {
     min-width: 0;
     padding-inline: 2px;
   }
@@ -133,7 +133,8 @@
   --color-action: #A34430;
   --color-action-hover: #843421;
 
-  --font-sans: "DM Sans", "Noto Sans Telugu", "Noto Sans Devanagari", "Nirmala UI", system-ui, sans-serif;
+  --font-sans: "DM Sans", "Noto Sans Telugu", "Noto Sans Devanagari", "Noto Sans Kannada", "Nirmala UI", system-ui, sans-serif;
+  --color-lavender: #EAE2F7;
   --font-heading: "Manrope", var(--font-sans);
   --radius-panel: 1.5rem;
   --shadow-panel: 0 8px 24px rgb(52 70 61 / 0.06);

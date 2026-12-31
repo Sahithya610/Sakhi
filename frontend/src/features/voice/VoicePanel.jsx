@@ -45,7 +45,7 @@ export default function VoicePanel({ mode, compact, dispatch, action, children, 
         <p className={compact ? 'text-sm' : 'mt-1 text-base'}>{t(hintText || hint)}</p>
       </div>
       <p id="voice-availability" className="mt-2 text-sm font-medium text-balance">
-        {t(!dispatch || simulation ? 'Voice preview · Simulated audio only.' : 'Sarvam · English and Telugu · 29 seconds maximum')}
+        {t(!dispatch || simulation ? 'Voice preview · Simulated audio only.' : 'Sarvam · English, Telugu, Hindi and Kannada · 29 seconds maximum')}
       </p>
       {children}
       <div className={`grid w-full max-w-sm ${canMute ? 'grid-cols-3' : 'grid-cols-2'} ${compact ? 'mt-4' : 'mt-7'}`}>

@@ -5,6 +5,7 @@ import { activityDates, nextQuestion, validAnswer } from '../src/features/unders
 import { createConversation } from '../src/features/understand/conversation.js'
 import { setApiSession } from '../src/services/api.js'
 import { spokenValue } from '../src/features/understand/spokenAnswer.js'
+import { questionText } from '../src/features/understand/questionText.js'
 import { createTurns, pausesVoice } from '../src/features/voice/turns.js'
 
 const fields = { event_type: 'cash_sale', amount: '24.00', product_id: null, quantity: null }
@@ -82,6 +83,65 @@ test('spoken answers match the requested field and reject guesses or conflicting
   assert.equal(value('event_type', 'Udhaar'), 'credit_sale')
   assert.equal(value('event_type', 'partially paid'), 'partial')
   assert.equal(value('event_type', 'not sure'), null)
+})
+
+test('Hindi and Kannada whole answers preserve exact digits, units, products and payment meaning', () => {
+  const products = [{ id: 'p', name: 'ಉಪ್ಪಿನಕಾಯಿ', unit: 'Jars', is_active: true }]
+  const parse = (field, text, items = products) => spokenValue({ field, draft: { fields: { product_id: 'p' } } }, text, items)
+  for (const [text, value] of [
+    ['₹१,२३,४५६.७०', '123456.70'], ['५०० रुपये।', '500'], ['ಐದು ನೂರು ರೂಪಾಯಿ', '500'],
+    ['ಐನೂರು', '500'], ['पाँच सौ रुपये', '500'], ['೫೦೦.೦೫ ರೂಪಾಯಿ', '500.05'],
+  ]) assert.equal(parse('amount', text), value, text)
+  for (const text of ['५०० या ६००', '೫೦೦ ಅಥವಾ ೬೦೦', '५०० ६००', 'साढ़े पाँच', 'ಸುಮಾರು ಐದು',
+    '₹१,२३', '೫.೧೨೩', 'ನೂರು ಎರಡು', 'ಹೌದು', 'हाँ', '₹-५', '500 रुपये या 600 रुपये']) {
+    assert.equal(parse('amount', text), null, text)
+  }
+  assert.equal(parse('quantity', '೫.೧೨೦ ಜಾರ್‌ಗಳು'), '5.120')
+  assert.equal(parse('quantity', 'पाँच जार'), '5')
+  assert.equal(parse('quantity', '೧೦ ಕಿಲೋ'), null)
+  assert.equal(parse('quantity', '೦ ಜಾರ್'), null)
+  const variants = [...products, { ...products[0], id: 'b', unit: 'Bottles' }]
+  assert.equal(parse('product_id', 'ಉಪ್ಪಿನಕಾಯಿ', variants), null)
+  assert.equal(parse('product_id', 'ಉಪ್ಪಿನಕಾಯಿ ಬಾಟಲಿ', variants), 'b')
+  assert.equal(parse('product_id', 'ಉಪ್ಪಿನಕಾಯಿ जार', variants), 'p')
+  assert.equal(parse('product_id', 'ಉಪ್ಪಿನಕಾಯಿ किलो', variants), null)
+  for (const [text, expected] of [
+    ['पूरा भुगतान मिला', 'cash_sale'], ['ಪೂರ್ತಿ ಹಣ ಬಂದಿದೆ', 'cash_sale'],
+    ['पैसे नहीं मिले', 'credit_sale'], ['ಸಾಲ', 'credit_sale'],
+    ['कुछ पैसे मिले', 'partial'], ['ಭಾಗಶಃ ಪಾವತಿ', 'partial'],
+    ['नकद या उधार', null], ['हाँ', null], ['ಹೌದು', null], ['ಸರಿ', null],
+  ]) assert.equal(parse('event_type', text), expected)
+})
+
+test('spoken dates use Kolkata days and reject ambiguous or future dates', t => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-01-01T18:31:00Z'))
+  const date = text => spokenValue({ field: 'occurred_at' }, text)
+  for (const text of ['कल', 'kal', 'परसों', 'parson', 'परसो', 'parso', '२०२६-०१-०३', '೩/೪/೨೫']) {
+    assert.equal(date(text), null, text)
+  }
+  for (const text of ['आज', 'ಇವತ್ತು', 'ಇಂದು', '೨೦೨೬-೦೧-೦೨']) assert.equal(date(text), '2026-01-02')
+  for (const text of ['बीता कल', 'beeta kal', 'ನಿನ್ನೆ']) assert.equal(date(text), '2026-01-01')
+  assert.equal(date('ಮೊನ್ನೆ'), '2025-12-31')
+})
+
+test('only matching regional backend questions and answers target the selected draft', async t => {
+  const initial = batch(['amount'], { ...fields, amount: null })
+  const done = batch([], fields)
+  initial.clarifications[0].questions = ['untrusted', 'मात्रा कितनी थी?', 'कुल राशि कितनी थी?', 'ಒಟ್ಟು ಮೊತ್ತ ಎಷ್ಟು?']
+  const { session, calls, last } = await start(t, initial, done.drafts[1], done)
+  const q = last().question
+  assert.equal(questionText(q, 'hi-IN'), 'कुल राशि कितनी थी?')
+  assert.equal(questionText(q, 'kn-IN'), 'ಒಟ್ಟು ಮೊತ್ತ ಎಷ್ಟು?')
+  assert.equal(questionText(q, 'en-IN'), q.text)
+  assert.equal(session.answerTranscript(q, 'हाँ'), false)
+  assert.equal(session.answerTranscript(q, 'ಹೌದು'), false)
+  assert.equal(session.answerTranscript(q, '२४ रुपये'), true)
+  assert.equal(session.answerTranscript(q, '೨೪ ರೂಪಾಯಿ'), false)
+  await settle()
+  assert.deepEqual(calls.slice(2), [
+    ['PATCH', '/api/v1/drafts/second', { amount: '24' }],
+    ['POST', '/api/v1/utterances/source/understand', {}],
+  ])
 })
 
 test('voice patches only the selected draft once, ignores stale clips and stops at review', async t => {
@@ -234,4 +294,15 @@ test('validation leaves the question active and reset ignores late correction', 
   await pending
   assert.equal(state().phase, 'idle')
   assert.equal(calls.length, 4)
+})
+
+test('spoken partial payment cannot be replaced by a full settlement or trigger a write', async t => {
+  const initial = batch(['event_type'], { event_type: null })
+  initial.clarifications[0].action = 'review_payment'
+  const { session, calls, state } = await start(t, initial)
+  const question = state().messages.at(-1).question
+  assert.equal(session.answerTranscript(question, 'ಭಾಗಶಃ ಪಾವತಿ'), true)
+  assert.ok(state().correction.partial)
+  assert.equal(session.answerTranscript(question, 'नकद'), false)
+  assert.equal(calls.length, 2)
 })

@@ -1,5 +1,5 @@
 import { Language, useTranslation } from './i18n/language'
-import { readLanguage, saveLanguage, translate } from './i18n/translate'
+import { languageReady, loadLanguage, readLanguage, saveLanguage, translate } from './i18n/translate'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { lazyPage } from './components/layout/lazyPage'
 import { createBusinessData } from './features/business/data'
@@ -14,28 +14,57 @@ import { createAdvisor } from './features/decide/advisor'
 
 const OnboardingPreview = import.meta.env.DEV ? lazyPage(() => import('./pages/Onboarding'), true) : null
 const MobileAuth = lazyPage(() => import('./pages/MobileAuth'), true)
+const PasswordAuth = lazyPage(() => import('./pages/PasswordAuth'), true)
 const MyBusiness = lazyPage(() => import('./pages/MyBusiness'))
 const Reconcile = lazyPage(() => import('./pages/Reconcile'))
 const Understand = lazyPage(() => import('./pages/Understand'))
 const Decide = lazyPage(() => import('./pages/Decide'))
 
+const loadingCopy = {
+  'en-IN': ['Loading language…', 'Language unavailable. Try again'],
+  'te-IN': ['భాష లోడ్ అవుతోంది…', 'భాష లోడ్ కాలేదు. మళ్లీ ప్రయత్నించండి'],
+  'hi-IN': ['भाषा लोड हो रही है…', 'भाषा लोड नहीं हुई। फिर कोशिश करें'],
+  'kn-IN': ['ಭಾಷೆ ಲೋಡ್ ಆಗುತ್ತಿದೆ…', 'ಭಾಷೆ ಲೋಡ್ ಆಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ'],
+}
+
 export default function App() {
-  const [preference, setPreference] = useState(() => readLanguage(null))
+  const [initial] = useState(() => readLanguage(null))
+  const [requested, requestLanguage] = useState(initial)
+  const [preference, setPreference] = useState(() => languageReady(requested) ? requested : null)
+  const [failed, setFailed] = useState(false)
+  const pending = requested !== preference
   const locale = preference ?? 'en-IN'
   const [preview, setPreview] = useState(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview'))
   const isolated = ['auth', 'auth-local', 'onboarding'].includes(preview)
   function chooseLanguage(value) {
-    saveLanguage(value)
-    setPreference(value)
+    setFailed(false)
+    requestLanguage(value)
   }
+  useEffect(() => {
+    if (!pending || failed) return
+    let current = true
+    loadLanguage(requested).then(() => {
+      if (!current) return
+      saveLanguage(requested)
+      setPreference(requested)
+    }, () => {
+      if (current) setFailed(true)
+    })
+    return () => { current = false }
+  }, [requested, pending, failed])
   useEffect(() => {
     document.documentElement.lang = locale
     document.title = 'SAKHI | ' + translate(locale, 'Your business, in your words.')
   }, [locale])
   return <Language.Provider value={locale}>
-    {preference || isolated
+    {preference || (isolated && !initial)
       ? <Application locale={locale} setLocale={chooseLanguage} preview={preview} exitPreview={() => setPreview(null)} />
-      : <ChooseLanguage onChoose={chooseLanguage} />}
+      : !initial && <ChooseLanguage onChoose={chooseLanguage} />}
+    {pending && <div lang={requested} role="status"
+      className="fixed inset-x-0 top-4 z-50 mx-auto w-fit max-w-full rounded-xl bg-white px-4 py-3 shadow-sm">
+      {failed ? <button type="button" onClick={() => setFailed(false)}>{loadingCopy[requested][1]}</button>
+        : loadingCopy[requested][0]}
+    </div>}
   </Language.Provider>
 }
 
@@ -118,7 +147,12 @@ function Application({ locale, setLocale, preview, exitPreview }) {
     )
   }
 
-  if (isolated || page === 'Login') {
+  if (page === 'Login' && !isolated) {
+    return <PasswordAuth session={session} flow={flow} locale={locale}
+      onLocaleChange={setLocale} onBack={cancelLogin} />
+  }
+
+  if (isolated) {
     return (
       <MobileAuth key={session.status} session={session} flow={flow} connected={!offline}
         locale={locale} onLocaleChange={setLocale} onBack={cancelLogin} />

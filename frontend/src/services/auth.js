@@ -43,6 +43,18 @@ export async function verifyOtp(challengeId, otp, signal) {
   return rememberSession(identity)
 }
 
+export async function login(username, password, signal) {
+  return rememberSession(await authRequest('/login', {
+    method: 'POST', body: { username, password }, signal,
+  }))
+}
+
+export async function register(username, password, signal) {
+  return rememberSession(await authRequest('/register', {
+    method: 'POST', body: { username, password }, signal,
+  }))
+}
+
 export async function getCurrentUser(signal) {
   return rememberSession(await authRequest('/me', { signal, timezone: 'Asia/Kolkata' }))
 }

@@ -6,6 +6,8 @@ import { requestOtp, verifyOtp, getCurrentUser, logout } from '../src/services/a
 import { requestChallenge, requestErrorMessage } from '../src/features/auth/requestChallenge.js'
 import { remainingSeconds } from '../src/utils/verification.js'
 import { createAuthFlow, startSessionCheck } from '../src/features/auth/authFlow.js'
+import { passwordErrors } from '../src/features/auth/passwordFields.js'
+import { translate } from '../src/i18n/translate.js'
 
 const base = 'http://127.0.0.1:8000/api/v1/auth'
 const challenge = {
@@ -36,6 +38,67 @@ function mockRequests(t, ...responses) {
   })
   return calls
 }
+
+test('short login passwords stay valid without weakening registration', () => {
+  const fields = { username: ' Founder_2 ', password: crypto.randomUUID().slice(0, 5) }
+  assert.deepEqual(passwordErrors(fields, false), {})
+  assert.ok(passwordErrors(fields, true).password)
+  for (const username of ['ab', 'a b', 'a'.repeat(33), 'ವ್ಯಾಪಾರ', 'abc!']) {
+    assert.ok(passwordErrors({ ...fields, username }, false).username)
+  }
+  for (const password of [' '.repeat(15), 'a'.repeat(14), 'a'.repeat(129)]) {
+    assert.ok(passwordErrors({ ...fields, password }, true).password)
+  }
+  for (const password of ['😀'.repeat(15), 'a'.repeat(128)]) {
+    assert.ok(passwordErrors({ ...fields, password, confirmation: '' }, true).confirmation)
+    assert.deepEqual(passwordErrors({ ...fields, password, confirmation: password }, true), {})
+  }
+})
+
+for (const action of ['login', 'register']) {
+  test(action + ' creates one session and keeps credentials out of shared state', async t => {
+    const result = { ...identity, phone_number: null, phone_verified_at: null, onboarding_required: action === 'register' }
+    const calls = mockRequests(t, Response.json(result, { status: action === 'login' ? 200 : 201 }),
+      Response.json(result), new Response(null, { status: 204 }))
+    let state
+    const flow = createAuthFlow(next => { state = next })
+    const password = ' ' + crypto.randomUUID() + ' '
+    const promise = flow[action]('founder', password)
+    assert.equal(state.pending, action)
+    flow[action]('founder', password)
+    await promise
+    assert.equal(calls.length, 1)
+    const request = calls[0]
+    assert.equal(request.url, base + '/' + action)
+    assert.equal(request.method, 'POST')
+    assert.equal(request.credentials, 'include')
+    assert.equal(request.cache, 'no-store')
+    assert.deepEqual(JSON.parse(request.body), { username: 'founder', password })
+    assert.equal(request.headers['X-CSRF-Token'], undefined)
+    assert.equal(state.identity.onboarding_required, result.onboarding_required)
+    assert.ok(!JSON.stringify(state).includes(password))
+    await flow.restore()
+    assert.equal(state.status, 'authenticated')
+    await flow.signOut()
+    assert.equal(calls[2].headers['X-CSRF-Token'], result.csrf_token)
+    assert.equal(state.status, 'guest')
+  })
+}
+
+test('password failures stay on the form with localized, safe retry feedback', async t => {
+  const statuses = [401, 409, 422, 429, 503, 403, 500, 0]
+  const calls = mockRequests(t, ...statuses.map(status => status
+    ? Response.json({ error: { message: 'private detail' } }, { status }) : new TypeError()))
+  let state
+  const flow = createAuthFlow(next => { state = next })
+  for (const status of statuses) {
+    await flow[status === 409 ? 'register' : 'login']('founder', crypto.randomUUID())
+    assert.equal(state.status, 'guest')
+    assert.ok(state.error && !state.expired && !state.error.includes('private detail'))
+    for (const locale of ['te-IN', 'hi-IN', 'kn-IN']) assert.notEqual(translate(locale, state.error), state.error)
+  }
+  assert.equal(calls.length, statuses.length)
+})
 
 test('local demo sends the country prefix once and keeps the complete challenge', async t => {
   const calls = mockRequests(t, Response.json(challenge), Response.json({}))

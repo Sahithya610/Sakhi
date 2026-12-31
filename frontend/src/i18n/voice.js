@@ -1,7 +1,6 @@
 // English source text maps to Telugu and Hindi, in that order.
 export default {
   "Use in message": ["సందేశంలో చేర్చండి","संदेश में जोड़ें"],
-  "Hindi voice isn’t supported yet. Type instead or select English or Telugu.": ["హిందీలో మాటల సౌకర్యం ఇంకా లేదు. టైప్ చేయండి లేదా ఇంగ్లీష్, తెలుగు ఎంచుకోండి.","हिन्दी में आवाज़ की सुविधा अभी नहीं है। टाइप करें या अंग्रेज़ी या तेलुगु चुनें।"],
   "Stop to transcribe. Mute discards this clip.": ["రాయడానికి రికార్డింగ్ ఆపండి. మ్యూట్ చేస్తే ఇది పోతుంది.","लिखने के लिए रिकॉर्डिंग रोकें। म्यूट करने से यह क्लिप हटेगी।"],
   "Start a voice session? Sarvam processes your recordings and spoken replies, which may include business details. When you stop or after 29 seconds, your words are sent automatically. The microphone can reopen after replies until you mute or end voice. Transactions still need your approval.": ["మాట్లాడటం మొదలుపెడదామా? మీ రికార్డింగులు, సఖి సమాధానాలు సర్వమ్‌కి వెళతాయి. వాటిలో వ్యాపార వివరాలు ఉండవచ్చు. మీరు ఆపినప్పుడు లేదా 29 సెకన్ల తర్వాత మీ మాటలు వాటంతటవే పంపబడతాయి. మ్యూట్ చేసే వరకు లేదా ముగించే వరకు సమాధానం తర్వాత మైక్ మళ్లీ తెరుచుకోవచ్చు. లావాదేవీ నమోదు చేయడానికి మీ ఆమోదం కావాలి.","बातचीत शुरू करें? सर्वम आपकी रिकॉर्डिंग और सखी के जवाबों को प्रोसेस करता है। इनमें कारोबार की जानकारी हो सकती है। आपके रोकने पर या 29 सेकंड बाद आपकी बात अपने आप भेजी जाएगी। म्यूट करने या बातचीत खत्म करने तक जवाब के बाद माइक फिर खुल सकता है। लेनदेन दर्ज करने के लिए आपकी मंज़ूरी ज़रूरी है।"],
   "Replace your unsent text with the transcript?": ["మీరు ఇంకా పంపని సందేశం స్థానంలో మీ మాటలను పెట్టాలా?", "जो संदेश अभी नहीं भेजा है, उसकी जगह आपकी बोली हुई बात रखें?"],
@@ -42,7 +41,7 @@ export default {
   "You can switch to typing and keep your conversation.": ["టైప్ చేస్తూ ఇదే సంభాషణ కొనసాగించవచ్చు.","टाइप करके यही बातचीत जारी रखें।"],
   "Voice mode preview": ["మాటల నమూనా","आवाज़ का नमूना"],
   "Voice preview · Simulated audio only.": ["మాటల నమూనా · అనుకరణ మాత్రమే.","आवाज़ का नमूना · सिर्फ़ अभ्यास।"],
-  "Sarvam · English and Telugu · 29 seconds maximum": ["సర్వమ్ · ఇంగ్లీష్, తెలుగు · గరిష్ఠంగా 29 సెకన్లు","सर्वम · अंग्रेज़ी और तेलुगु · अधिकतम 29 सेकंड"],
+  "Sarvam · English, Telugu, Hindi and Kannada · 29 seconds maximum": ["సర్వం · ఇంగ్లీష్, తెలుగు, హిందీ, కన్నడ · గరిష్ఠంగా 29 సెకన్లు", "सर्वम · अंग्रेज़ी, तेलुगु, हिन्दी और कन्नड़ · अधिकतम 29 सेकंड"],
   "Unmute": ["మైక్ ఆన్","माइक खोलें"],
   "Mute": ["మ్యూట్","म्यूट"],
   "End voice": ["ముగించండి","बंद करें"],
