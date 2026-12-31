@@ -17,6 +17,29 @@ def as_utc(value: datetime) -> datetime:
 AuthInstant = Annotated[Instant, AfterValidator(as_utc)]
 
 
+class PasswordLogin(Contract):
+    username: str = Field(min_length=3, max_length=32, pattern=r"^[a-z0-9_]+$", repr=False)
+    password: SecretStr = Field(min_length=1, max_length=128, repr=False)
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def normalize_username(cls, value):
+        if not isinstance(value, str) or not value.isascii():
+            raise ValueError("Use letters, digits or underscores")
+        return value.strip().lower()
+
+
+class PasswordRegister(PasswordLogin):
+    password: SecretStr = Field(min_length=15, max_length=128, repr=False)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value):
+        if not value.get_secret_value().strip():
+            raise ValueError("Password cannot be blank")
+        return value
+
+
 class OtpRequest(Contract):
     phone_number: str = Field(max_length=32, repr=False)
 
@@ -65,8 +88,8 @@ class DeleteAccount(Contract):
 class AuthIdentity(Contract):
     user_id: UUID
     display_name: str
-    phone_number: str
-    phone_verified_at: AuthInstant
+    phone_number: str | None
+    phone_verified_at: AuthInstant | None
     onboarding_required: bool
     csrf_token: str = Field(repr=False)
     expires_at: AuthInstant

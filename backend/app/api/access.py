@@ -39,11 +39,15 @@ def runtime(request: Request):
     state = request.app.state
     config = state.settings
     provider = getattr(state, "delivery", None)
+    if config.otp_provider != "simulated" or not isinstance(provider, SimulatedDelivery):
+        provider = None
+    # A setting alone must never activate password routes on normal Uvicorn.
+    if config.local_password_auth and not getattr(state, "password_demo", False):
+        return None
     server = request.scope.get("server")
     if not (
         config.environment in {"development", "test"}
-        and config.otp_provider == "simulated"
-        and isinstance(provider, SimulatedDelivery)
+        and (config.local_password_auth or provider is not None)
         and request.client and local_address(request.client.host)
         and server and server[0] in {"localhost", "127.0.0.1", "::1"}
         and request.url.hostname in {"localhost", "127.0.0.1", "::1"}

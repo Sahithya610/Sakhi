@@ -321,7 +321,7 @@ class ConversationService(LedgerService):
             # Same transaction as submit_extraction. Match account deletion lock order.
             session = auth._session(token, lock=True)
             user = self.db.get(User, self.owner_id, with_for_update=True)
-            if session.user_id != self.owner_id or not user or not user.phone_verified_at:
+            if session.user_id != self.owner_id or not auth.eligible(user):
                 raise LedgerError(401, "unauthorized", "Authentication required")
             if self.snapshot(snapshot.source_id, snapshot.pending_id, zone, lock=True) != snapshot:
                 raise LedgerError(409, "context_changed", "Review the changed context and retry")

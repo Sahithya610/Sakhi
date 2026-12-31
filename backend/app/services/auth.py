@@ -1,10 +1,13 @@
 ﻿"""Auth transactions commit rejected-attempt counters before reporting errors."""
 from datetime import UTC, datetime, timedelta
+from functools import cache
 import hashlib
 import hmac
 import secrets
 from uuid import uuid4
 
+from argon2 import PasswordHasher, Type
+from argon2.exceptions import InvalidHashError, VerificationError
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -14,9 +17,21 @@ from app.models import (
     AuthSession, Business, BusinessEvent, CostProfile, EventDraft, Order, OtpChallenge,
     Product, RateBucket, Reconciliation, StockObservation, User, Utterance,
 )
-from app.schemas.auth import AuthIdentity, ChallengeResponse, OtpRequest, OtpVerify
+from app.schemas.auth import AuthIdentity, ChallengeResponse, OtpRequest, OtpVerify, PasswordLogin, PasswordRegister
 from app.services.delivery import Delivery, SimulatedDelivery
 from app.services.ledger import LedgerError
+
+
+_hasher = PasswordHasher(type=Type.ID)
+
+
+def hash_password(password: str) -> str:
+    return _hasher.hash(password)
+
+
+@cache
+def _dummy_hash():
+    return _hasher.hash(secrets.token_urlsafe(32))
 
 
 def generate_otp(length: int) -> str:
@@ -36,13 +51,28 @@ def throttled():
 
 
 class AuthService:
-    def __init__(self, db: Session, config: Settings, delivery: Delivery):
+    def __init__(self, db: Session, config: Settings, delivery: Delivery | None):
         self.db = db
         self.config = config
         self.delivery = delivery
-        if config.otp_provider != "simulated" or config.environment not in {"development", "test"}:
+        if config.environment not in {"development", "test"} or not (
+            config.local_password_auth or config.otp_provider == "simulated"
+        ):
             raise LedgerError(503, "auth_unavailable", "Authentication unavailable")
         self._key = bytes.fromhex(config.otp_digest_secret.get_secret_value())
+
+    def eligible(self, user):
+        if not user:
+            return False
+        if user.is_demo_account and not self.config.demo_account_allowed:
+            return False
+        if user.username is not None:
+            return self.config.local_password_auth and bool(user.password_hash)
+        return self.delivery is not None and bool(user.phone_verified_at)
+
+    def _require_otp(self):
+        if self.config.otp_provider != "simulated" or self.delivery is None:
+            raise LedgerError(503, "auth_unavailable", "Authentication unavailable")
 
     def digest(self, purpose: str, value: str) -> bytes:
         return hmac.digest(self._key, f"{purpose}:{value}".encode(), "sha256")
@@ -72,17 +102,21 @@ class AuthService:
         return True
 
     def request(self, body: OtpRequest, ip: str) -> ChallengeResponse:
+        self._require_otp()
         with self.db.begin():
             outcome = self._issue(body.phone_number, ip)
-            # Bounded opportunistic cleanup. Never wait on another request's budget.
-            cutoff = datetime.now(UTC) - timedelta(seconds=self.config.auth_window_seconds)
-            expired = select(RateBucket.id).where(RateBucket.window_start < cutoff).order_by(
-                RateBucket.window_start).limit(32).with_for_update(skip_locked=True)
-            self.db.execute(delete(RateBucket).where(RateBucket.id.in_(expired))
-                            .execution_options(synchronize_session=False))
+            self._clean_buckets()
         if isinstance(outcome, LedgerError):
             raise outcome
         return outcome
+
+    def _clean_buckets(self):
+        # Bounded opportunistic cleanup. Never wait on another request's budget.
+        cutoff = datetime.now(UTC) - timedelta(seconds=self.config.auth_window_seconds)
+        expired = select(RateBucket.id).where(RateBucket.window_start < cutoff).order_by(
+            RateBucket.window_start).limit(32).with_for_update(skip_locked=True)
+        self.db.execute(delete(RateBucket).where(RateBucket.id.in_(expired))
+                        .execution_options(synchronize_session=False))
 
     def _issue(self, phone, ip):
         cfg = self.config
@@ -129,6 +163,7 @@ class AuthService:
                                  whatsapp_sent=outcomes["whatsapp"])
 
     def verify(self, body: OtpVerify, ip: str) -> tuple[AuthIdentity, str]:
+        self._require_otp()
         with self.db.begin():
             outcome = self._verify(body, ip)
         if isinstance(outcome, LedgerError):
@@ -159,9 +194,58 @@ class AuthService:
             phone_number=phone, phone_verified_at=now, display_name="Sakhi user"
         ).on_conflict_do_nothing(index_elements=["phone_number"]))
         user = self.db.scalar(select(User).filter_by(phone_number=phone))
+        return self._start_session(user)
+
+    def _password_budget(self, ip, username=None):
+        if not self.config.local_password_auth:
+            raise LedgerError(503, "auth_unavailable", "Authentication unavailable")
+        # Commit before hashing, including failures. Do not hold the bucket lock
+        # while running Argon2 or opening the account transaction.
+        with self.db.begin():
+            if username is None:
+                allowed = self._allow("register-ip", ip, self.config.register_ip_limit)
+            else:
+                allowed = (self._allow("login-ip", ip, self.config.login_ip_limit)
+                           and self._allow("login-name", username, self.config.login_username_limit))
+            self._clean_buckets()
+        if not allowed:
+            raise throttled()
+
+    def register(self, body: PasswordRegister, ip: str):
+        self._password_budget(ip)
+        digest = hash_password(body.password.get_secret_value())
+        with self.db.begin():
+            user = None
+            if body.username != "admin":
+                user = self.db.scalar(insert(User).values(
+                    username=body.username, display_name=body.username, password_hash=digest
+                ).on_conflict_do_nothing(index_elements=["username"]).returning(User))
+            if user is None:
+                raise LedgerError(409, "username_unavailable", "Username unavailable")
+            return self._start_session(user)
+
+    def login(self, body: PasswordLogin, ip: str):
+        self._password_budget(ip, body.username)
+        dummy = _dummy_hash()
+        with self.db.begin():
+            user = self.db.scalar(select(User).filter_by(username=body.username).with_for_update())
+            digest = user.password_hash if user else dummy
+            password = body.password.get_secret_value()
+            try:
+                valid = _hasher.verify(digest, password)
+            except (InvalidHashError, VerificationError):
+                valid = False
+            if not valid or not self.eligible(user):
+                raise LedgerError(401, "invalid_credentials", "Invalid username or password")
+            if _hasher.check_needs_rehash(digest):
+                user.password_hash = hash_password(password)
+            return self._start_session(user)
+
+    def _start_session(self, user):
+        now = datetime.now(UTC)
         token = secrets.token_urlsafe(32)
         session = AuthSession(user_id=user.id, token_hash=token_hash(token), created_at=now,
-                              expires_at=now + timedelta(days=cfg.session_days))
+                              expires_at=now + timedelta(days=self.config.session_days))
         self.db.add(session)
         return self._identity(user, session, token), token
 
@@ -184,7 +268,7 @@ class AuthService:
         with self.db.begin():
             session = self._session(token)
             user = self.db.get(User, session.user_id)
-            if not user or not user.phone_verified_at:
+            if not self.eligible(user):
                 raise LedgerError(401, "unauthorized", "Authentication required")
             return self._identity(user, session, token)
 
@@ -196,15 +280,14 @@ class AuthService:
         with self.db.begin():
             owner = self._session(token).user_id
             phone = self.db.scalar(select(User.phone_number).filter_by(id=owner))
-            if not phone:
-                raise LedgerError(401, "unauthorized", "Authentication required")
             # Same serialization points as OTP issuance and verification. Take
             # these before user/session locks, including for concurrent deletes.
-            self._bucket("request-phone", phone)
-            self._bucket("verify-phone", phone)
+            if phone:
+                self._bucket("request-phone", phone)
+                self._bucket("verify-phone", phone)
             session = self._session(token, lock=True)
             user = self.db.scalar(select(User).filter_by(id=owner).with_for_update())
-            if not user or not user.phone_verified_at or user.phone_number != phone or session.user_id != owner:
+            if not self.eligible(user) or user.phone_number != phone or session.user_id != owner:
                 raise LedgerError(401, "unauthorized", "Authentication required")
             ids = self.db.scalars(select(Business.id).filter_by(owner_id=owner)
                                   .order_by(Business.id).with_for_update()).all()
@@ -212,7 +295,7 @@ class AuthService:
             if session.revoked_at or session.expires_at <= now:
                 raise LedgerError(401, "unauthorized", "Authentication required")
             if not timedelta(0) <= now - session.created_at < timedelta(minutes=5):
-                raise LedgerError(403, "reauthentication_required", "Verify your phone again")
+                raise LedgerError(403, "reauthentication_required", "Sign in again")
             if self.db.scalar(select(Business.id).where(
                 Business.opening_cash_confirmed_by == owner, Business.owner_id != owner
             ).limit(1)):
@@ -220,7 +303,7 @@ class AuthService:
 
             challenges = self.db.execute(delete(OtpChallenge).where(
                 OtpChallenge.phone_number == phone
-            ).returning(OtpChallenge.id, OtpChallenge.resend_at)).all()
+            ).returning(OtpChallenge.id, OtpChallenge.resend_at)).all() if phone else []
             resend = max((row.resend_at for row in challenges), default=now)
             if resend > now:
                 # Separate keyed marker. Its timestamp is the absolute cooldown end.

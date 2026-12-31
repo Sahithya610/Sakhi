@@ -68,7 +68,11 @@ def test_contract(client, method, path, body, status):
 def test_health_and_routes(client):
     paths = client.get("/openapi.json").json()["paths"]
     auth_paths = {settings.api_prefix + "/auth/" + action
-                  for action in ["request-otp", "verify-otp", "me", "logout"]}
+                  for action in ["request-otp", "verify-otp", "register", "login", "me", "logout"]}
+    for action, success in [("register", "201"), ("login", "200")]:
+        operation = paths[settings.api_prefix + "/auth/" + action]["post"]
+        assert operation["requestBody"]["required"]
+        assert {success, "401", "403", "409", "422", "429", "503"} <= set(operation["responses"])
     assert set(paths) == auth_paths | {"/", "/health", settings.api_prefix + "/health"} | {
         settings.api_prefix + path for _, path, _, _ in CASES
     }

@@ -33,6 +33,8 @@ Without a verified session, valid business requests return 401. Success response
 | Method and path | JSON request | Success |
 | --- | --- | --- |
 | GET /health | none | 200 Health |
+| POST /auth/register | PasswordRegister · username, password (opt-in local demo) | 201 AuthIdentity and HttpOnly cookie, phone fields null |
+| POST /auth/login | PasswordLogin · username, password (opt-in local demo) | 200 AuthIdentity and HttpOnly cookie, phone fields null |
 | POST /auth/request-otp | OtpRequest · phone_number | 200 ChallengeResponse |
 | POST /auth/verify-otp | OtpVerify · challenge_id, otp | 200 AuthIdentity and HttpOnly cookie |
 | GET /auth/me | Session cookie | 200 AuthIdentity |

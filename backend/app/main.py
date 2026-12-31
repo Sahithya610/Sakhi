@@ -117,7 +117,7 @@ async def http_error(request: Request, exc: HTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
-    if request.url.path.endswith(("/speech/tts", "/understand")):
+    if request.url.path.endswith(("/speech/tts", "/understand", "/auth/login", "/auth/register")):
         # Even extra-field names may contain private text.
         return error_response(422)
     messages = {
