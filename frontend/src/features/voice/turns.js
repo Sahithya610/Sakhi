@@ -3,7 +3,8 @@ import { canAnswerQuestion } from '../understand/spokenAnswer.js'
 // Locks apply to microphone input, not to reading the assistant's visible reply.
 export function pausesVoice(message, locked = false) {
   const batch = message?.batch
-  if (locked || message?.event || message?.closing) return true
+  if (locked || message?.closing) return true
+  if (message?.event && (!message.selectedId || message.selectedId === message.event.draft_id)) return true
   if (message?.question) return !canAnswerQuestion(message)
   return Boolean(batch?.status === 'review_required' || batch?.status === 'operations_proposed' ||
     batch?.proposals?.length || batch?.drafts?.length > 1 ||
@@ -16,6 +17,7 @@ export function createTurns() {
   let active = false
   let lastId
   let lastQuestion
+  let lastReview
   let waiting
   const handled = new WeakSet()
   function pause() {
@@ -27,6 +29,7 @@ export function createTurns() {
       active = true
       lastId = message?.id
       lastQuestion = message?.question
+      lastReview = message?.selectedId
       waiting = undefined
     },
     pause,
@@ -38,7 +41,7 @@ export function createTurns() {
       if (!active || waiting || blocked || !text?.trim() || [...text].length > 4000) return false
       return submit(text, language)
     },
-    next({ message, blocked, busy, mode, playback, visible }) {
+    next({ message, selectedReview, blocked, busy, mode, playback, visible }) {
       if (!active) return
       if (!visible || mode === 'muted' || mode === 'error' || playback.status === 'error') {
         pause()
@@ -46,7 +49,8 @@ export function createTurns() {
       }
       // An explicit answer, retry or confirmation can replace a speaking turn.
       // Release the old audio before allowing the next reply to speak.
-      if (waiting && (message?.id !== waiting.id || message?.question !== waiting.question)) {
+      if (waiting && (message?.id !== waiting.id || message?.question !== waiting.question ||
+          selectedReview !== waiting.selectedReview || (busy && waiting.reviewing))) {
         waiting = undefined
         if (playback.status !== 'idle') return 'stop'
       }
@@ -65,12 +69,14 @@ export function createTurns() {
         else if (resume) return 'listen'
         return
       }
-      const sameReply = message?.id === lastId && (!message?.question || message.question === lastQuestion)
+      const sameReply = message?.id === lastId && (!message?.question || message.question === lastQuestion) &&
+        (!selectedReview || selectedReview === lastReview)
       if (busy || !message || message.role !== 'assistant' || sameReply ||
           !message.text || mode !== 'ready' || playback.status !== 'idle') return
       lastId = message.id
       lastQuestion = message.question
-      waiting = { id: message.id, question: lastQuestion,
+      lastReview = selectedReview
+      waiting = { id: message.id, question: lastQuestion, selectedReview, reviewing: blocked,
         resume: !blocked && !message.failed && (!lastQuestion || canAnswerQuestion(message)) }
       return 'speak'
     },

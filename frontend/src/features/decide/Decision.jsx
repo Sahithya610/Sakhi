@@ -128,7 +128,7 @@ function Recommendation({ state, advisor, advice, demo, final }) {
         <p className="font-bold" role={current ? undefined : 'alert'}>{step}</p>
         {action && <div className="mt-3"><Actions state={state} advisor={advisor} primary={action} main /></div>}
       </div>
-      {current && !demo && !state.busy && !t.locale.startsWith('hi') &&
+      {current && !demo && !state.busy &&
         <SpokenAdvice text={[title, ...why, step].join(' ')} />}
     </>}
     {current && options.length > 0 && <details>

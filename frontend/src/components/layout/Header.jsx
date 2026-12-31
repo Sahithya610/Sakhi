@@ -1,5 +1,6 @@
 import { useTranslation } from '../../i18n/language'
 import { Languages } from 'lucide-react'
+import { languages } from '../../i18n/locales'
 import Logo from '../ui/Logo'
 import AccountControl from './AccountControl'
 
@@ -20,9 +21,9 @@ export default function Header({ locale, onLocaleChange, compact = false, accoun
           <span className="sr-only">{t("Preferred language")}</span>
           <select lang={locale} value={locale} onChange={event => onLocaleChange(event.target.value)}
             aria-describedby="interface" className="min-h-11 cursor-pointer text-sm font-bold">
-            <option value="en-IN">English</option>
-            <option value="te-IN" lang="te">తెలుగు</option>
-            <option value="hi-IN" lang="hi">हिन्दी</option>
+            {languages.map(({ locale, name }) => (
+              <option key={locale} value={locale} lang={locale}>{name}</option>
+            ))}
           </select>
         </label>
         <p id="interface" className="mt-1 text-center text-xs">{t("Interface in English")}</p>

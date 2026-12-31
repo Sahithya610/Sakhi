@@ -1,3 +1,4 @@
+import { speechLocales } from '../i18n/locales.js'
 import { apiRequest, ApiError } from './api.js'
 
 export const audioFormats = {
@@ -7,13 +8,20 @@ export const audioFormats = {
 export const maxBytes = 5 * 1024 * 1024
 const cooldowns = new Map()
 
+const scripts = {
+  'te-IN': /\p{Script=Telugu}/u,
+  'hi-IN': /\p{Script=Devanagari}/u,
+  'kn-IN': /\p{Script=Kannada}/u,
+}
+
 export function responseLanguage(text, locale) {
-  if (locale?.startsWith('hi') || /\p{Script=Devanagari}/u.test(text)) return null
-  return /\p{Script=Telugu}/u.test(text) ? 'te-IN' : 'en-IN'
+  // Prefer the selected regional voice when several scripts appear together.
+  if (scripts[locale]?.test(text)) return locale
+  return speechLocales.find(code => scripts[code]?.test(text)) ?? 'en-IN'
 }
 
 export function voiceError(error) {
-  if (error.code === 'unsupported_language') return 'Please speak Telugu or Indian English, or type instead.'
+  if (error.code === 'unsupported_language') return 'Please speak English, Telugu, Hindi or Kannada, or type instead.'
   if (error.code === 'language_undetected') return 'Language unclear. Try recording again or type instead.'
   if (error.status === 429) return Number(error.retryAfter) > 0
     ? 'Please wait ' + error.retryAfter + ' seconds before trying again.'
@@ -48,7 +56,7 @@ async function request(kind, body, signal) {
 
 export async function transcribe(blob, signal, hint = 'unknown') {
   const extension = audioFormats[blob.type.split(';')[0]]
-  if (!extension || !blob.size || blob.size > maxBytes || !['unknown', 'en-IN', 'te-IN'].includes(hint)) {
+  if (!extension || !blob.size || blob.size > maxBytes || (hint !== 'unknown' && !speechLocales.includes(hint))) {
     throw new ApiError(422, 'invalid_audio', 'Invalid recording.')
   }
   const form = new FormData()
@@ -56,12 +64,11 @@ export async function transcribe(blob, signal, hint = 'unknown') {
   form.append('language_code', hint)
   const result = await request('stt', form, signal)
   if (typeof result?.transcript !== 'string' || !result.transcript.trim() ||
-      !['te-IN', 'en-IN'].includes(result.language_code)) throw new ApiError(502, 'invalid_response', '')
+      !speechLocales.includes(result.language_code)) throw new ApiError(502, 'invalid_response', '')
   return result
 }
 
-export function playbackWarning(text, locale) {
-  if (!responseLanguage(text, locale)) return 'Hindi voice is unavailable. Please read the response.'
+export function playbackWarning(text) {
   if (typeof text !== 'string' || !text.trim() || /[{}]|\b(otp|password|bearer|passcode|api[-_ ]?key)\b|^\s*\[|(?:\d[ -]?){10}|\b[\da-f]{8}-[\da-f-]{27}\b/i.test(text)) {
     return 'This message is available as text only.'
   }

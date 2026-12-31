@@ -4,6 +4,7 @@ import { performReview, reviewFailure } from './reviewActions.js'
 import { nextQuestion, partialNotice, validAnswer } from './clarifications.js'
 import { activityStatus } from './activities.js'
 import { canAnswerQuestion, spokenValue } from './spokenAnswer.js'
+import { blocksReplacement } from './transcript.js'
 
 const replies = {
   clarification_required: 'I need a little more information. This activity hasn’t been recorded.',
@@ -272,6 +273,7 @@ export function createConversation(publish, { reconciliation = false, business }
         }],
       })
       if (result.event) await refreshSummary(signal)
+      return Boolean(result.rejected)
     } catch (error) {
       if (signal.aborted) return
       if ([401, 403].includes(error.status) || error.code === 'stale_session') return reset()
@@ -320,9 +322,10 @@ export function createConversation(publish, { reconciliation = false, business }
     rememberAnswer(id, field, value) {
       savedAnswers.set(id, { field, value })
     },
-    submit(text, language, acceptRisk = false) {
-      if (!ready() || !text.trim() || (state.phase === 'submission-uncertain' && !acceptRisk)) return false
-      const user = { id: state.messages.length, role: 'user', text }
+    submit(text, language, acceptRisk = false, spoken = false) {
+      if (!ready() || !text.trim() || blocksReplacement(state.messages, text) ||
+          (state.phase === 'submission-uncertain' && !acceptRisk)) return false
+      const user = { id: state.messages.length, role: 'user', text, ...(spoken && { spoken }) }
       savedAnswers.clear()
       run([...state.messages, user], text, language)
       return true

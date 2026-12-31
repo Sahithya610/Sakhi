@@ -1,5 +1,9 @@
 // English source text maps to Telugu and Hindi, in that order.
 export default {
+  "Cancel this pending activity to edit your words? The original message will stay visible.": ["మీ మాటలు సవరించడానికి ఈ పెండింగ్ లావాదేవీని రద్దు చేయాలా? అసలు సందేశం అలాగే కనిపిస్తుంది.", "अपनी बात सुधारने के लिए इस लंबित गतिविधि को रद्द करें? पुराना संदेश दिखाई देगा।"],
+  "Review each activity separately. Edit it or choose “Don’t record this” for any incorrect activity.": ["ఒక్కో లావాదేవీని పరిశీలించండి. తప్పుంటే సవరించండి లేదా దాన్ని నమోదు చేయవద్దని ఎంచుకోండి.", "हर गतिविधि अलग से जाँचें। गलत हो तो उसे सुधारें या दर्ज न करने का विकल्प चुनें।"],
+  "Describe only the activity you left out. Don’t repeat recorded activities.": ["వదిలేసిన లావాదేవీ మాత్రమే చెప్పండి. నమోదు చేసినవి మళ్లీ చెప్పవద్దు.", "सिर्फ वही गतिविधि बताएं जो छूट गई थी। दर्ज हो चुकी गतिविधियाँ न दोहराएँ।"],
+  "Resolve the pending activity before sending a replacement.": ["కొత్త సందేశం పంపే ముందు పెండింగ్ లావాదేవీని పరిశీలించి నిర్ణయం తీసుకోండి.", "बदला हुआ संदेश भेजने से पहले लंबित गतिविधि की जाँच करके फ़ैसला लें।"],
   "Don't record this": ["ఇది నమోదు చేయవద్దు","इसे दर्ज न करें"],
   "Leave this out of your records? You can tell me again later.": ["ఇది నమోదు చేయకుండా వదిలేద్దామా? తర్వాత మళ్లీ చెప్పవచ్చు.","इसे छोड़ दें? आप बाद में फिर बता सकती हैं।"],
   "If the details are wrong, choose “Don't record this” and tell me again.": ["వివరాలు తప్పైతే “ఇది నమోదు చేయవద్దు” ఎంచుకుని మళ్లీ చెప్పండి.","अगर जानकारी गलत है, तो “इसे दर्ज न करें” चुनें और फिर से बताएँ।"],

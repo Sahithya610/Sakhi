@@ -2,7 +2,7 @@
 
 from app.api.access import Database, cookie_name, require_origin, runtime, session_token, verify_csrf
 from app.api.common import RESPONSES
-from app.schemas.auth import AuthIdentity, ChallengeResponse, OtpRequest, OtpVerify
+from app.schemas.auth import AuthIdentity, ChallengeResponse, OtpRequest, OtpVerify, PasswordLogin, PasswordRegister
 from app.services.auth import AuthService
 
 router = APIRouter(prefix="/auth", tags=["Authentication"], responses={
@@ -30,10 +30,30 @@ def verify_otp(body: OtpVerify, request: Request, response: Response, database: 
     config, delivery = login_context(request)
     with database() as db:
         identity, token = AuthService(db, config, delivery).verify(body, request.client.host)
+    return issue_cookie(response, config, identity, token)
+
+
+def issue_cookie(response, config, identity, token):
     response.set_cookie(cookie_name(config), token, max_age=config.session_days * 86400,
                         httponly=True, secure=config.cookie_secure, samesite=config.cookie_samesite,
                         path="/")
     return identity
+
+
+@router.post("/register", response_model=AuthIdentity, status_code=201)
+def register(body: PasswordRegister, request: Request, response: Response, database: Database):
+    config, delivery = login_context(request)
+    with database() as db:
+        identity, token = AuthService(db, config, delivery).register(body, request.client.host)
+    return issue_cookie(response, config, identity, token)
+
+
+@router.post("/login", response_model=AuthIdentity)
+def login(body: PasswordLogin, request: Request, response: Response, database: Database):
+    config, delivery = login_context(request)
+    with database() as db:
+        identity, token = AuthService(db, config, delivery).login(body, request.client.host)
+    return issue_cookie(response, config, identity, token)
 
 
 @router.get("/me", response_model=AuthIdentity)

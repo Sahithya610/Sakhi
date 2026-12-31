@@ -25,7 +25,7 @@ See [speech setup and verification](docs/speech_integration.md) and [Person B an
 
 ## Phase 8 business records and privacy
 
-See [the API examples and deletion policy](docs/business_records_and_privacy.md). GET /api/v1/records returns private self-reported activity and current recorded balances. DELETE /api/v1/users/me permanently removes the authenticated account after explicit confirmation. Use synthetic accounts only for demonstrations. No dependency or schema changes are required. The migration head remains d92be46c710a.
+See [the API examples and deletion policy](docs/business_records_and_privacy.md). GET /api/v1/records returns private self-reported activity and current recorded balances. DELETE /api/v1/users/me permanently removes the authenticated account after explicit confirmation. Use synthetic accounts only for demonstrations. For [local password authentication](docs/authentication.md), install the updated requirements and upgrade to e10ad2c457ab.
 
 Run manually from backend in PowerShell. Integration tests require the existing dedicated sakhi_test database and create isolated temporary schemas.
 
@@ -55,7 +55,7 @@ From backend in PowerShell, check zone availability and run the suite with the e
 
 ## Phase 7B backend integration
 
-Read the [integration handover](docs/integration_handover.md) and [API contract](docs/api_contract.md). Product lookup, draft cancellation, order reassessment and reconciliation review routes are available behind the existing session boundary. Extraction is an internal Python call tested with validated fixtures. No AI SDK, database migration or additional package is needed. The Alembic head remains d92be46c710a.
+Read the [integration handover](docs/integration_handover.md) and [API contract](docs/api_contract.md). Product lookup, draft cancellation, order reassessment and reconciliation review routes are available behind the existing session boundary. Extraction is an internal Python call tested with validated fixtures. No AI SDK, database migration or additional package is needed.
 
 From backend/ run the contract tests and then the isolated integration and regression suites manually. The integration tests use the existing guarded sakhi_test schema fixture and simulated OTP login.
 
@@ -198,7 +198,7 @@ Check the configured application database before applying the initial migration.
 .\.venv\Scripts\python.exe -m alembic check
 ```
 
-Expect d92be46c710a at head and no pending model changes. The optional command `python -m alembic downgrade base` using the activated environment removes all application tables and their data. Use only on a disposable database after confirming the target. TEST_DB_NAME does not redirect the Alembic CLI.
+Expect e10ad2c457ab at head and no pending model changes. The optional command `python -m alembic downgrade base` using the activated environment removes all application tables and their data. Use only on a disposable database after confirming the target. TEST_DB_NAME does not redirect the Alembic CLI.
 
 ## Model responsibilities and assumptions for review
 

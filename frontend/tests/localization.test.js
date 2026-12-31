@@ -6,13 +6,24 @@ import { createServer } from 'vite'
 import { messages, translate, readLanguage, saveLanguage, assistantText, decisionText } from '../src/i18n/translate.js'
 import { dateLabel, formatDecimal } from '../src/features/business/format.js'
 import { responseLanguage } from '../src/services/sarvam.js'
+import { languages } from '../src/i18n/locales.js'
+import kannada from '../src/i18n/kannada.js'
 
-test('both dictionaries cover each UI key and preserve the same placeholders', () => {
+test('Kannada covers the source catalogue and preserves user values and API identifiers', () => {
+  assert.deepEqual(languages.map(item => item.locale), ['en-IN', 'te-IN', 'hi-IN', 'kn-IN'])
+  assert.deepEqual(Object.keys(kannada).sort(), Object.keys(messages).sort())
+  const name = 'ಹೋಮ್ Home {unit} ₹12.050'
+  assert.ok(translate('kn-IN', 'Account, {name}', { name }).endsWith(name))
+  assert.equal(translate('kn-IN', 'credit_sale'), 'credit_sale')
+  assert.ok(translate('kn-IN', 'How many {unit} in one batch?', { unit: 'Home' }).includes('Home'))
+})
+
+test('all dictionaries cover each UI key and preserve the same placeholders', () => {
   const slots = text => (text.match(/\{\w+\}/g) ?? []).sort()
   for (const [source, pair] of Object.entries(messages)) {
-    assert.equal(pair.length, 2)
-    for (const [i, locale] of ['te-IN', 'hi-IN'].entries()) {
-      assert.match(pair[i], i ? /\p{Script=Devanagari}/u : /\p{Script=Telugu}/u, source)
+    assert.equal(pair.length, 3)
+    for (const [i, locale] of ['te-IN', 'hi-IN', 'kn-IN'].entries()) {
+      assert.match(pair[i], [/\p{Script=Telugu}/u, /\p{Script=Devanagari}/u, /\p{Script=Kannada}/u][i], source)
       assert.deepEqual(slots(pair[i]), slots(source), source)
       assert.equal(translate(locale, source), pair[i])
     }
@@ -31,7 +42,9 @@ test('unknown messages, user substitutions, money and language boundaries', () =
   assert.equal(formatDecimal('1234567891234567.50', true), '₹1,23,45,67,89,12,34,567.50')
   assert.notEqual(dateLabel('2026-01-18', 'UTC', 'te-IN'), dateLabel('2026-01-18', 'UTC', 'en-IN'))
   assert.equal(responseLanguage(assistantText('te-IN', 'What else happened in your business?'), 'te-IN'), 'te-IN')
-  assert.equal(responseLanguage('Hello', 'hi-IN'), null)
+  assert.equal(responseLanguage('Hello', 'hi-IN'), 'en-IN')
+  assert.equal(responseLanguage('Hello', 'kn-IN'), 'en-IN')
+  assert.equal(responseLanguage('ಕನ್ನಡ', 'en-IN'), 'kn-IN')
 })
 
 test('only an allowed language is persisted, with private browsing fallback', t => {
@@ -51,6 +64,8 @@ test('only an allowed language is persisted, with private browsing fallback', t 
   assert.equal(readLanguage(null), null)
   saveLanguage('en-IN')
   assert.equal(readLanguage(null), 'en-IN')
+  saveLanguage('kn-IN')
+  assert.equal(readLanguage(null), 'kn-IN')
   saveLanguage('te-IN')
   saveLanguage('user input')
   assert.deepEqual([...data], [['sakhi.language', 'te-IN']])
@@ -67,13 +82,17 @@ test('rendered screens use the selected language without translating business or
   })
   try {
     const { Language } = await server.ssrLoadModule('/src/i18n/language.js')
-    for (const locale of ['en-IN', 'te-IN', 'hi-IN']) {
+    for (const locale of ['en-IN', 'te-IN', 'hi-IN', 'kn-IN']) {
       const render = async (path, props = {}, component = 'default') => {
         const View = (await server.ssrLoadModule('/src/' + path + '.jsx'))[component]
         return renderToStaticMarkup(createElement(Language.Provider, { value: locale },
           createElement(View, { locale, ...props })))
       }
       const t = key => translate(locale, key)
+      const header = await render('components/layout/Header')
+      assert.ok(header.includes('ಕನ್ನಡ') && header.includes(t('Preferred language')))
+      const chooser = await render('pages/ChooseLanguage')
+      for (const { name, heading } of languages) assert.ok(chooser.includes(name) && chooser.includes(heading))
       assert.ok((await render('components/layout/NavItems')).includes(t('My Business')))
       assert.ok((await render('pages/Home')).includes(t('How can I help?')))
       assert.ok((await render('pages/Onboarding')).includes(t('Business setup')))
@@ -102,10 +121,9 @@ test('rendered screens use the selected language without translating business or
       assert.ok(options.includes('Home') && options.includes(t('Paid in full')))
       const understand = await render('pages/Understand')
       const home = await render('pages/Home')
-      const audio = locale !== 'hi-IN'
-      assert.equal(understand.includes(t('Tap to talk to SAKHI')), audio)
-      assert.equal(understand.includes(t('Speak instead of typing')), audio)
-      assert.equal(home.includes(t('Talk to SAKHI')), audio)
+      assert.equal(understand.includes(t('Tap to talk to SAKHI')), true)
+      assert.equal(understand.includes(t('Speak instead of typing')), true)
+      assert.equal(home.includes(t('Talk to SAKHI')), true)
       const clarification = await render('features/understand/Clarification', {
         question: { field: 'amount', draft: { id: 'd' }, notes: ['raw_conflict'], originalNotes: ['raw_question'] },
       })
@@ -113,7 +131,7 @@ test('rendered screens use the selected language without translating business or
       assert.ok(clarification.includes(t('Continue')))
       const voice = await render('features/voice/VoiceInput')
       assert.ok(voice.includes(t('Type instead')))
-      if (locale === 'hi-IN') assert.ok(!voice.includes(t('Start recording')))
+      assert.ok(voice.includes(t('Start recording')))
     }
   } finally { await server.close() }
 })

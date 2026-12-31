@@ -6,6 +6,7 @@ const greetings = [
   { lang: 'en', name: 'English', text: 'Welcome!' },
   { lang: 'te', name: 'Telugu', text: 'స్వాగతం!' },
   { lang: 'hi', name: 'Hindi', text: 'स्वागत है!' },
+  { lang: 'kn', name: 'Kannada', text: 'ಸ್ವಾಗತ!' },
 ]
 
 const palette = [
@@ -39,7 +40,7 @@ export default function DesignPreview() {
           </h1>
           <p className="mt-5 max-w-md text-lg leading-relaxed">
             A simple welcome can feel different in every language.
-            Try a greeting in English, Telugu or Hindi.
+            Try a greeting in English, Telugu, Hindi or Kannada.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Button onClick={() => setIndex(next)}>

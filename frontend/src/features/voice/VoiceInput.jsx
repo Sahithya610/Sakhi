@@ -1,4 +1,5 @@
 import { assistantText } from '../../i18n/translate'
+import { questionText } from '../understand/questionText'
 import { useTranslation } from '../../i18n/language'
 import { useLayoutEffect, useState } from 'react'
 import useRecording from '../../hooks/useRecording'
@@ -37,18 +38,21 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
 
   useLayoutEffect(() => {
     if (!conversation) return
-    const { message, speech, blocked, revealing } = conversation
+    const { message, speech, blocked, revealing, narration, selectedReview } = conversation
     // A financial lock can arrive before typing finishes or during playback.
     // Cancel capture immediately, without cancelling the session or its audio.
     if (blocked) cancel()
-    const step = turns.next({ message, blocked, busy: revealing, mode: mic.mode,
+    const step = turns.next({ message, selectedReview, blocked, busy: revealing, mode: mic.mode,
       playback: speech.playback, visible: !document.hidden })
     if (step === 'pause') {
       cancel()
       if (playing) speech.stop()
     }
     if (step === 'stop') speech.stop()
-    if (step === 'speak') speech.speak(message.id, assistantText(locale, question?.text ?? message.text), { session: true })
+    if (step === 'speak') {
+      const text = question ? questionText(question, locale) : narration ?? assistantText(locale, message.text)
+      speech.speak(message.id, text, { session: true })
+    }
     if (step === 'listen') mic.listenAfterConsent(question)
     if (mic.mode === 'review') {
       const hold = blocked || processing || speech.playback.status !== 'idle' || document.hidden
@@ -61,18 +65,16 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
       } else if (turns.submitTranscript(mic, conversation.submitTranscript, hold)) mic.reset()
     }
   })
-  const hindi = locale?.startsWith('hi')
-  const mode = mic.mode === 'review' && hindi ? 'review' : playing ? playback : processing && mic.mode === 'ready' ? 'processing'
-    : hindi ? 'error' : mic.mode
+  const mode = playing ? playback : processing && mic.mode === 'ready' ? 'processing'
+    : mic.mode
   const muted = mode === 'muted'
   const listening = mode === 'listening'
   const reviewing = mode === 'review'
   const tooLong = reviewing && [...mic.text].length > available
-  const hint = hindi ? 'Hindi voice isn’t supported yet. Type instead or select English or Telugu.'
-    : mode === 'error' ? mic.error : listening ? 'Stop to transcribe. Mute discards this clip.' : null
+  const hint = mode === 'error' ? mic.error : listening ? 'Stop to transcribe. Mute discards this clip.' : null
 
   function startSession() {
-    if (hindi || processing || conversation.blocked || document.hidden) return
+    if (processing || conversation.blocked || document.hidden) return
     if (!window.confirm(t('Start a voice session? Sarvam processes your recordings and spoken replies, which may include business details. When you stop or after 29 seconds, your words are sent automatically. The microphone can reopen after replies until you mute or end voice. Transactions still need your approval.'))) return
     sessionStop()
     turns.begin(conversation.message)
@@ -104,9 +106,9 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
     transcribing: { label: 'Cancel transcription', run: () => { turns.pause(); cancel() } },
   }
   const paused = (conversation?.blocked || conversation?.message?.question) && mode === 'ready'
-  const action = hindi || paused || (conversation?.blocked && mode === 'error') ? null : actions[mode]
+  const action = paused || (conversation?.blocked && mode === 'error') ? null : actions[mode]
   return <VoicePanel mode={mode} compact={compact} dispatch={dispatch} action={action}
-    canMute={!hindi && !paused && (['ready', 'listening', 'muted'].includes(mode) ||
+    canMute={!paused && (['ready', 'listening', 'muted'].includes(mode) ||
       Boolean(conversation && (playing || mode === 'processing')))}
     hintText={paused ? 'Voice paused. Finish the current step on screen.' : hint} simulation={simulation}>
     {listening && <div className="mt-2 flex items-center gap-3">
@@ -127,7 +129,7 @@ export default function VoiceInput({ locale, onExit, onUse, compact = true, simu
         if (onUse(mic.text, mic.language) !== false) mic.reset()
       }}>{t(submitLabel)}</Button>
       <div className="flex flex-wrap justify-center gap-3">
-        <button type="button" className="min-h-12 cursor-pointer font-bold text-action" disabled={hindi || conversation?.blocked} onClick={mic.start}>{t("Record again")}</button>
+        <button type="button" className="min-h-12 cursor-pointer font-bold text-action" disabled={conversation?.blocked} onClick={mic.start}>{t("Record again")}</button>
         <button type="button" className="min-h-12 cursor-pointer font-bold text-action" onClick={() => mic.reset()}>{t("Discard")}</button>
       </div>
     </div>}

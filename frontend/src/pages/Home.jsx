@@ -40,8 +40,8 @@ export default function Home({ navigate, business }) {
           </h1>
           <p className="mt-3 max-w-sm text-lg">{t("What happened in your business today? Start with a few words.")}</p>
           <div className="mt-6 flex flex-wrap gap-3">
-            {!t.locale.startsWith('hi') && <Button onClick={() => navigate('Understand', 'voice')}><Mic size={19} aria-hidden="true" />{t("Talk to SAKHI")}</Button>}
-            <Button variant="secondary" onClick={() => navigate('Understand', 'text')}><Keyboard size={19} aria-hidden="true" />{t(t.locale.startsWith("hi") ? "Type a message" : "Type instead")}</Button>
+            <Button onClick={() => navigate('Understand', 'voice')}><Mic size={19} aria-hidden="true" />{t("Talk to SAKHI")}</Button>
+            <Button variant="secondary" onClick={() => navigate('Understand', 'text')}><Keyboard size={19} aria-hidden="true" />{t("Type instead")}</Button>
           </div>
         </div>
         <div className="hero-art mx-auto w-full max-w-60 self-end md:mt-3 md:max-w-80">

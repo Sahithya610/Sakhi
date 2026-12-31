@@ -1,3 +1,4 @@
+import { questionText } from './questionText'
 import { useTranslation } from '../../i18n/language'
 import { useRef } from 'react'
 import { ArrowLeft, ArrowRight, Boxes, HandCoins, List, ReceiptText, ShoppingBag } from 'lucide-react'
@@ -116,7 +117,7 @@ export default function ActivityReview({ message, session, issues, busy, cooling
       </div>
       {question && (
         <div className="space-y-2">
-          <h3 className="font-bold">{t(question.text)}</h3>
+          <h3 className="font-bold">{questionText(question, t.locale)}</h3>
           <Clarification catalog={catalog} key={selectedId} question={question} answer={session.answer}
             rememberAnswer={session.rememberAnswer} correction={issues?.[selectedId]} busy={busy} cooling={cooling} />
         </div>

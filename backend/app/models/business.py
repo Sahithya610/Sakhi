@@ -19,10 +19,16 @@ class User(Base):
 
     __table_args__ = (
         CheckConstraint("(phone_number IS NULL) = (phone_verified_at IS NULL)", name="phone_verified"),
+        CheckConstraint("(username IS NULL) = (password_hash IS NULL)", name="password_pair"),
+        CheckConstraint("username COLLATE \"C\" ~ '^[a-z0-9_]{3,32}$'", name="username_format"),
+        CheckConstraint("NOT is_demo_account OR username IS NOT NULL", name="demo_credentials"),
         CheckConstraint("phone_number ~ '^[+]91[6-9][0-9]{9}$'", name="indian_mobile"),
     )
 
     display_name: Mapped[str]
+    username: Mapped[str | None] = mapped_column(unique=True)
+    password_hash: Mapped[str | None]
+    is_demo_account: Mapped[bool] = mapped_column(server_default=text("false"))
     phone_number: Mapped[str | None] = mapped_column(unique=True)
     phone_verified_at: Mapped[datetime | None]
 

@@ -193,7 +193,7 @@ test('PDF uses period totals and current readings, excluding private records in 
       current_recorded_inventory: { state: 'estimated', value: '1.500' } }],
     events: [{ id: 'PRIVATE' }], drafts: [{ id: 'PRIVATE' }],
   }
-  for (const locale of ['en-IN', 'te-IN', 'hi-IN']) {
+  for (const locale of ['en-IN', 'te-IN', 'hi-IN', 'kn-IN']) {
     const html = renderToStaticMarkup(createElement(Language.Provider, { value: locale }, createElement(BusinessRecord, { report })))
     for (const value of ['Lakshmi Pickles', 'Asia/Kolkata', '−₹50,000.00', '₹0.00', '₹9,00,71,99,25,47,40,993.010',
       '3.125 Jars', '1.500 Jars', '>2<']) assert.ok(html.includes(value), value)
