@@ -1,4 +1,5 @@
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -229,14 +230,11 @@ def test_combined_dotenv_loads_backend_and_genai_settings_without_relaxing_backe
         "LLM_MAX_OUTPUT_TOKENS", "LLM_TIMEOUT_SECONDS", "LLM_MAX_RETRIES",
     ):
         monkeypatch.delenv(name, raising=False)
-    # genai_provider_pool loads the explicit backend dotenv file. Prevent the
-    # GenAI settings helper's conventional cwd lookup from loading the real
-    # developer dotenv file into this isolated test.
-    monkeypatch.setattr("sakhi_genai.genai.config.load_dotenv", lambda *args, **kwargs: False)
+    monkeypatch.delenv("LOCAL_PASSWORD_AUTH", raising=False)
     env_file = tmp_path / ".env"
     env_file.write_text(
         "DB_HOST=localhost\nDB_PORT=5433\nDB_NAME=sakhi_db\nDB_USER=sakhi_user\n"
-        "DB_PASSWORD=test-only-secret\nTEST_DB_NAME=sakhi_test\n"
+        "DB_PASSWORD=test-only-secret\nTEST_DB_NAME=sakhi_test\nLOCAL_PASSWORD_AUTH=false\n"
         "GEMINI_API_KEY=mock-key\nGEMINI_MODEL=gemini-test\n"
         "LLM_TEMPERATURE=0.25\nLLM_MAX_OUTPUT_TOKENS=512\n"
         "LLM_TIMEOUT_SECONDS=13\nLLM_MAX_RETRIES=2\n",
@@ -262,6 +260,8 @@ def test_combined_dotenv_loads_backend_and_genai_settings_without_relaxing_backe
             assert runtime.initialized is True
 
     run(check())
+    assert "LOCAL_PASSWORD_AUTH" not in os.environ
+    assert "GEMINI_API_KEY" not in os.environ
     assert len(captured) == 1
     assert captured[0] == Settings(
         "mock-key", "gemini-test", 0.25, 512, 13, 2

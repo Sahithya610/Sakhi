@@ -7,7 +7,6 @@ import logging
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable
 
-from dotenv import load_dotenv
 from sakhi_genai.genai.activity_provider import FlatActivityExtractionProvider
 from sakhi_genai.genai.config import Settings as GenAISettings
 from sakhi_genai.genai.llm_client import LLMClient
@@ -70,12 +69,7 @@ async def genai_provider_pool(
     to validate credentials. Provider construction errors close any client that
     was already created before propagating the startup failure.
     """
-    # The backend's BaseSettings loads backend/.env without exporting its
-    # values. Load that same file into the process environment first so the
-    # existing GenAI Settings implementation sees the backend configuration.
-    # Process variables take precedence over file values.
-    load_dotenv(BACKEND_ENV_FILE, override=False)
-    settings = settings_factory(require_api_key=False)
+    settings = settings_factory(require_api_key=False, env_file=BACKEND_ENV_FILE)
     if not settings.gemini_api_key:
         yield GenAIRuntime(provider=None, status="disabled_missing_credentials")
         return
