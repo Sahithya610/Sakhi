@@ -5,6 +5,7 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 
 from app.api import auth, business, conversation, events, operations, speech
@@ -55,27 +56,42 @@ app.state.genai_initialized = False
 app.state.genai_status = "not_started"
 
 
-@app.middleware("http")
-async def private_responses(request: Request, call_next):
-    names = request.headers.getlist("X-Timezone")
-    try:
-        if len(names) > 1:
-            raise ValueError("Duplicate timezone")
-        zone = zone_for(names[0] if names else DEFAULT_ZONE)
-    except ValueError:
-        return error_response(422, headers={"Cache-Control": "no-store"}, details=[{
-            "location": ["header", "X-Timezone"], "code": "invalid_timezone",
-            "message": "Supply one valid IANA timezone",
-        }])
-    token = device_zone.set(zone.key)
-    try:
-        response = await call_next(request)
-    finally:
-        device_zone.reset(token)
-    if request.url.path.startswith(settings.api_prefix + "/"):
-        response.headers["Cache-Control"] = "no-store"
-    return response
+class PrivateResponses:
+    """Forward ASGI frames directly so interrupted speech never gets a clean EOF."""
 
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        names = Headers(scope=scope).getlist("X-Timezone")
+        try:
+            if len(names) > 1:
+                raise ValueError("Duplicate timezone")
+            zone = zone_for(names[0] if names else DEFAULT_ZONE)
+        except ValueError:
+            response = error_response(422, headers={"Cache-Control": "no-store"}, details=[{
+                "location": ["header", "X-Timezone"], "code": "invalid_timezone",
+                "message": "Supply one valid IANA timezone",
+            }])
+            return await response(scope, receive, send)
+
+        async def private_send(message):
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+            await send(message)
+
+        token = device_zone.set(zone.key)
+        try:
+            private = scope["path"].startswith(settings.api_prefix + "/")
+            await self.app(scope, receive, private_send if private else send)
+        finally:
+            device_zone.reset(token)
+
+
+app.add_middleware(PrivateResponses)
 
 # CORS wraps validation failures as well as successful requests.
 app.add_middleware(

@@ -16,7 +16,7 @@ from app.core.config import Settings
 from app.main import app
 from app.schemas.speech import SpeechRequest
 from app.services.auth import AuthService
-from app.services.speech import ENDPOINT, SpeechPool, SpeechStream
+from app.services.speech import ENDPOINT, InterruptedSpeech, SpeechPool, SpeechStream
 from tests.test_auth_postgres import BASE, isolated_browser
 
 URL = BASE + "/speech/tts"
@@ -174,8 +174,23 @@ def test_provider_failures(status, media, parts, expected, caplog):
 def test_late_failure_and_local_budget():
     stream = Audio(FRAME, httpx.ReadError(KEY))
     with browser(settings(tts_requests_per_minute=1), stream) as (client, headers, requests):
-        result = client.post(URL, json=BODY, headers=headers)
-        assert result.status_code == 200 and result.content == FRAME and stream.closed
+        # TestClient raises even if middleware already signalled a clean EOF.
+        # Inspect the actual ASGI messages seen by the server as well.
+        stack = app.middleware_stack
+        frames = []
+
+        async def observe(scope, receive, send):
+            async def capture(message):
+                frames.append(message)
+                await send(message)
+            await stack(scope, receive, capture)
+
+        with patch.object(app, "middleware_stack", observe), pytest.raises(
+            InterruptedSpeech, match="Speech stream interrupted"
+        ):
+            client.post(URL, json=BODY, headers=headers)
+        assert frames[-1]["body"] == FRAME and frames[-1]["more_body"] is True
+        assert stream.closed
         limited = client.post(URL, json=BODY, headers=headers)
         assert limited.status_code == 429 and int(limited.headers["retry-after"]) > 0
         assert len(requests) == 1
@@ -237,10 +252,12 @@ def test_blocked_stream_cleanup(mode):
                     task.cancel()
                     with pytest.raises(asyncio.CancelledError):
                         await task
+                elif mode == "late_timeout":
+                    with pytest.raises(InterruptedSpeech):
+                        await asyncio.wait_for(task, timeout=1)
+                    assert sent[-1]["more_body"] is True
                 else:
                     await asyncio.wait_for(task, timeout=1)
-                    if mode == "late_timeout":
-                        assert sent[-1] == {"type": "http.response.body", "body": b"", "more_body": False}
             assert stream.closed and not pool.active
 
     asyncio.run(scenario())

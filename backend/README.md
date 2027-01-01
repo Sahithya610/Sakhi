@@ -1,10 +1,12 @@
 ﻿# Sakhi backend
 
+For the integrated local demo, follow the [full-stack launch steps](../docs/final_fullstack_acceptance.md#launch). Use `python -m app.local_demo` from this directory with the repository root on `PYTHONPATH`. Plain Uvicorn leaves local password authentication unavailable.
+
 The FastAPI liveness endpoints run without PostgreSQL. Phase 2 adds the PostgreSQL schema and synchronous session infrastructure.
 
 ## Phase 9D authenticated conversation
 
-Save the utterance, then call [understand](docs/conversation.md) with its ID. New extractions return 503 until a provider is wired internally. The tests inject a mock. Understanding never confirms a draft.
+Save the utterance, then call [understand](docs/conversation.md) with its ID. New extractions need a configured provider. The tests inject a mock. Understanding never confirms a draft.
 
 ## Phase 9C internal extraction adapter
 
@@ -132,7 +134,7 @@ Set CORS_ORIGINS explicitly for deployment. Keep DEBUG false outside local devel
 
 ### Optional GenAI provider lifecycle
 
-The FastAPI lifespan creates one `FlatActivityExtractionProvider` and one `LLMClient` per application process when `GEMINI_API_KEY` is present. The key is read from process environment or the private `backend/.env`; process environment wins. No credentials are included in `.env.example`. If the key is absent, startup continues with GenAI status `disabled_missing_credentials`; startup makes no Gemini request. Invalid non-credential GenAI configuration fails startup. A malformed or revoked key cannot be verified without a provider request, so that authentication failure is handled only when extraction is connected in Phase 12D.3.
+The FastAPI lifespan creates one `FlatActivityExtractionProvider` and one `LLMClient` per process when a key is configured. Process settings override the private `backend/.env`. Startup makes no Gemini requests. A missing key disables new extractions, which return 503. Invalid non-credential configuration fails startup. Key validity can only be checked during a provider request.
 
 | Variable | Default | Behavior |
 | --- | --- | --- |
@@ -143,7 +145,7 @@ The FastAPI lifespan creates one `FlatActivityExtractionProvider` and one `LLMCl
 | `LLM_TIMEOUT_SECONDS` | `30` | Positive seconds; SDK HTTP timeout is set in milliseconds |
 | `LLM_MAX_RETRIES` | `3` | Integer from 0 through 10; the integrated activity provider independently caps its request retry budget at one |
 
-Backend dependencies add `google-genai==3.12.0` to the existing pinned requirements; `python-dotenv==1.2.4` was already declared. The provider lifecycle closes the SDK async client with `aclose()` and sync client with `close()` at shutdown, and closes an already-created client if provider construction fails. The conversation dependency remains disabled until Phase 12D.3.
+The provider lifecycle closes both SDK transports at shutdown and closes an already-created client if provider construction fails.
 
 ## Tests
 
