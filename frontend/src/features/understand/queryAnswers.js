@@ -1,4 +1,5 @@
 import { translate } from '../../i18n/translate.js'
+import { guidanceText, validGuidance } from './guidance.js'
 
 const templates = {
   cash_query: 'You have ₹{value} available.',
@@ -44,6 +45,10 @@ export function queryText(batch, locale) {
   if (batch.drafts.length) lines.push(translate(locale, templates.mixed))
   let heading
   for (const answer of batch.answers) {
+    if (answer.state === 'guidance') {
+      lines.push(guidanceText(answer, locale))
+      continue
+    }
     const { period, metric, state, start_date, end_date } = answer
     const title = period === 'range' && start_date === end_date
       ? start_date : translate(locale, templates[period], answer)
@@ -61,6 +66,10 @@ export function prepareQueries(batch) {
   if (!Array.isArray(batch.answers)) throw new Error('Invalid answers')
   if (!batch.answers.length) return batch
   for (const answer of batch.answers) {
+    if (answer.state === 'guidance') {
+      if (!validGuidance(answer)) throw new Error('Invalid business answer')
+      continue
+    }
     const { state, metric, value, period, start_date, end_date } = answer
     if (!['current', 'all', 'range', 'unspecified'].includes(period) ||
         (period === 'range' && (!start_date || !end_date)) ||

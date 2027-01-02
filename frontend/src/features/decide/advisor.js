@@ -205,10 +205,14 @@ export function createAdvisor(business, api = decideApi) {
     },
     saveCash: () => openingCash(false),
     checkCash: () => openingCash(true),
-    openCosts(guided = false) {
-      const p = state.profile
-      const questions = guided === true && state.page === 'result' ? profileQuestions(state.result) : []
-      input({ page: 'cost', returnTo: state.page, questions, questionIndex: 0, acknowledged: false, cost: {
+    openCosts(guided = false, plan) {
+      if (plan && (!['welcome', 'result'].includes(state.page) || plan.metric !== 'guide_plan_query' ||
+          !plan.product_id || (plan.profile && plan.profile.product_id !== plan.product_id))) return
+      const p = plan ? plan.profile : state.profile
+      const questions = plan
+        ? (!p ? ['batch_quantity', 'batch_material_cost', 'daily_capacity'] : p.daily_capacity == null ? ['daily_capacity'] : [])
+        : guided === true && state.page === 'result' ? profileQuestions(state.result) : []
+      input({ page: 'cost', returnTo: state.page, costProductId: plan?.product_id, questions, questionIndex: 0, acknowledged: false, cost: {
         batch_quantity: p?.batch_quantity ?? '', batch_material_cost: p?.batch_material_cost ?? '',
         daily_capacity: p?.daily_capacity ?? null, cost_estimated: p?.cost_estimated ?? false,
         capacity_estimated: p?.capacity_estimated ?? false,
@@ -269,6 +273,9 @@ export function createAdvisor(business, api = decideApi) {
     },
     saveProfile() {
       if (state.page !== 'costReview' || Object.keys(profileErrors(state.cost)).length) return
+      if (state.costProductId && state.costProductId !== state.product.id) {
+        return input({ error: messages.inactive_product })
+      }
       return run('Saving production costs', async signal => {
         const body = { ...state.cost, product_id: state.product.id }
         const profile = await api.profile(body, signal)

@@ -1,6 +1,8 @@
 import { useTranslation } from '../i18n/language'
 import { assistantText } from '../i18n/translate'
 import { queryOnly, queryText } from '../features/understand/queryAnswers'
+import { copy } from '../features/understand/guidanceCopy'
+import { spokenGuidance } from '../features/understand/guidance'
 import SpeakerControl from '../components/ui/SpeakerControl'
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import VoiceInput from '../features/voice/VoiceInput'
@@ -9,12 +11,12 @@ import { initialVoiceMode, voiceSession } from '../features/voice/voiceSession'
 import { useReducedMotion } from 'motion/react'
 import useSpeech from '../hooks/useSpeech'
 import TypingReply from '../components/ui/TypingReply'
-import { ArrowUp, HandCoins, Mic, PackagePlus, RefreshCw, ReceiptText, ShoppingBag } from 'lucide-react'
+import { ArrowUp, HandCoins, Mic, PackagePlus, RefreshCw, ReceiptText, ShoppingBag, Lightbulb, ChartColumn } from 'lucide-react'
 import VoiceCompanion from '../components/ui/VoiceCompanion'
 import ConversationHeader from '../components/layout/ConversationHeader'
 import MessageBubble from '../components/ui/MessageBubble'
 
-import { createConversation, idle, stockChoices, stockStarter } from '../features/understand/conversation'
+import { createComposerSession, idle, stockChoices, stockStarter } from '../features/understand/conversation'
 import Clarification from '../features/understand/Clarification'
 import useProducts from '../features/understand/useProducts'
 import DraftReview from '../features/understand/DraftReview'
@@ -48,6 +50,8 @@ const starters = [
   { phrase: 'I spent money on my business', icon: ReceiptText, color: 'bg-highlight' },
   { phrase: 'Someone paid me today', icon: HandCoins, color: 'bg-support' },
   { phrase: stockStarter, icon: PackagePlus, color: 'bg-accent' },
+  { phrase: copy.ask, icon: ChartColumn, color: 'bg-highlight' },
+  { phrase: copy.start, icon: Lightbulb, color: 'bg-support' },
 ]
 
 function VoiceCard({ onSpeak }) {
@@ -84,7 +88,7 @@ function VoiceCard({ onSpeak }) {
   )
 }
 
-export default function Understand({ entry, locale, onHome, business, check, onOrder, onCount }) {
+export default function Understand({ entry, locale, onHome, business, check, onOrder, onCount, onCosts }) {
   const t = useTranslation()
   const speech = useSpeech(locale)
   const input = useRef(null)
@@ -92,18 +96,12 @@ export default function Understand({ entry, locale, onHome, business, check, onO
   const reducedMotion = useReducedMotion()
   const [{ messages, phase, correction, issues, review, summaryError }, setConversation] = useState(idle)
   const [draft, setDraft] = useState('')
-  const sent = useRef(null)
-  const [session] = useState(() => createConversation(next => {
-    setConversation(next)
-    if (['submitting', 'understanding', 'applying'].includes(next.phase)) return
-    const original = sent.current
-    sent.current = null
-    if (original && ['submission-failed', 'submission-uncertain', 'correction-failed'].includes(next.phase)) {
-      setDraft(current => current || original)
-    }
-  }, { business, quickStock: true }))
+  const [{ session, submitTyped }] = useState(() => createComposerSession(setConversation, setDraft, business))
   const last = messages.at(-1)
-  const counting = last?.stock?.kind === 'count' && last.stock.quantity != null
+  const advice = queryOnly(last?.batch) && last.batch.answers.find(a => a.state === 'guidance')
+  const [countFor, setCountFor] = useState(null)
+  const guidedCount = Boolean(advice && countFor === last)
+  const counting = guidedCount || (last?.stock?.kind === 'count' && last.stock.quantity != null)
   const { revealed, finishReply } = useReplyReveal(last)
   const multiple = last?.batch?.drafts.length > 1
   const reviewing = Boolean(selectedDraft(last))
@@ -216,7 +214,8 @@ export default function Understand({ entry, locale, onHome, business, check, onO
 
   function chooseStarter(phrase) {
     if (draft.trim() && !window.confirm(t('Replace your unsent message?'))) return
-    if ((phrase === stockStarter || stockChoices.includes(phrase)) && session.submit(t(phrase), locale)) {
+    if ((phrase === stockStarter || stockChoices.includes(phrase) || phrase === copy.ask || phrase === copy.start) &&
+        session.submit(t(phrase), locale)) {
       setDraft('')
       return
     }
@@ -227,8 +226,7 @@ export default function Understand({ entry, locale, onHome, business, check, onO
 
   function handleSubmit(event) {
     event.preventDefault()
-    sent.current = draft
-    if (!submitMessage(draft, locale)) sent.current = null
+    submitTyped(draft, locale, submitMessage)
   }
 
   function submitTranscript(text, language) {
@@ -267,6 +265,7 @@ export default function Understand({ entry, locale, onHome, business, check, onO
 
   function resetConversation() {
     speech.stop()
+    setCountFor(null)
     session.reset()
     dispatchVoice('reset')
     setDraft('')
@@ -313,6 +312,18 @@ export default function Understand({ entry, locale, onHome, business, check, onO
               )}
               {message.batch?.drafts.length <= 1 && <Proposals proposals={message.batch.proposals}
                 countProductId={message.batch.count_product_id} onCount={message === last && !unfinished && !typing && !locked && onCount} onOrder={!locked && !typing && onOrder} />}
+              {message === last && advice && !counting && !locked && !cooling && <div className="mt-3 flex flex-wrap gap-2">
+                {advice.choices.map(key => <Button key={key} variant="secondary" disabled={Boolean(draft.trim())}
+                  onClick={() => submitMessage(t(copy[key]), locale)}>{t(copy[key])}</Button>)}
+                {check && advice.product_id && <Button variant="secondary" onClick={() => {
+                  speech.stop()
+                  setCountFor(last)
+                }}>{t('Check my stock')}</Button>}
+                {onCosts && advice.product_id && advice.metric === 'guide_plan_query' && <Button variant="secondary"
+                  onClick={() => onCosts(advice)}>{t('Update costs & capacity')}</Button>}
+                {onOrder && advice.product_id && advice.metric === 'guide_plan_query' && <Button variant="secondary"
+                  onClick={() => onOrder({ intent: 'order_check' })}>{t('Review order in Decide')}</Button>}
+              </div>}
               {message === last && message.stockChoice && !voiceMode &&
                 <ClarificationOptions options={stockChoices} onSelect={chooseStarter} />}
               {message === last && message.stock && !counting && message.stock.kind !== 'historical' &&
@@ -390,11 +401,16 @@ export default function Understand({ entry, locale, onHome, business, check, onO
       {entry === 'sale' && !messages.length && <p className="mb-3 rounded-panel bg-support p-4 font-semibold">
         {t('What did you sell, how many, for how much and when? How did they pay?')}
       </p>}
-      {counting ? !typing && <InlineCount stock={last.stock} business={business} check={check} locale={locale}
-        finish={confirmed => session.finishStock(last, confirmed)} /> : voiceMode ? (
+      {counting ? !typing && <InlineCount stock={guidedCount ? advice : last.stock} business={business} check={check} locale={locale}
+        finish={confirmed => {
+          if (!guidedCount) return session.finishStock(last, confirmed)
+          setCountFor(null)
+          session.submit(t(copy.stock), locale)
+        }} /> : voiceMode ? (
         <div ref={panel}>
           <VoiceInput locale={locale} compact={active} onExit={handleVoice}
-            conversation={{ message: last, speech, narration, selectedReview, revealing: typing || applying, submitTranscript,
+            conversation={{ message: last, speech, narration: spokenGuidance(narration, advice?.choices, locale),
+              selectedReview, revealing: typing || applying, submitTranscript,
               answerTranscript: (question, text) => session.answerTranscript(question, text, catalog.products),
               blocked: pausesVoice(last, locked || cooling || Boolean(correction || review?.reserved)) }}
             playback={speech.playback.status} stopPlayback={speech.stop} processing={typing || locked || cooling}

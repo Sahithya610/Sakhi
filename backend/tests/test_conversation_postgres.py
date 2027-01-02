@@ -671,6 +671,156 @@ def ask(founder, provider, *items, previous=None):
     return response.json()
 
 
+@pytest.mark.parametrize("phrase", [
+    "Improve my business",
+    "How do I improve my business?",
+    "I want to improve my performance.",
+])
+def test_understand_browser_guidance_precedes_quick_stock(founder, provider, phrase):
+    client, csrf, service = founder
+    headers = {**csrf, "X-Timezone": "Asia/Kolkata"}
+    provider.extract.side_effect = ProviderUnsupportedTurn("unsupported")
+    before = service.events()
+
+    def submit(text, previous=None):
+        saved = client.post(BASE + "/utterances", headers=headers,
+                            json={"original_text": text, "language": "en-IN"})
+        assert saved.status_code == 201
+        source_id = saved.json()["id"]
+        payload = {"quick_stock": True}
+        if previous:
+            payload["previous_queries"] = previous
+        response = client.post(f"{BASE}/utterances/{source_id}/understand", headers=headers, json=payload)
+        assert response.status_code == 200, response.text
+        assert response.headers["X-Sakhi-Understanding"] == "deterministic-guidance"
+        body = response.json()
+        assert body["utterance_id"] == source_id
+        assert body["status"] == "operations_proposed"
+        assert body["drafts"] == [] and body["stock_intent"] is None
+        answer, = body["answers"]
+        assert answer["state"] == "guidance" and answer["timezone"] == "Asia/Kolkata"
+        assert body["query_context"][0]["intent"] == answer["metric"]
+        return answer, body["query_context"]
+
+    with patch.object(ConversationService, "_stock_turn", side_effect=AssertionError("unexpected stock routing")):
+        goal, previous = submit(phrase)
+        assert goal["metric"] == "guide_goal_query"
+        assert goal["choices"] == ["sales", "cash", "costs", "stock", "credit", "performance"]
+        sales, _ = submit("Increase my sales", previous)
+        assert sales["metric"] == "guide_sales_query"
+    provider.extract.assert_not_awaited()
+    assert service.events() == before
+
+
+def test_guidance_goal_followup_and_owner_scope(founder, provider, writers):
+    client, headers, service = founder
+    post(service, "production", quantity=8)
+    post(service, "cash_sale", quantity=2, amount="125.75")
+    with writers() as db:
+        other = setup_owner(db)
+        post(other, "production", quantity=4)
+        post(other, "cash_sale", quantity=1, amount=900)
+        foreign = other.save_utterance(UtteranceCreate(original_text="How can I improve sales?"))
+        response = client.post(f"{BASE}/utterances/{foreign.id}/understand", headers=headers,
+                               json={"quick_stock": True})
+        assert response.status_code == 404
+    before = service.events()
+
+    def turn(text, previous=()):
+        saved = client.post(BASE + "/utterances", headers=headers, json={"original_text": text, "language": "en-IN"})
+        path = BASE + "/utterances/" + saved.json()["id"] + "/understand"
+        response = client.post(path, headers=headers, json={"quick_stock": True, "previous_queries": previous})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["drafts"] == [] and body["stock_intent"] is None
+        with writers() as db:
+            assert db.scalar(select(EventDraft.id).filter_by(utterance_id=UUID(body["utterance_id"]))) is None
+        return body["answers"][0], body["query_context"]
+
+    goal, previous = turn("I want to improve my performance.")
+    assert goal["choices"] == ["sales", "cash", "costs", "stock", "credit", "performance"]
+    sales, previous = turn("Sales", previous)
+    assert sales["metric"] == "guide_sales_query"
+    week, previous = turn("What about last week?", previous)
+    more, _ = turn("How do I improve that?", previous)
+    assert more["metric"] == week["metric"] == sales["metric"]
+    assert more["dates"] == week["dates"] and more["tips"] != week["tips"]
+    provider.extract.assert_not_awaited()
+    report = ask(founder, provider, dict(intent="guide_performance_query", date_reference="2026-12-23"))
+    advice, = report["answers"]
+    amounts = {f["key"]: f["value"] for f in advice["facts"]}
+    assert amounts == {"sales": "125.75", "upfront": "125.75", "made": "8", "sold": "2"}
+    assert {"unknownCash", "history", "profit"} <= set(advice["notes"])
+    assert service.events() == before
+
+
+def test_guidance_compares_confirmed_activity_by_day(founder, provider):
+    from app.schemas.events import DraftConfirm
+    from tests.test_ledger_postgres import drafts
+
+    _, _, service = founder
+    product = service.get_product()
+
+    def record(day, kind, **fields):
+        draft, = drafts(service)
+        fields.update(event_type=kind, occurred_at=day)
+        if "quantity" in fields:
+            fields["product_id"] = product.id
+        service.correct(draft.id, DraftUpdate(**fields))
+        service.confirm(draft.id, DraftConfirm(idempotency_key=str(draft.id), fields=fields))
+
+    for day, produced, sold, revenue, spent in [
+        ("2026-12-20", 10, 2, "80.00", "25.00"),
+        ("2026-12-21", 12, 3, "120.00", "20.50"),
+    ]:
+        record(day, "production", quantity=produced)
+        record(day, "cash_sale", quantity=sold, amount=revenue)
+        record(day, "expense", amount=spent)
+    record("2026-12-21", "damage", quantity=1)
+    before = service.events()
+    answer, = ask(founder, provider, dict(intent="guide_performance_query",
+                                          date_reference="2026-12-21"))["answers"]
+    facts = {item["key"]: item for item in answer["facts"]}
+    assert facts["sales"]["change"] == facts["upfront"]["change"] == "40.00"
+    assert facts["sales"]["percent"] == "50.00"
+    assert facts["made"]["change"] == "2" and facts["sold"]["change"] == "1"
+    assert facts["spent"]["change"] == "-4.50" and facts["spent"]["percent"] == "-18.00"
+    assert "profit" in answer["notes"] and "profit" not in facts
+    waste, = ask(founder, provider, dict(intent="guide_waste_query", date_reference="2026-12-21"))["answers"]
+    assert {f["key"]: f["value"] for f in waste["facts"]}["damaged"] == "1"
+    assert service.events() == before
+
+
+def test_guidance_planning_stock_and_mixed_review(founder, provider):
+    from app.schemas.business import OpeningCashConfirm
+    from app.services.reconciliation import ReconciliationService
+    from tests.test_orders_postgres import profile
+    from tests.test_reconciliation_postgres import count
+
+    _, _, service = founder
+    missing = ask(founder, provider, dict(intent="guide_plan_query"))["answers"][0]
+    assert {"unknownCash", "costMissing", "capacityMissing"} <= set(missing["notes"])
+    service.initialize_cash(OpeningCashConfirm(opening_cash=100))
+    service.put_profile(profile(service, capacity=20))
+    post(service, "production", quantity=8)
+    review = ReconciliationService(service.db, service.owner_id)
+    pending = review.observe(count(review, 6))
+    uncertain = ask(founder, provider, dict(intent="guide_stock_query"))["answers"][0]
+    assert "uncertain" in uncertain["notes"]
+    post(service, "production", quantity=1)
+    plan = ask(founder, provider, dict(intent="guide_plan_query"))["answers"][0]
+    facts = {f["key"]: f["value"] for f in plan["facts"]}
+    assert facts["recorded"] == "9" and facts["count"].endswith(" · 6")
+    assert facts["materials"] == "1810.00" and facts["capacity"] == "20"
+    assert {"stale", "short"} <= set(plan["notes"])
+    assert review.get_review(pending.id).confirmation_status == "pending"
+    mixed = ask(founder, provider, dict(intent="expense", stated_total=90, date_reference="today"),
+                dict(intent="guide_cash_query", date_reference="today"))
+    assert mixed["drafts"][0]["status"] == "pending"
+    assert {f["key"]: f["value"] for f in mixed["answers"][0]["facts"]}["cash"] == "100.00"
+    assert len(service.events()) == 2
+
+
 def test_query_current_combined_isolated_and_read_only(founder, provider, writers):
     from app.schemas.business import OpeningCashConfirm
 
@@ -1000,6 +1150,9 @@ def test_partial_sale_with_optional_joint_count(founder, provider, initial):
         "total_sales": "650.00", "received_at_sale": "400.00",
         "immediate_partial_payments": "400.00", "later_repayments": "0.00",
     }
+    advice = ask(founder, provider, dict(intent="guide_cash_query", date_reference="all time"))["answers"][0]
+    facts = {f["key"]: f["value"] for f in advice["facts"]}
+    assert facts == {"upfront": "400.00", "later": "0.00", "net": "400.00", "due": "250.00"}
     today = ask(founder, provider, dict(intent="repayments_query", date_reference="today"))
     assert today["answers"][0]["value"] == "0.00"
 

@@ -97,10 +97,14 @@ class ReconciliationService(LedgerService):
     @transactional
     def stock_report(self, offset, limit):
         business = self._business(lock=True)
+        return self._stock_report(business, offset, limit)
+
+    def _stock_report(self, business, offset, limit, *, events=None):
         product = self._active(business.id)
         zone = zone_for(device_zone.get())
         today = datetime.now(UTC).astimezone(zone).date()
-        events = self._events(business.id, confirmed_only=True)
+        if events is None:
+            events = self._events(business.id, confirmed_only=True)
         originals = {event.id: event for event in events}
         reversed_ids = {event.reverses_id for event in events if event.reverses_id}
         rows = []

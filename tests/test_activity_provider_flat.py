@@ -134,6 +134,9 @@ def test_flat_sdk_schema_has_one_uniform_activity_shape_and_all_intents():
         "receivables_query", "sales_query", "cash_sales_query", "credit_sales_query",
         "partial_sales_query", "expenses_query", "production_query", "repayments_query",
         "received_at_sale_query", "partial_receipts_query",
+        "guide_goal_query", "guide_sales_query", "guide_cash_query", "guide_costs_query",
+        "guide_waste_query", "guide_stock_query", "guide_credit_query", "guide_performance_query",
+        "guide_plan_query", "guide_profit_query", "guide_more_query",
         "advances_query", "orders_query", "net_cash_query", "collections_query", "period_query",
     }
     assert set(flat["properties"]["intent"]["enum"]) == expected_intents
@@ -150,6 +153,9 @@ def test_flat_sdk_schema_has_one_uniform_activity_shape_and_all_intents():
     "receivables_query", "sales_query", "cash_sales_query", "credit_sales_query",
     "partial_sales_query", "expenses_query", "production_query", "repayments_query",
     "received_at_sale_query", "partial_receipts_query",
+    "guide_goal_query", "guide_sales_query", "guide_cash_query", "guide_costs_query",
+    "guide_waste_query", "guide_stock_query", "guide_credit_query", "guide_performance_query",
+    "guide_plan_query", "guide_profit_query", "guide_more_query",
     "advances_query", "orders_query", "net_cash_query", "collections_query", "period_query",
 ])
 def test_every_flat_intent_maps_to_the_same_backend_intent(intent):
@@ -367,6 +373,10 @@ def test_flat_unsupported_turn_stays_unsupported():
     ("en-IN", "What about yesterday?", "period_query", "yesterday"),
     ("en-IN", "How much did I receive at the time of sale today?", "received_at_sale_query", "today"),
     ("en-IN", "How much was paid upfront on partial sales yesterday?", "partial_receipts_query", "yesterday"),
+    ("en-IN", "Am I doing better than last month?", "guide_performance_query", "last month"),
+    ("te-IN", "Na sales ela penchali?", "guide_sales_query", None),
+    ("hi-IN", "मेरा व्यापार कैसे बढ़ाऊँ?", "guide_goal_query", None),
+    ("kn-IN", "ನನ್ನ ವ್ಯಾಪಾರವನ್ನು ಹೇಗೆ ಸುಧಾರಿಸಬಹುದು?", "guide_goal_query", None),
 ])
 def test_query_evidence(language, text, intent, when):
     row = activity(intent, text, date_reference=when)
@@ -380,6 +390,14 @@ def test_query_evidence(language, text, intent, when):
 def test_query_rejects_invented_results_or_dates(invalid):
     text = "How much did I sell today?"
     provider, _ = build_provider(flat_response([activity("sales_query", text, **invalid)]))
+    with pytest.raises(ValidationError):
+        run(provider.extract(Context(text, "en-IN")))
+
+
+@pytest.mark.parametrize("invalid", [{"quantity": "10"}, {"stated_total": "150.00"}, {"reference": "owner"}])
+def test_guidance_cannot_supply_financial_facts_or_identifiers(invalid):
+    text = "Help me manage my money"
+    provider, _ = build_provider(flat_response([activity("guide_cash_query", text, **invalid)]))
     with pytest.raises(ValidationError):
         run(provider.extract(Context(text, "en-IN")))
 
