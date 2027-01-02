@@ -32,7 +32,7 @@ Content-Type: application/json
 {}
 ```
 
-For a follow-up utterance about a specific pending draft, the only optional JSON field is `{"pending_draft_id":"00000000-0000-4000-8000-000000000003"}`. This requests context only. The body is required and limited to 1024 bytes. The backend rejects extra fields.
+For context about a specific pending draft, send `{"pending_draft_id":"00000000-0000-4000-8000-000000000003"}`. The body is required and limited to 1024 bytes. The backend rejects extra fields. See Phase 14 below for query follow-ups.
 
 Example 200 with a **mock** expense extraction marked apparently current and no date reference
 
@@ -81,20 +81,87 @@ Use drafts[].id for each review. Show “Draft for review” for pending records
 
 - clarification_required means unresolved questions, missing fields or conflicts. Offer the suggested local date or single active product explicitly. Ask for the quantity in the registered unit. Never silently fill fields. Unknown names, explicit null dates and ambiguous dates require clarification.
 - review_required means inspect each pending draft. GET and PATCH /drafts/{id} using founder choices, for example `{"occurred_at":"2026-12-24"}`. Discard the old review after edits. Submit current complete fields and a stable idempotency_key to POST /drafts/{id}/confirm only after explicit approval.
-- For an incorrect immutable unit price or unresolved extraction evidence, get explicit rejection, POST /drafts/{id}/cancel, then save a corrected utterance covering only the rejected activity and understand that new ID. Never retry the old ID to replace evidence. Partial settlements remain unsupported. Never relabel a real partial sale as cash or credit.
-- closed means no pending reviews or actions remain. operations_proposed means only actions remain. Check proposals even alongside drafts. Ask about proposals[].unresolved. The UI must obtain trusted IDs separately and require the existing workflow's input and approval.
+- For an incorrect immutable unit price or unresolved extraction evidence, get explicit rejection, POST /drafts/{id}/cancel, then save a corrected utterance covering only the rejected activity and understand that new ID. Never retry the old ID to replace evidence. Review partial settlements with the amount received and balance due.
+- closed means no pending reviews or actions remain. operations_proposed may include read-only answers. Check proposals even alongside drafts. For actions the UI must obtain trusted IDs separately and require the existing workflow's input and approval.
 
 | Proposal intent | Existing workflow under /api/v1 |
 | --- | --- |
-| cash_query, inventory_query, balance_query | GET /summary |
+| Business queries | Understand answers from confirmed records |
 | stock_observation | POST /reconciliations then review and confirm separately |
 | order_check | POST /orders/check |
 | order_reassessment | GET /orders/{id}/decision |
 | order_acceptance | POST /orders/{id}/accept |
 | advance | POST /orders/{id}/advance for money actually received |
-| records | GET /records |
 | correction, draft_cancellation | PATCH /drafts/{id} or POST /drafts/{id}/cancel |
 | reversal | POST /events/{id}/reverse |
+
+## Phase 14 business questions
+
+Use the authenticated browser flow above. For example, send `{"original_text":"How much did I sell today?","language":"en-IN"}` to POST /api/v1/utterances, then `{}` to POST /api/v1/utterances/{id}/understand. Example response excerpt for a single ₹650 sale with ₹400 received, on a local date of 2026-12-24
+
+```json
+{
+  "status":"operations_proposed",
+  "language":"en-IN",
+  "drafts":[],
+  "proposals":[{"intent":"sales_query","date_reference":"today","evidence":"How much did I sell today?"}],
+  "answers":[{"metric":"sales_query","period":"range","timezone":"Asia/Kolkata",
+    "start_date":"2026-12-24","end_date":"2026-12-24","product_name":null,
+    "unit":"INR","state":"confirmed","value":"650.00"}],
+  "query_context":[{"intent":"sales_query","product_name":null,"unit":null}]
+}
+```
+
+Save “What about yesterday?” as a new utterance. Its Understand request can carry `{"previous_queries":[{"intent":"sales_query"}]}`. Only a sole time follow-up proposal (`period_query`) consults this hint. The server resolves the period from the new utterance and reloads the authenticated business. No prior amounts, IDs or events enter the model prompt. The browser retains the preceding query context in memory only. It omits oversized hints (12 metrics maximum and the existing 1024-byte body limit). Repeat the metric after a reload, draft turn or missing context. Never attach hints to pending draft answers.
+
+| Intent | Answer |
+| --- | --- |
+| cash_query, receivables_query, balance_query | Current available cash, outstanding Udhaar, or both |
+| inventory_query, production_query | Current recorded stock or period production, one row per product and registered unit |
+| orders_query | Current pending checks and accepted, fulfilled and cancelled counts. With dates, net orders accepted during that period |
+| sales_query, cash_sales_query | Total revenue or fully paid sales |
+| credit_sales_query, partial_sales_query | Credit revenue including partial sales, or just the partial subset at sale time |
+| expenses_query, advances_query, repayments_query | Actual recorded expenses, customer advances, or credit repayments including immediate partial receipts |
+| collections_query, net_cash_query | Fully paid sales plus repayments, or net ledger cash movement including advances and expenses |
+| records | Overview of revenue, expenses and net cash movement. Defaults to today |
+
+The backend uses the same confirmed movements as My Business. Reversals subtract on their own dates. The ₹650 example adds ₹650 once to revenue, ₹400 to repayments and cash movement, and ₹250 to receivables. Advances, repayments and projected costs never increase revenue. Without confirmed opening cash the current cash answer has state `unknown` and null value. A confirmed zero is explicit. Physical counts alone do not change recorded stock.
+
+Periods are local calendar days based on the saved utterance timestamp and validated X-Timezone. Today and yesterday cover one date. This week starts Monday and this month starts on day one, both through today. Last week and last month cover the prior complete period. Use inclusive YYYY-MM-DD endpoints, for example “from 2026-12-01 to 2026-12-15”, or English month names with day and year. All-time activity requires explicit wording such as “all time”. Unspecified activity periods, ambiguous dates like “kal”, invalid ranges and future dates require clarification. Current balances have no historical snapshot. Order counts describe statuses across the business. Product filters apply only to stock and production.
+
+Use answers even when the original proposals remain in the response. Period is current, range, all or unspecified. Render confirmed Decimal strings unchanged and use localized prompts for clarify_period, clarify_metric, clarify_product, current_only and no_products. Never render a missing result as zero. Pure questions require no confirmation. Mixed questions show confirmed figures excluding pending drafts. Confirm only through the existing reviewed draft workflow. Retry extraction with the saved utterance ID. A new read reflects the latest confirmed records.
+
+Examples include “How much money and stock do I have?”, “Na daggara entha stock undi?”, “ఈరోజు ఎంత అమ్మాను?”, “कितना उधार बाकी है?” and “ಇವತ್ತು ಎಷ್ಟು ಮಾರಾಟ ಮಾಡಿದೆ?”. The selected interface language controls the localized text and voice playback. Existing Sarvam safety and length limits apply.
+
+### Manual verification from the repository root
+
+Use an already configured isolated sakhi_test database for PostgreSQL fixtures. Keep live provider tests disabled.
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m pytest -q tests/test_activity_provider_flat.py tests/test_activity_provider.py
+.\backend\.venv\Scripts\python.exe -m pytest -q tests
+Push-Location backend
+$previous = $env:TEST_DB_NAME
+try {
+    .\.venv\Scripts\python.exe -m pytest -q tests/test_business_queries.py tests/test_conversation.py tests/test_extraction.py
+    $env:TEST_DB_NAME = 'sakhi_test'
+    .\.venv\Scripts\python.exe -m pytest -q -rs tests/test_conversation_postgres.py tests/test_records_postgres.py
+    .\.venv\Scripts\python.exe -m pytest -q -rs -k "not test_controlled_authenticated_live_smoke"
+} finally {
+    $env:TEST_DB_NAME = $previous
+    Pop-Location
+}
+Push-Location frontend
+try {
+    node --test tests/connectedConversation.test.js tests/localization.test.js
+    $files = Get-ChildItem .\tests -Filter '*.test.js' | Select-Object -ExpandProperty FullName
+    node --test $files
+    npm run lint
+    npm run build
+} finally {
+    Pop-Location
+}
+```
 
 ## Provider and lifecycle
 

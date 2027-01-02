@@ -1,5 +1,7 @@
 import { useTranslation } from '../i18n/language'
 import { assistantText } from '../i18n/translate'
+import { queryOnly, queryText } from '../features/understand/queryAnswers'
+import SpeakerControl from '../components/ui/SpeakerControl'
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import VoiceInput from '../features/voice/VoiceInput'
 import { pausesVoice } from '../features/voice/turns'
@@ -33,6 +35,7 @@ function useReplyReveal(message) {
 
 function displayText(message, locale, narration) {
   if (message.role !== 'assistant') return message.text
+  if (queryOnly(message.batch)) return queryText(message.batch, locale)
   if (message.question && message.batch?.drafts.length === 1) return questionText(message.question, locale)
   return narration ?? assistantText(locale, message.text)
 }
@@ -101,7 +104,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
   const multiple = last?.batch?.drafts.length > 1
   const reviewing = Boolean(selectedDraft(last))
   const narration = phase === 'received' && !review?.check && !review?.reserved && !correction
-    ? reviewNarration(last, locale) : undefined
+    ? (queryOnly(last?.batch) ? queryText(last.batch, locale) : reviewNarration(last, locale)) : undefined
   const selectedReview = narration && multiple ? last.selectedId : undefined
   const stopSpeech = speech.stop
   useLayoutEffect(() => () => stopSpeech(), [stopSpeech, narration, selectedReview])
@@ -289,12 +292,19 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
           ) : message.event ? (
             <TransactionConfirmationCard key={message.id} event={message.event} products={message.products} />
           ) : (
-            <MessageBubble key={message.id} id={message.id} role={message.role} text={displayText(message, locale, message === last && !multiple ? narration : undefined)} speech={speech}>
+            <MessageBubble key={message.id} id={message.id} role={message.role} answer={queryOnly(message.batch)}
+              text={displayText(message, locale, message === last && !multiple ? narration : undefined)} speech={speech}>
               {canEdit && message === transcript.source && (
                 <button type="button" className="min-h-12 cursor-pointer font-bold text-action underline"
                   disabled={locked || typing || cooling} onClick={editTranscript}>
                   {t('Edit transcript')}
                 </button>
+              )}
+              {Boolean(message.batch?.answers?.length) && !queryOnly(message.batch) && (
+                <aside className="mt-3 whitespace-pre-line rounded-xl bg-accent/40 p-3 tabular-nums">
+                  {queryText(message.batch, locale)}
+                  {speech && <SpeakerControl id={'query-' + message.id} text={queryText(message.batch, locale)} speech={speech} />}
+                </aside>
               )}
               {message.batch?.drafts.length <= 1 && <Proposals proposals={message.batch.proposals} onOrder={!locked && !typing && onOrder} />}
               {message === last && message.stockChoice && !voiceMode &&

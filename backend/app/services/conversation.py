@@ -14,7 +14,8 @@ from app.core.temporal import zone_for
 from app.models import EventDraft, Product, User, Utterance
 from app.schemas.common import Contract, Note
 from app.schemas.events import DraftResponse, DraftUpdate
-from app.schemas.extraction import ActivityBatch, OperationProposal, ProductMention, SaleActivity
+from app.schemas.extraction import QUERY_INTENTS, ActivityBatch, OperationProposal, ProductMention, SaleActivity
+from app.services.business_queries import QueryAnswer, QueryContext, answer_queries
 from app.services.auth import AuthService
 from app.services.drafts import draft_response
 from app.services.extraction import (
@@ -150,6 +151,7 @@ async def extract(provider: ExtractionProvider | None, context: ExtractionContex
 
 
 class UnderstandRequest(Contract):
+    previous_queries: list[QueryContext] = Field(default_factory=list, max_length=12)
     pending_draft_id: UUID | None = None
     answer: Note | None = None
     stock: StockReference | None = None
@@ -157,6 +159,8 @@ class UnderstandRequest(Contract):
 
     @model_validator(mode="after")
     def validate_answer(self):
+        if self.previous_queries and self.pending_draft_id is not None:
+            raise ValueError("Query context cannot accompany a draft answer")
         if self.answer is not None or self.revision is not None or self.stock is not None:
             if self.pending_draft_id is None or self.answer is None or self.revision is None:
                 raise ValueError("An answer requires a pending draft and its revision")
@@ -175,6 +179,8 @@ class ReviewHelp(Contract):
 
 
 class Understanding(Contract):
+    answers: list[QueryAnswer] = Field(default_factory=list)
+    query_context: list[QueryContext] = Field(default_factory=list)
     utterance_id: UUID
     status: Literal["review_required", "clarification_required", "operations_proposed", "closed"]
     language: str
@@ -482,10 +488,13 @@ class ConversationService(LedgerService):
             if check:
                 result.inventory[draft.id] = check
                 result.read_backs.pop(draft.id, None)
+        if any(p.intent in QUERY_INTENTS for p in result.proposals):
+            context = replace(snapshot.context, timezone=metadata.get("extraction_timezone", zone))
+            result.answers, _ = answer_queries(self, context, result.proposals)
         return result
 
     def persist(self, snapshot: Snapshot, batch: ActivityBatch, auth: AuthService, token: str,
-                answer_context=None):
+                answer_context=None, previous_queries=()):
         zone = snapshot.context.timezone
 
         def reauthorize():
@@ -520,6 +529,14 @@ class ConversationService(LedgerService):
                                            original.get("product_name"))
                     self._apply_correction(business, row, update, estimated=True)
                     return self._existing(snapshot, zone)
+            if (all(isinstance(a, OperationProposal) for a in batch.activities)
+                    and any(a.intent in QUERY_INTENTS for a in batch.activities)):
+                with self.db.begin():
+                    reauthorize()
+                    response = review(snapshot, [], batch, zone)
+                    response.answers, response.query_context = answer_queries(
+                        self, snapshot.context, response.proposals, previous_queries)
+                    return response
             result = submit_activities(self, snapshot.source_id, batch, timezone_name=zone,
                                        reauthorize=reauthorize)
         except LedgerError as exc:
@@ -533,7 +550,10 @@ class ConversationService(LedgerService):
                            "category=invalid_backend_payload validation_fields=%s http_status=502",
                            _safe_validation_fields(exc))
             raise malformed() from None
-        if any(d.fields.event_type in SALES.values() for d in result.drafts):
+        if (any(d.fields.event_type in SALES.values() for d in result.drafts)
+                or any(p.intent in QUERY_INTENTS for p in result.proposals)):
             with self.db.begin():
+                if any(p.intent in QUERY_INTENTS for p in result.proposals):
+                    reauthorize()
                 return self._existing(snapshot, zone)
         return review(snapshot, result.drafts, batch, zone)

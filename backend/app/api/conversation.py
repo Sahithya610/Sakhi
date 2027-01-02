@@ -75,6 +75,7 @@ async def understand(id: UUID, body: UnderstandRequest, request: Request, databa
         with database() as db:
             return ConversationService(db, owner).persist(
                 snapshot, batch, AuthService(db, *active), token, answer_context=answer_context,
+                previous_queries=body.previous_queries,
             )
 
     return await to_thread.run_sync(persist)

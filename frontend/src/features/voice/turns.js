@@ -1,9 +1,11 @@
 import { canAnswerQuestion } from '../understand/spokenAnswer.js'
+import { queryOnly } from '../understand/queryAnswers.js'
 
 // Locks apply to microphone input, not to reading the assistant's visible reply.
 export function pausesVoice(message, locked = false) {
   const batch = message?.batch
   if (locked || message?.closing) return true
+  if (queryOnly(batch)) return false
   if (message?.event && (!message.selectedId || message.selectedId === message.event.draft_id)) return true
   if (message?.question) return !canAnswerQuestion(message)
   return Boolean(batch?.status === 'review_required' || batch?.status === 'operations_proposed' ||

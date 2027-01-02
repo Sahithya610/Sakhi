@@ -16,7 +16,12 @@ def reading(value):
 
 
 def build_records(db, business, events, query):
-    zone = zone_for(device_zone.get())
+    return summarize_records(db, business, events, query, device_zone.get())[0]
+
+
+def summarize_records(db, business, events, query, timezone):
+    """Return the public report and the partial subset of its credit sales."""
+    zone = zone_for(timezone)
     products = db.scalars(select(Product).filter_by(business_id=business.id)
                           .order_by(Product.name, Product.id)).all()
     counts = dict(db.execute(select(Order.status, func.count()).where(
@@ -50,10 +55,12 @@ def build_records(db, business, events, query):
                 accepted += sign
             elif source.event_type in {"cash_sale", "credit_sale", "advance", "expense", "credit_repayment"}:
                 amounts[source.event_type] += sign * source.amount
+                if source.event_type == "credit_sale" and source.received:
+                    amounts["partial"] += sign * source.amount
         available = None if business.opening_cash is None else business.opening_cash + cash
 
     rows.sort(key=lambda item: item[0])
-    return BusinessRecords(
+    report = BusinessRecords(
         business_id=business.id, business_name=business.name, generated_at=datetime.now(UTC),
         timezone=zone.key, start_date=query.start_date, end_date=query.end_date,
         confirmed_activity=dict(
@@ -72,3 +79,4 @@ def build_records(db, business, events, query):
         total_events=len(rows), offset=query.offset, limit=query.limit,
         events=[event for _, event in rows[query.offset:query.offset + query.limit]], drafts=[],
     )
+    return report, amounts["partial"]

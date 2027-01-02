@@ -6,6 +6,7 @@ import { activityStatus } from './activities.js'
 import { canAnswerQuestion, contextualSpeech, spokenValue } from './spokenAnswer.js'
 import { blocksReplacement } from './transcript.js'
 import { translate } from '../../i18n/translate.js'
+import { prepareQueries } from './queryAnswers.js'
 
 export const stockStarter = 'I want to add stock'
 export const stockChoices = ['I already had unrecorded stock', 'I made more stock']
@@ -23,6 +24,7 @@ function responseMessage(batch, id, selectedId) {
       !batch.original_sales || typeof batch.original_sales !== 'object' || Array.isArray(batch.original_sales)) {
     throw new Error('Invalid understanding response')
   }
+  batch = prepareQueries(batch)
   if (batch.drafts.length > 1) {
     const draft = batch.drafts.find(item => item.id === selectedId)
     const question = draft ? nextQuestion(batch, selectedId) : null
@@ -174,7 +176,8 @@ export function createConversation(publish, { reconciliation = false, business }
         id = record.id
       }
       show('understanding')
-      const batch = await understandUtterance(id, { signal })
+      const previousQueries = messages.at(-2)?.batch?.query_context
+      const batch = await understandUtterance(id, { signal, previousQueries })
       if (!signal.aborted) show('received', responseMessage(batch, id))
     } catch (error) {
       if (signal.aborted) return
