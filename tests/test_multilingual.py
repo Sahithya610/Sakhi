@@ -134,6 +134,9 @@ def test_multilingual_correction_and_cancellation_stay_local(language, correctio
     assert manager.get("f", "s").pending_event.field_provenance["total_amount"] == correction_text
     cancelled = app.process_message(founder, cancel_text)
     assert cancelled.status == "rejected"
+    if language in ("hi", "kn-en"):
+        assert "200" in corrected.message and ("दर्ज" if language == "hi" else "ದಾಖಲಿಸಲೇ") in corrected.message
+        assert ("रद्द" if language == "hi" else "ರದ್ದು") in cancelled.message
     assert manager.get("f", "s").pending_event is None
     assert not backend.calls
 
@@ -154,7 +157,9 @@ def test_mixed_gate_requires_explicit_current_confirmation(locale, yes, ask):
         assert gate.respond("f", "s", reply).outcome == "clarification_required"
         with pytest.raises(PermissionError):
             gate.claim_execution_once("f", "s")
-    assert gate.respond("f", "s", yes).outcome == "confirmed"
+    confirmed = gate.respond("f", "s", yes)
+    assert confirmed.outcome == "confirmed"
+    assert ("पुष्टि" if locale == "hi-en" else "ದೃಢಪಡಿಸಿದ್ದೀರಿ") in confirmed.message
     gate.claim_execution_once("f", "s")
     with pytest.raises(PermissionError):
         gate.claim_execution_once("f", "s")

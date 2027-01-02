@@ -10,7 +10,7 @@ from app.schemas.common import time_context
 from app.schemas.business import BusinessSummary
 from app.schemas.events import DraftConfirm, DraftFields, EventFields, EventResponse, ReversalCreate
 from app.services.business import transactional
-from app.services.drafts import DraftService
+from app.services.drafts import DraftService, draft_response
 from app.services.extraction import check_posting
 from app.services.ledger import LedgerError, balances
 from app.services.records import build_records
@@ -177,6 +177,10 @@ class LedgerService(DraftService):
                 raise LedgerError(422, "unsupported_settlement", "Order settlement is not supported")
         prior = self._retry(business.id, body.idempotency_key, fields, draft_id)
         if prior:
+            original = self._owned(EventDraft, business.id, draft_id)
+            requested = str(body.stock_review_id) if body.stock_review_id else None
+            if original.provenance.get("approved_stock_review") != requested:
+                raise LedgerError(409, "key_conflict", "Different inventory approval")
             return prior
         draft = self._pending(business.id, draft_id)
         if draft.provenance.get("pending_reconciliation"):
@@ -186,6 +190,10 @@ class LedgerService(DraftService):
             raise LedgerError(409, "stale_draft", "Review and correct the current draft first")
         if fields.event_type == "reversal":
             raise LedgerError(422, "use_reversal", "Use the original event reversal endpoint")
+        if body.stock_review_id:
+            from app.services.sale_stock import post_stock
+            check_posting(draft, fields)
+            post_stock(self, draft, draft_response(draft), body)
         return self._post(draft, body.idempotency_key, fields)
 
     @transactional

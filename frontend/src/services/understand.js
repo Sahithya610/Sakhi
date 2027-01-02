@@ -34,11 +34,11 @@ export function createUtterance(originalText, language, { signal } = {}) {
   })
 }
 
-export function understandUtterance(utteranceId, { pendingDraftId, signal } = {}) {
+export function understandUtterance(utteranceId, { pendingDraftId, answer, revision, stock, signal } = {}) {
   // Return the whole batch for every status. Drafts and proposals can coexist.
   return request(`/utterances/${encodeURIComponent(utteranceId)}/understand`, {
     method: 'POST',
-    body: pendingDraftId == null ? {} : { pending_draft_id: pendingDraftId },
+    body: pendingDraftId == null ? {} : { pending_draft_id: pendingDraftId, answer, revision, stock },
     signal,
   })
 }
@@ -57,13 +57,13 @@ export function patchDraft(id, changes, { signal } = {}) {
 }
 
 // Pass the complete reviewed draft.fields and reuse the same key for that action.
-export async function confirmDraft(id, fields, idempotencyKey, { signal } = {}) {
+export async function confirmDraft(id, fields, idempotencyKey, { signal, stockReviewId } = {}) {
   if (typeof idempotencyKey !== 'string' || !/^\S{1,128}$/u.test(idempotencyKey)) {
     throw new TypeError('Provide a stable idempotency key for this confirmation.')
   }
   return request(`${draftPath(id)}/confirm`, {
     method: 'POST',
-    body: { fields, idempotency_key: idempotencyKey },
+    body: { fields, idempotency_key: idempotencyKey, stock_review_id: stockReviewId },
     signal,
   })
 }

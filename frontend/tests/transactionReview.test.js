@@ -360,6 +360,22 @@ test('dedicated operations, incomplete, partial and contradictory drafts cannot 
   assert.equal(calls.length, 2)
 })
 
+test('insufficient stock leaves the review open without posting or retrying automatically', async t => {
+  const { act, calls, state, last } = await start(t, [fail(409, 'insufficient_stock'), draft, batch, event, summary])
+  await act('confirm')
+  assert.equal(state().review.insufficientStock, true)
+  assert.match(state().review.error, /Not recorded.*stock/)
+  assert.ok(state().review.check && !state().review.intent)
+  assert.equal(selectedDraft(last()).status, 'pending')
+  await act('confirm')
+  assert.deepEqual(calls.slice(2).map(call => call.path), ['/drafts/d/confirm'])
+  await act('check')
+  await act('confirm')
+  assert.equal(selectedDraft(last()).status, 'confirmed')
+  assert.equal(last().event.id, event.id)
+  assert.deepEqual(calls.slice(3).map(call => call.path), ['/drafts/d', '/utterances/u/understand', '/drafts/d/confirm', '/summary'])
+})
+
 test('server reservation disables further ordinary writes', async t => {
   const { act, calls, state } = await start(t, [fail(409, 'reserved_draft')])
   await act('confirm')
@@ -421,3 +437,29 @@ for (const reason of ['reset', 'logout']) {
     assert.equal(calls.length, 3)
   })
 }
+
+test('inventory review keeps the sale unchanged and requires a separate explicit joint approval', async t => {
+  const check = { product: 'Pickle', unit: 'Jars', recorded: '2', kind: 'stock_adjustment', version: 1, review_id: null }
+  const initial = { ...batch, inventory: { d: check } }
+  const reviewed = { ...batch, inventory: { d: { ...check, review_id: 'proposal', counted: '10', increase: '8', remaining: '4.875' } } }
+  const { session, calls, act, last } = await start(t, [reviewed, event, summary], initial)
+  assert.equal(last().question.field, 'stock_count')
+  assert.equal(reviewPolicy(initial, draft, null, products).confirm, false)
+  await act('confirm')
+  assert.ok(session.followUp('No'))
+  assert.ok(session.followUp('हाँ'))
+  assert.equal(calls.length, 2)
+  assert.ok(session.answerTranscript(last().question, 'I had ten jars'))
+  await settle()
+  assert.equal(last().question, null)
+  assert.equal(calls.length, 3)
+  assert.deepEqual(calls[2].body, { answer: 'I had ten jars', pending_draft_id: 'd', revision: 0,
+    stock: { version: 1, review_id: null } })
+  assert.equal(reviewPolicy(reviewed, draft, null, products).confirm, true)
+  assert.equal(reviewPolicy(reviewed, draft, { error: 'Invalid new count' }, products).confirm, false)
+  await act('confirm')
+  assert.deepEqual(calls[3].body.fields, fields)
+  assert.equal(calls[3].body.stock_review_id, 'proposal')
+  assert.deepEqual(calls.slice(3).map(call => call.path), ['/drafts/d/confirm', '/summary'])
+  assert.equal(last().event.id, event.id)
+})

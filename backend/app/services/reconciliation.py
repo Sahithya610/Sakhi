@@ -133,7 +133,10 @@ class ReconciliationService(LedgerService):
         proposals = row.review_context["proposals"]
         keys = sorted(proposals)
         fields = [DraftFields.model_validate(proposals[key]) for key in keys]
-        explained, remaining = explanation_totals(row.discrepancy, fields)
+        if row.status == "confirmed" and row.review_context.get("sale_draft_id"):
+            explained, remaining = row.discrepancy, Decimal(0)
+        else:
+            explained, remaining = explanation_totals(row.discrepancy, fields)
         labels = [item.event_type or "incomplete" for item in fields]
         if row.explanation:
             labels.insert(0, row.explanation)

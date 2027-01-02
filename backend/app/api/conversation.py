@@ -1,4 +1,6 @@
 """Authenticated, two-step utterance understanding. No public extraction input."""
+from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -59,15 +61,20 @@ async def understand(id: UUID, body: UnderstandRequest, request: Request, databa
 
     def capture():
         with database() as db:
-            return ConversationService(db, owner).capture(id, body.pending_draft_id, zone)
+            return ConversationService(db, owner).capture(id, body.pending_draft_id, zone, body.revision, body.stock)
 
     snapshot = await to_thread.run_sync(capture)
     if isinstance(snapshot, Understanding):
         return snapshot
-    batch = await extract(provider, snapshot.context)
+    answer_context = None
+    if body.answer is not None:
+        answer_context = replace(snapshot.context, original_text=body.answer, reference_time=datetime.now(UTC))
+    batch = await extract(provider, answer_context or snapshot.context)
 
     def persist():
         with database() as db:
-            return ConversationService(db, owner).persist(snapshot, batch, AuthService(db, *active), token)
+            return ConversationService(db, owner).persist(
+                snapshot, batch, AuthService(db, *active), token, answer_context=answer_context,
+            )
 
     return await to_thread.run_sync(persist)

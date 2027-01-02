@@ -112,10 +112,10 @@ test('a payment clarification and an amount answer preserve the original utteran
   const check = await begin('16')
   await add(check, 'I sold 2 jars')
   const original = check.snapshot().items[0]
-  assert.equal(question(original).field, 'event_type')
-  await check.edit(original.draft.id, { event_type: 'credit_sale' })
-  assert.equal(question(check.snapshot().items[0]).field, 'amount')
+  assert.equal(question(original).field, 'amount')
   await check.edit(original.draft.id, { amount: '300.01' })
+  assert.equal(question(check.snapshot().items[0]).field, 'event_type')
+  await check.edit(original.draft.id, { event_type: 'credit_sale' })
   await check.save()
   const item = check.snapshot().items[0]
   assert.equal(item.source.id, original.draft.utterance_id)

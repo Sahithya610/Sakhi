@@ -1,5 +1,7 @@
 // English source text maps to Telugu and Hindi, in that order.
 export default {
+  "Transcription is unavailable. Type your message or try recording later.": ["మాటలను టెక్స్ట్‌గా మార్చడం వీలు కావడం లేదు. టైప్ చేయండి లేదా తర్వాత రికార్డ్ చేయండి.","अभी आवाज़ को लिख नहीं पा रही हूँ। टाइप करें या बाद में रिकॉर्ड करें।"],
+  "Voice playback is unavailable. Read the response here or try again later.": ["ఇప్పుడు సమాధానం వినిపించలేను. ఇక్కడ చదవండి లేదా తర్వాత ప్రయత్నించండి.","अभी जवाब सुना नहीं पा रही हूँ। यहाँ पढ़ें या बाद में कोशिश करें।"],
   "Recording exceeded 30 seconds. Please record a shorter clip.": ["30 సెకన్లు దాటింది. తక్కువగా రికార్డు చేయండి.","30 सेकंड से ज़्यादा हुआ। छोटी क्लिप बनाएँ।"],
   "Recording stopped unexpectedly. Please try again.": ["రికార్డింగ్ ఆగింది. మళ్లీ ప్రయత్నించండి.","रिकॉर्डिंग रुक गई। फिर कोशिश करें।"],
   "Recording is unsupported here. Use a secure browser or type instead.": ["ఇక్కడ రికార్డింగ్ సాధ్యం కాదు. సురక్షిత బ్రౌజర్ వాడండి లేదా టైప్ చేయండి.","यहाँ रिकॉर्डिंग संभव नहीं। सुरक्षित ब्राउज़र इस्तेमाल करें या लिखें।"],

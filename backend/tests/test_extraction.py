@@ -93,7 +93,8 @@ def test_batch_limits_and_identity():
 def test_no_substitution_or_unit_conversion(changes):
     result, _ = prepare({**SALE, **changes})
     draft, = result.drafts
-    assert draft.fields.product_id is None and draft.fields.quantity is None
+    assert draft.fields.product_id is None
+    assert draft.fields.quantity == (12 if "product_name" in changes else None)
     assert draft.product_name == changes.get("product_name", "Pickle") and draft.ambiguities
 
 
@@ -268,7 +269,7 @@ def test_nonready_sales():
     result, origins = prepare({**SALE, "payment": "unknown"}, {**SALE, "stated_total": 1000},
                               {**SALE, "payment": "partial", "paid": 100, "outstanding": 1460})
     unknown, conflict, partial = result.drafts
-    assert unknown.fields.event_type is None and unknown.fields.amount is None
+    assert unknown.fields.event_type is None and unknown.fields.amount == 1560
     assert conflict.contradictions and conflict.fields.amount is None
     assert origins[1]["activity"]["stated_total"] == "1000.00"
     assert origins[1]["calculation"]["derived_total"] == "1560.00"
@@ -294,3 +295,29 @@ def test_date_clarification(when):
     result, _ = prepare({**SALE, "date_reference": when})
     draft, = result.drafts
     assert draft.fields.occurred_at is None and draft.ambiguities
+
+
+@pytest.mark.parametrize("name,unit", [
+    ("sarees", None), ("sarees", "sarees"), (None, "sarees"), ("saree", "pieces"),
+    ("చీరలు", None), ("cheeralu", None), ("साड़ियाँ", None), ("saadiyan", None),
+    ("ಸೀರೆಗಳು", None), ("seeregalu", None),
+])
+def test_counted_saree_variants_only_match_scoped_piece_product(name, unit):
+    product = SimpleNamespace(id=uuid4(), name="Saree", unit="Pieces", is_active=True)
+    activity = dict(intent="sale", quantity=5, product_name=name, unit=unit)
+    prepared, _ = prepare(activity, products=[product])
+    draft, = prepared.drafts
+    assert draft.fields.product_id == product.id and draft.fields.quantity == 5
+    other = SimpleNamespace(id=uuid4(), name="Sarees", unit="piece", is_active=True)
+    ambiguous, _ = prepare(activity, products=[product, other])
+    fields = ambiguous.drafts[0].fields
+    assert fields.product_id is None and fields.quantity == 5
+
+
+def test_preserve_count_without_guessing_a_saree_variant():
+    products = [SimpleNamespace(id=uuid4(), name=f"{variant} Saree", unit="pieces", is_active=True)
+                for variant in ("Cotton", "Pattu")]
+    result, _ = prepare(dict(intent="sale", product_name="sarees", quantity=5), products=products)
+    assert result.drafts[0].fields.product_id is None and result.drafts[0].fields.quantity == 5
+    result, _ = prepare(dict(intent="sale", product_name="Pattu sarees", quantity=5), products=products)
+    assert result.drafts[0].fields.product_id == products[1].id

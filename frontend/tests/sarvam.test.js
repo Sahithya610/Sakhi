@@ -103,6 +103,12 @@ for (const status of [401, 403, 422, 502, 503, 504]) {
   })
 }
 
+test('speech errors distinguish unavailable services and broken playback', () => {
+  assert.match(voiceError({ status: 503, code: 'transcription_unavailable' }), /Type your message/)
+  assert.match(voiceError({ status: 503, code: 'speech_unavailable' }), /Read the response/)
+  assert.match(voiceError({ status: 200, code: 'invalid_audio' }), /interrupted/)
+})
+
 test('invalid or empty MP3 is never played', async t => {
   mock(t, async () => Response.json({}))
   await assert.rejects(synthesize('Hello', 'en-IN', signal), { code: 'invalid_audio' })

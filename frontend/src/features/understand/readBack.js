@@ -9,6 +9,9 @@ export function reviewNarration(message, locale) {
   if (!draft || message.question || draft.status !== 'pending') return
   const { batch } = message
   if (activityStatus(batch, draft) !== 'Ready for review') return
+  const inventory = batch.inventory?.[draft.id]
+  if (inventory?.review_id) return translate(locale,
+    'Review the stock change and sale together. Neither has been recorded yet.')
   const text = batch.read_backs?.[draft.id]
   if (typeof text === 'string' && text.trim() && responseLanguage(text, locale) === locale) {
     return text

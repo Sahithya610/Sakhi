@@ -69,9 +69,13 @@ export function reviewPolicy(batch, draft, issue, products = []) {
     (typeof date === 'string' && date.includes('T') && Date.parse(date) <= Date.now())
   const complete = validDate && (!stock.includes(type) || (product && validAnswer('quantity', fields.quantity))) &&
     (!money.includes(type) || validAnswer('amount', fields.amount))
+  const inventory = batch.inventory?.[draft.id]
+  const needsCount = inventory && !(inventory.review_id && inventory.counted && inventory.increase &&
+    inventory.remaining != null && ['opening_stock', 'stock_adjustment'].includes(inventory.kind))
   const conflicts = Boolean(draft.contradictions?.length || help)
   return {
-    reject: true, edit: true, confirm: Boolean(complete && !conflicts),
+    reject: true, edit: true, confirm: Boolean(complete && !conflicts && !needsCount && !(inventory && issue?.error)),
+    inventory, needsCount,
     needsProduct: stock.includes(type) && !product, conflicts,
   }
 }

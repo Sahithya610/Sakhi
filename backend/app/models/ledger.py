@@ -54,7 +54,12 @@ class BusinessEvent(Base):
         CheckConstraint(
             "event_type IN ('production','opening_stock','cash_sale','credit_sale',"
             "'gift','damage','expense','credit_repayment','order_acceptance',"
-            "'advance','reversal')", name="event_type",
+            "'advance','reversal','stock_adjustment')", name="event_type",
+        ),
+        CheckConstraint(
+            "event_type <> 'stock_adjustment' OR (reconciliation_id IS NOT NULL AND "
+            "product_id IS NOT NULL AND quantity IS NOT NULL AND amount IS NULL)",
+            name="stock_adjustment",
         ),
         CheckConstraint(
             "(event_type = 'reversal') = (reverses_id IS NOT NULL) AND reverses_id <> id",

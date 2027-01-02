@@ -46,6 +46,18 @@ for (const status of ['review_required', 'clarification_required', 'operations_p
   })
 }
 
+test('message limit counts Unicode code points and unsupported turns give actionable guidance', async t => {
+  const rejected = Response.json({ error: { code: 'unsupported_utterance' } }, { status: 422 })
+  const { session, calls, last } = setup(t, receipt, rejected)
+  assert.equal(session.submit('a'.repeat(4001), 'en-IN'), false)
+  assert.equal(calls.length, 0)
+  assert.equal(session.submit('🙂'.repeat(4000), 'en-IN'), true)
+  await settle()
+  assert.match(last().text, /product, quantity, total/)
+  assert.equal(last().retryable, false)
+  assert.equal(calls.length, 2)
+})
+
 test('automatic voice intake displays recognized words and never confirms the resulting draft', async t => {
   const { session, calls, states, last } = setup(t, receipt, { ...batch, status: 'review_required' })
   const turns = createTurns()

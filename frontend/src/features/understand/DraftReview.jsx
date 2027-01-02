@@ -26,11 +26,18 @@ export default function DraftReview({ messages, catalog, session, phase, review,
           policy={policy} retry={Boolean(review?.intent)} confirming={phase === 'confirm'} disabled={busy}
           onConfirm={() => act('confirm')} onUpdate={changes => act('edit', changes)}>
           {warning}
+          {policy.inventory?.review_id && !correction?.error && (
+            <section className="space-y-2 rounded-2xl bg-support/60 p-4">
+              <h3 className="font-bold">{t(policy.inventory.kind === 'opening_stock' ? 'Opening stock' : 'Inventory adjustment')}</h3>
+              <p>{t('Recorded {recorded} + unrecorded {increase} = {counted} {unit} before the sale.', policy.inventory)}</p>
+              <p className="font-bold">{t('After the sale, {remaining} {unit} will remain.', policy.inventory)}</p>
+            </section>
+          )}
           {policy.needsProduct && <p role="status" className="text-sm">
             {catalog.products === null ? t('Checking the registered product…') :
               <button className={link} disabled={busy} onClick={catalog.reload}>{t("Check registered product again")}</button>}
           </p>}
-          {!policy.confirm && !policy.needsProduct &&
+          {!policy.confirm && !policy.needsCount && !policy.needsProduct && !correction?.error &&
             <p className="text-sm text-action">{t("Check the date and financial details before recording.")}</p>}
         </TransactionReviewCard>
       )}

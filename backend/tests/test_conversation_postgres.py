@@ -28,7 +28,7 @@ from sakhi_genai.genai.activity_provider import (
 )
 from sakhi_genai.genai.config import Settings as GenAISettings
 from sakhi_genai.genai.llm_client import LLMClient
-from tests.test_auth_postgres import BASE, browser, cfg, writers
+from tests.test_auth_postgres import BASE, browser, cfg, login, phone, writers
 from tests.test_extraction import JARS, SALE, batch
 from tests.test_integration_postgres import founder
 from tests.test_ledger_postgres import post, setup_owner
@@ -248,7 +248,7 @@ def test_regional_clarification_acceptance(founder, locale, text, fact, days, qu
     assert body["status"] == "clarification_required" and not body["read_backs"]
     help_item, = body["clarifications"]
     assert help_item["action"] == action and any(question in q for q in help_item["questions"])
-    assert draft["fields"]["amount"] is None
+    assert draft["fields"]["amount"] == (fact["stated_total"] if action == "review_payment" else None)
     sale = body["original_sales"][draft["id"]]
     path = f"{BASE}/drafts/{draft['id']}"
     if action == "review_payment":
@@ -290,6 +290,70 @@ def test_security_and_disabled_provider(founder):
     assert client.post(path, headers=headers, json={}).status_code == 404
     draft, = other.submit_extraction(foreign.id, result(SALE), timezone_name="UTC")
     assert client.post(url, headers=headers, json={"pending_draft_id": str(draft.id)}).status_code == 404
+
+
+def test_saree_sale_requires_stock_and_posts_once_across_business_reads(browser):
+    client, box = browser
+    identity, _ = login(client, box, phone())
+    headers = {"X-CSRF-Token": identity["csrf_token"], "X-Timezone": "Asia/Kolkata"}
+
+    def send(path, body, status=200):
+        result = client.post(BASE + path, headers=headers, json=body)
+        assert result.status_code == status
+        return result.json()
+
+    def read(path):
+        result = client.get(BASE + path, headers=headers)
+        assert result.status_code == 200
+        return result.json()
+
+    def extract_draft(text, **facts):
+        source = send("/utterances", {"original_text": text, "language": "en-IN"}, 201)
+        instance, _ = flat_provider_for_activity(text, date_reference="today", **facts)
+        with app_provider(instance):
+            batch = send(f"/utterances/{source['id']}/understand", {})
+        draft, = batch["drafts"]
+        assert draft["status"] == "pending"
+        return draft
+
+    business = send("/businesses", {"name": "Saree shop"}, 201)
+    product = send("/products", {"name": "Sarees", "unit": "Pieces"}, 201)
+    assert client.put(BASE + "/businesses/me/opening-cash", headers=headers,
+                      json={"opening_cash": "0.00"}).status_code == 200
+    sale = extract_draft("I sold 5 sarees for 2500 rupees in cash today.",
+                         intent="sale", product_name="sarees", unit="sarees",
+                         quantity="5", stated_total="2500", payment="cash")
+    assert not sale["missing_fields"]
+    assert sale["fields"]["product_id"] == product["id"]
+    assert Decimal(sale["fields"]["quantity"]) == 5
+    path = "/drafts/" + sale["id"]
+    approval = {"fields": sale["fields"], "idempotency_key": "sale-before-stock"}
+    assert send(path + "/confirm", approval, 409)["error"]["code"] == "insufficient_stock"
+    assert read(path)["status"] == "pending"
+    assert read("/events") == [] and read("/records")["total_events"] == 0
+
+    opening = extract_draft("My opening stock today is 20 pieces of Sarees.",
+                            intent="opening_inventory", product_name="Sarees", unit="pieces", quantity="20")
+    send(f"/drafts/{opening['id']}/confirm",
+         {"fields": opening["fields"], "idempotency_key": "opening"}, 201)
+    before = read("/summary")
+    assert Decimal(before["recorded_inventory"]["value"]) == 20
+    assert Decimal(before["available_cash"]["value"]) == 0
+    approval["idempotency_key"] = "reviewed-sale"
+    event = send(path + "/confirm", approval, 201)
+    assert send(path + "/confirm", approval, 201)["id"] == event["id"]
+    assert read(path)["status"] == "confirmed"
+    assert event["business_id"] == business["id"] and event["product_id"] == product["id"]
+    assert event["event_type"] == "cash_sale" and event["amount"] == "2500.00"
+    summary = read("/summary")
+    assert summary["product_id"] == product["id"]
+    assert Decimal(summary["recorded_inventory"]["value"]) == 15
+    assert Decimal(summary["available_cash"]["value"]) == 2500
+    report = read("/records?offset=0&limit=5")
+    assert report["total_events"] == 2
+    assert Decimal(report["confirmed_activity"]["cash_sales"]) == 2500
+    for rows in (read("/events"), report["events"]):
+        assert [row for row in rows if row["event_type"] == "cash_sale"] == [event]
 
 
 def test_app_scoped_flat_provider_authenticated_cash_sale_confirmation_and_replay(founder):
@@ -605,3 +669,221 @@ def test_failure_then_proposal_only_retry(founder, provider):
         response = client.post(url, headers=headers, json={}).json()
         assert not response["drafts"] and response["proposals"][0]["intent"] == intent
     assert service.events() == []
+
+
+@pytest.mark.parametrize("locale,text,intent,answer,delta,expected", [
+    ("en-IN", "Sold 5 Pickle jars", "sale", "2500 rupees, cash",
+     dict(stated_total="2500", payment="cash"), "cash_sale"),
+    ("te-IN", "5 Pickle jars అమ్మాను", "sale", "2500 రూపాయలు అరువు",
+     dict(stated_total="2500", payment="credit"), "credit_sale"),
+    ("te-IN", "Expense ayyindi", "expense", "250 rupees", dict(stated_total="250"), "expense"),
+    ("hi-IN", "Pickle jars बनाए", "production", "पाँच", dict(quantity="5"), "production"),
+    ("hi-IN", "5 Pickle jars beche", "sale", "2500 rupees full payment mila",
+     dict(stated_total="2500", payment="cash"), "cash_sale"),
+    ("kn-IN", "5 Pickle jars ಮಾರಿದೆ", "sale", "2500 ರೂಪಾಯಿ ಸಾಲಕ್ಕೆ",
+     dict(stated_total="2500", payment="credit"), "credit_sale"),
+    ("kn-IN", "Expense maadide", "expense", "250 rupees", dict(stated_total="250"), "expense"),
+])
+def test_contextual_answers_same_draft(founder, locale, text, intent, answer, delta, expected):
+    client, headers, service = founder
+    assert client.put(BASE + "/businesses/me/opening-cash", headers=headers,
+                      json={"opening_cash": "1000.00"}).status_code == 200
+    post(service, "opening_stock", quantity=20)
+    saved = client.post(BASE + "/utterances", headers=headers, json={"original_text": text, "language": locale})
+    url = BASE + "/utterances/" + saved.json()["id"] + "/understand"
+
+    def turn(message, body, **values):
+        instance, models = flat_provider_for_activity(message, intent=intent, **values)
+        with app_provider(instance):
+            response = client.post(url, headers=headers, json=body)
+        assert response.status_code == 200, response.text
+        if body:
+            assert "answer_intent" in models.calls[0]["contents"]
+        draft, = response.json()["drafts"]
+        return draft
+
+    facts = {} if intent == "expense" else dict(product_name="Pickle", unit="jars")
+    if intent == "sale":
+        facts["quantity"] = "5"
+    draft = turn(text, {}, **facts)
+    body = dict(pending_draft_id=draft["id"], revision=0, answer=answer)
+    updated = turn(answer, body, **delta)
+    assert updated["id"] == draft["id"] and updated["missing_fields"] == ["occurred_at"]
+    assert updated["fields"]["event_type"] == expected
+    assert client.post(url, headers=headers, json=body).status_code == 409
+    day = {"te-IN": "ఈరోజు", "en-IN": "today", "hi-IN": "आज", "kn-IN": "ಇಂದು"}[locale]
+    reviewed = turn(day, dict(body, revision=1, answer=day), date_reference=day)
+    assert reviewed["id"] == draft["id"] and not reviewed["missing_fields"]
+    assert len(service.events()) == 1
+    assert client.post(url, headers=headers, json={}).json()["drafts"] == [reviewed]
+    path = BASE + "/drafts/" + draft["id"] + "/confirm"
+    approval = dict(fields=reviewed["fields"], idempotency_key="explicit")
+    event = client.post(path, headers=headers, json=approval)
+    assert event.status_code == 201 and event.json()["event_type"] == expected
+    assert client.post(path, headers=headers, json=approval).json()["id"] == event.json()["id"]
+    assert len(service.events()) == 2
+
+
+def test_answer_rejects_unsafe_turns_and_updates_quantity_only(founder, provider):
+    client, headers, service = founder
+    url, _ = source(founder)
+    provider.extract.return_value = result(dict(intent="sale", product_name="Pickle", unit="jar", quantity=5))
+    draft, = client.post(url, headers=headers, json={}).json()["drafts"]
+    body = dict(pending_draft_id=draft["id"], revision=0, answer="Actually 6 Pickle jars")
+    other, _ = source(founder)
+    assert client.post(other, headers=headers, json=body).status_code == 422
+    for unsafe in (result(SALE, SALE), result(dict(intent="expense", stated_total=6)),
+                   result(dict(intent="sale", payment="partial", paid=6)),
+                   result(dict(intent="sale", quantity=6, unit="kg")),
+                   result(dict(intent="sale", product_name="Other", quantity=6))):
+        provider.extract.return_value = unsafe
+        assert client.post(url, headers=headers, json=body).status_code == 422
+    provider.extract.return_value = result(dict(intent="correction", quantity=6, product_name="Pickle", unit="jars"))
+    changed, = client.post(url, headers=headers, json=body).json()["drafts"]
+    assert changed["id"] == draft["id"] and Decimal(changed["fields"]["quantity"]) == 6
+    assert changed["provenance"]["quantity"]["state"] == "estimated"
+    assert len(changed["corrections"]) == 1 and service.events() == []
+
+
+def test_late_quantity_completes_price_without_repeating_the_total(founder, provider):
+    client, headers, _ = founder
+    url, _ = source(founder)
+    provider.extract.return_value = result({**SALE, "quantity": None})
+    draft, = client.post(url, headers=headers, json={}).json()["drafts"]
+    assert draft["fields"]["amount"] is None
+    provider.extract.return_value = result(dict(intent="sale", quantity=5))
+    body = dict(pending_draft_id=draft["id"], revision=0, answer="5")
+    updated, = client.post(url, headers=headers, json=body).json()["drafts"]
+    assert updated["fields"]["amount"] == "650.00" and not updated["missing_fields"]
+    assert updated["provenance"]["amount"]["state"] == "estimated"
+
+
+def test_product_clarification_keeps_count_and_blocks_posting_before_resolution(founder, provider):
+    client, headers, service = founder
+    post(service, "opening_stock", quantity=20)
+    url, _ = source(founder)
+    provider.extract.return_value = result(dict(intent="sale", unit="jars", quantity=5,
+                                                stated_total=2500, payment="cash", date_reference="today"))
+    draft, = client.post(url, headers=headers, json={}).json()["drafts"]
+    assert draft["missing_fields"] == ["product_id"] and Decimal(draft["fields"]["quantity"]) == 5
+    path = BASE + "/drafts/" + draft["id"] + "/confirm"
+    approval = dict(fields=draft["fields"], idempotency_key="unresolved")
+    assert client.post(path, headers=headers, json=approval).status_code in (409, 422)
+    provider.extract.return_value = result(dict(intent="sale", product_name="Pickle"))
+    body = dict(pending_draft_id=draft["id"], revision=0, answer="Pickle")
+    edited, = client.post(url, headers=headers, json=body).json()["drafts"]
+    assert edited["id"] == draft["id"] and edited["missing_fields"] == []
+    assert Decimal(edited["fields"]["quantity"]) == 5 and len(service.events()) == 1
+    assert edited["fields"]["product_id"] == str(service.get_product().id)
+
+@pytest.mark.parametrize("initial,payment", [(0, "cash"), (2, "credit")])
+def test_review_stock_and_sale_atomically(founder, initial, payment):
+    client, headers, service = founder
+    if initial:
+        post(service, "opening_stock", quantity=initial)
+    def turn(text, body, status=200, **values):
+        instance, models = flat_provider_for_activity(text, **values)
+        with app_provider(instance):
+            response = client.post(url, headers=headers, json=body)
+        assert response.status_code == status, response.text
+        return response.json()
+
+    text = f"I sold 5 Pickle jars for 2500 on {payment} today"
+    saved = client.post(BASE + "/utterances", headers=headers, json={"original_text": text, "language": "en-IN"})
+    url = BASE + "/utterances/" + saved.json()["id"] + "/understand"
+    first = turn(text, {}, intent="sale", quantity="5", product_name="Pickle", unit="jars",
+                 payment=payment, date_reference="today", stated_total="2500")
+    draft, = first["drafts"]
+    key = draft["id"]
+    check = first["inventory"][key]
+    assert int(check["recorded"]) == initial and check["review_id"] is None
+    assert check["kind"] == ("stock_adjustment" if initial else "opening_stock")
+    def reply(text, number, status=200, **extra):
+        body = dict(pending_draft_id=key, revision=0, answer=text, stock=dict(version=check["version"]))
+        return turn(text, body, status, intent="stock_observation", quantity=number, **extra)
+    reply("I had 3 jars", "3", 422)
+    reply("I had jars", "10", 422)
+    reply("I had 10 kg", "10", 422, unit="kg")
+    reply("I had 10 Cake jars", "10", 422, product_name="Cake", unit="jars")
+    answer = reply("Yes, I had ten jars before the sale", "ten", unit="jars")
+    assert answer["drafts"] == first["drafts"]
+    review = answer["inventory"][key]
+    assert review["increase"] == str(10-initial) and review["remaining"] == "5"
+    assert service.summary().recorded_inventory.value == initial
+    assert client.post(url, headers=headers, json={}).json()["inventory"] == answer["inventory"]
+    path = BASE + "/drafts/" + key + "/confirm"
+    approval = dict(fields=draft["fields"], idempotency_key="joint-approval")
+    assert client.post(path, headers=headers, json=approval).status_code == 409
+    assert client.post(path, headers=headers, json=dict(approval, stock_review_id=str(UUID(int=1)))).status_code == 409
+    approval["stock_review_id"] = review["review_id"]
+    event = client.post(path, headers=headers, json=approval)
+    assert event.status_code == 201, event.text
+    assert client.post(path, headers=headers, json=approval).json()["id"] == event.json()["id"]
+    assert client.post(path, headers=headers, json=dict(approval, idempotency_key="other")).status_code == 409
+    rows = service.events()
+    assert len(rows) == 2 + bool(initial)
+    assert len([e for e in rows if e.event_type == "opening_stock"]) == 1
+    if initial:
+        adjustment, = [e for e in rows if e.event_type == "stock_adjustment"]
+        assert adjustment.quantity == 8 and adjustment.reconciliation_id
+        assert client.get(BASE + "/drafts/" + str(adjustment.draft_id), headers=headers).status_code == 200
+    summary = service.summary()
+    assert summary.recorded_inventory.value == 5
+    assert summary.net_cash_movement.value == (2500 if payment == "cash" else 0)
+    assert summary.outstanding_receivables.value == (2500 if payment == "credit" else 0)
+    report = client.get(BASE + "/records", headers=headers).json()
+    assert report["total_events"] == len(rows) and Decimal(report["products"][0]["period_production"]) == 0
+
+
+def test_stock_review_race_and_cancel_never_post_stock(founder, provider):
+    client, headers, service = founder
+    url, _ = source(founder)
+    initial = client.post(url, headers=headers, json={}).json()
+    draft, = initial["drafts"]
+    path = BASE + "/drafts/" + draft["id"]
+    provider.extract.return_value = result(dict(intent="stock_observation", quantity=20))
+    body = dict(pending_draft_id=draft["id"], answer="I had 20 jars", revision=0, stock={"version": 0})
+    reviewed = client.post(url, headers=headers, json=body).json()["inventory"][draft["id"]]
+    assert client.post(url, headers=headers, json=body).status_code == 409
+    post(service, "production", quantity=1)
+    approval = dict(fields=draft["fields"], idempotency_key="stale", stock_review_id=reviewed["review_id"])
+    assert client.post(path + "/confirm", headers=headers, json=approval).status_code == 409
+    assert client.post(path + "/cancel", headers=headers).status_code == 200
+    assert client.post(path + "/confirm", headers=headers, json=approval).status_code == 409
+    assert len(service.events()) == 1 and service.summary().recorded_inventory.value == 1
+
+
+
+def test_failed_second_post_rolls_back_adjustment_and_can_retry(founder, provider):
+    from app.services.ledger import LedgerError
+    from app.services.transactions import LedgerService
+    from app.models import Reconciliation, StockObservation
+
+    client, headers, service = founder
+    post(service, "production", quantity=1)
+    url, _ = source(founder)
+    first = client.post(url, headers=headers, json={}).json()
+    draft, = first["drafts"]
+    provider.extract.return_value = result(dict(intent="stock_observation", quantity=20))
+    body = dict(pending_draft_id=draft["id"], answer="I had 20 jars", revision=0, stock={"version": 1})
+    reviewed = client.post(url, headers=headers, json=body).json()["inventory"][draft["id"]]
+    path = BASE + "/drafts/" + draft["id"] + "/confirm"
+    approval = dict(fields=draft["fields"], idempotency_key="atomic", stock_review_id=reviewed["review_id"])
+    original = LedgerService._post
+    attempts = []
+
+    def fail_sale(self, row, key, fields, **kwargs):
+        attempts.append(fields.event_type)
+        if fields.event_type == "cash_sale":
+            raise LedgerError(409, "forced_failure", "Synthetic failure")
+        return original(self, row, key, fields, **kwargs)
+
+    with patch.object(LedgerService, "_post", fail_sale):
+        assert client.post(path, headers=headers, json=approval).status_code == 409
+    assert attempts == ["stock_adjustment", "cash_sale"]
+    assert service.summary().recorded_inventory.value == 1 and len(service.events()) == 1
+    with service.db.begin():
+        for model in (Reconciliation, StockObservation):
+            assert not service.db.scalar(select(model.id).filter_by(business_id=UUID(draft["business_id"])))
+    assert client.post(path, headers=headers, json=approval).status_code == 201
+    assert service.summary().recorded_inventory.value == 8 and len(service.events()) == 3
