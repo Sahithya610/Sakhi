@@ -163,13 +163,15 @@ def answer_queries(service, context, proposals, previous=()):
         values = {
             "cash_query": balances.available_cash.value,
             "receivables_query": balances.outstanding_receivables.value,
-            "sales_query": activity.cash_sales + activity.credit_sales,
+            "sales_query": report.sale_receipts.total_sales,
+            "received_at_sale_query": report.sale_receipts.received_at_sale,
+            "partial_receipts_query": report.sale_receipts.immediate_partial_payments,
             "cash_sales_query": activity.cash_sales,
             "credit_sales_query": activity.credit_sales,
             "partial_sales_query": partial,
             "expenses_query": activity.expenses,
             "advances_query": activity.advances,
-            "repayments_query": activity.repayments,
+            "repayments_query": report.sale_receipts.later_repayments,
             "collections_query": activity.cash_sales + activity.repayments,
             "net_cash_query": activity.net_cash_movement,
         }

@@ -1,5 +1,18 @@
 // English source text maps to Telugu and Hindi, in that order.
 export default {
+  "Total sales": ["మొత్తం అమ్మకాలు","कुल बिक्री"],
+  "Fully paid sales": ["పూర్తి చెల్లింపు వచ్చిన అమ్మకాలు","पूरे भुगतान वाली बिक्री"],
+  "Udhaar sales including partially paid sales": ["పాక్షిక చెల్లింపులతో సహా అరువు అమ్మకాలు","उधार बिक्री, जिसमें आंशिक भुगतान वाली बिक्री भी है"],
+  "Received at sale": ["అమ్మినప్పుడు అందిన మొత్తం","बिक्री के समय मिला"],
+  "Of which received on partial sales": ["అందులో పాక్షిక చెల్లింపులు","इसमें से आंशिक भुगतान"],
+  "Udhaar collected later": ["తర్వాత వసూలైన బాకీ","बाद में वसूला गया उधार"],
+  "Due at sale": ["అమ్మినప్పుడు మిగిలిన బాకీ","बिक्री के समय बाकी"],
+  "Linked entries": ["అనుసంధానించిన నమోదులు","जुड़ी हुई प्रविष्टियाँ"],
+  "Sale entry": ["అమ్మకం నమోదు","बिक्री की प्रविष्टि"],
+  "Current Udhaar across all sales": ["అన్ని అమ్మకాలపై ప్రస్తుతం రావాల్సిన బాకీ","सभी बिक्री का अभी बाकी उधार"],
+  "You received ₹{value} at the time of sale.": ["అమ్మినప్పుడు మీకు ₹{value} అందాయి.","बिक्री के समय आपको ₹{value} मिले।"],
+  "You received ₹{value} upfront on partially paid sales.": ["పాక్షిక చెల్లింపులుగా అమ్మినప్పుడు ₹{value} అందాయి.","आंशिक भुगतान वाली बिक्री में आपको उसी समय ₹{value} मिले।"],
+  "You collected ₹{value} against earlier Udhaar.": ["పాత బాకీల నుంచి ₹{value} వసూలయ్యాయి.","आपने पहले के उधार में से ₹{value} वसूले।"],
   "Not recorded. There is not enough stock for this quantity. Check the quantity or confirm any missing opening stock or production in another tab. Then return here to review and confirm.": ["నమోదు కాలేదు. ఈ పరిమాణానికి సరిపడా నిల్వ లేదు. పరిమాణం సరిచూడండి లేదా మరో ట్యాబ్‌లో నమోదు చేయని ప్రారంభ నిల్వ లేదా ఉత్పత్తిని నిర్ధారించండి. తర్వాత ఇక్కడికి వచ్చి సరిచూసి నిర్ధారించండి.","दर्ज नहीं हुआ। इस मात्रा के लिए पर्याप्त स्टॉक नहीं है। मात्रा जाँचें या दूसरे टैब में छूटे हुए शुरुआती स्टॉक या उत्पादन की पुष्टि करें। फिर यहाँ लौटकर जाँचें और पुष्टि करें।"],
   "Open Sakhi in a new tab": ["కొత్త ట్యాబ్‌లో సఖిని తెరవండి","सखी को नए टैब में खोलें"],
   "Registering a product starts its stock at zero. If you already have stock, record and confirm your opening quantity in Understand before your first sale.": ["ఉత్పత్తిని నమోదు చేసినప్పుడు నిల్వ సున్నాతో మొదలవుతుంది. ఇప్పటికే నిల్వ ఉంటే మొదటి అమ్మకానికి ముందు అర్థం చేసుకుందాం విభాగంలో ప్రారంభ నిల్వను నమోదు చేసి నిర్ధారించండి.","उत्पाद जोड़ने पर स्टॉक शून्य से शुरू होता है। अगर आपके पास पहले से स्टॉक है तो पहली बिक्री से पहले समझें में शुरुआती मात्रा दर्ज करें और पुष्टि करें।"],

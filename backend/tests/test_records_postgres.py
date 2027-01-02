@@ -19,6 +19,10 @@ def test_empty_and_other_business(founder, writers):
         other = setup_owner(db)
         post(other, "expense", amount=999)
         result = client.get(URL, headers={"X-User-Id": str(other.owner_id)})
+        diary = client.get(URL, params={"view": "diary"}, headers={"X-User-Id": str(other.owner_id)})
+        assert diary.status_code == 200
+        assert diary.json()["events"] == diary.json()["immediate_receipts"] == []
+        assert diary.json()["confirmed_activity"]["expenses"] == "0.00"
     assert result.status_code == 200 and result.headers["cache-control"] == "no-store"
     report = result.json()
     assert report["business_id"] == str(service.get_business().id)

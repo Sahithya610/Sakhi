@@ -26,6 +26,8 @@ import { questionText } from '../features/understand/questionText'
 import { blocksReplacement, transcriptState } from '../features/understand/transcript'
 import { reviewNarration } from '../features/understand/readBack'
 import ActivityReview, { Proposals } from '../features/understand/ActivityReview'
+import InlineCount from '../features/understand/InlineCount'
+import { stockLabels, stockOptions, stockText } from '../features/understand/stockIntent'
 
 function useReplyReveal(message) {
   const [revealed, setRevealed] = useState(null)
@@ -35,6 +37,7 @@ function useReplyReveal(message) {
 
 function displayText(message, locale, narration) {
   if (message.role !== 'assistant') return message.text
+  if (message.stock) return stockText(message.stock, locale)
   if (queryOnly(message.batch)) return queryText(message.batch, locale)
   if (message.question && message.batch?.drafts.length === 1) return questionText(message.question, locale)
   return narration ?? assistantText(locale, message.text)
@@ -81,7 +84,7 @@ function VoiceCard({ onSpeak }) {
   )
 }
 
-export default function Understand({ entry, locale, onHome, business, onOrder, onCount }) {
+export default function Understand({ entry, locale, onHome, business, check, onOrder, onCount }) {
   const t = useTranslation()
   const speech = useSpeech(locale)
   const input = useRef(null)
@@ -98,12 +101,13 @@ export default function Understand({ entry, locale, onHome, business, onOrder, o
     if (original && ['submission-failed', 'submission-uncertain', 'correction-failed'].includes(next.phase)) {
       setDraft(current => current || original)
     }
-  }, { business }))
+  }, { business, quickStock: true }))
   const last = messages.at(-1)
+  const counting = last?.stock?.kind === 'count' && last.stock.quantity != null
   const { revealed, finishReply } = useReplyReveal(last)
   const multiple = last?.batch?.drafts.length > 1
   const reviewing = Boolean(selectedDraft(last))
-  const narration = phase === 'received' && !review?.check && !review?.reserved && !correction
+  const narration = last?.stock ? stockText(last.stock, locale) : phase === 'received' && !review?.check && !review?.reserved && !correction
     ? (queryOnly(last?.batch) ? queryText(last.batch, locale) : reviewNarration(last, locale)) : undefined
   const selectedReview = narration && multiple ? last.selectedId : undefined
   const stopSpeech = speech.stop
@@ -132,7 +136,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder, o
   const draftLength = [...draft].length
   const tooLong = draftLength > 4000
   const transcript = transcriptState(messages)
-  const canEdit = transcript?.editable && !review?.reserved && !correction?.refresh &&
+  const canEdit = !last?.stock && transcript?.editable && !review?.reserved && !correction?.refresh &&
     (!unfinished || reviewPolicy(last.batch, selectedDraft(last), correction).reject)
   const correctionHint = transcript?.multiple && transcript.pending
     ? 'Review each activity separately. Edit it or choose “Don’t record this” for any incorrect activity.'
@@ -159,6 +163,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder, o
   const cooling = Boolean(retryAt && wait > 0)
 
   useLayoutEffect(() => {
+    if (counting) return
     if (voiceMode) {
       panel.current.scrollIntoView({ block: 'nearest' })
       return
@@ -178,7 +183,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder, o
       return
     }
     input.current.form.scrollIntoView({ block: 'nearest' })
-  }, [messages, last, voiceMode, multiple, reviewing])
+  }, [messages, last, voiceMode, multiple, reviewing, counting])
 
   useLayoutEffect(() => {
     if (!messages.length) return
@@ -247,7 +252,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder, o
   function submitMessage(text, language, spoken = false) {
     if (typing || cooling || locked || !text.trim()) return false
     if (replying) {
-      if (!session.followUp(text)) return false
+      if (!session.followUp(text, catalog.products)) return false
       setDraft('')
       return true
     }
@@ -271,7 +276,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder, o
   return (
     <div className={`mx-auto grid max-w-4xl grid-cols-1 ${voiceMode ? 'gap-3' : 'gap-6'}`}>
       {active || voiceMode ? (
-        <ConversationHeader onReset={resetConversation} voiceMode={voiceMode} disabled={applying} />
+        <ConversationHeader onReset={resetConversation} voiceMode={voiceMode} disabled={applying || counting} />
       ) : (
         <VoiceCard onSpeak={() => handleVoice('open')} />
       )}
@@ -310,6 +315,13 @@ export default function Understand({ entry, locale, onHome, business, onOrder, o
                 countProductId={message.batch.count_product_id} onCount={message === last && !unfinished && !typing && !locked && onCount} onOrder={!locked && !typing && onOrder} />}
               {message === last && message.stockChoice && !voiceMode &&
                 <ClarificationOptions options={stockChoices} onSelect={chooseStarter} />}
+              {message === last && message.stock && !counting && message.stock.kind !== 'historical' &&
+                <div className="grid gap-2">
+                  {message.invalidStock && <p role="alert">{t('Please choose one of the options or repeat your answer.')}</p>}
+                  <ClarificationOptions options={stockOptions(message.stock).map(value => ({ value, label: stockLabels[value] }))}
+                    onSelect={option => session.submit(t(option.label), locale)} />
+                  <Button variant="secondary" onClick={() => session.finishStock(message)}>{t('Cancel')}</Button>
+                </div>}
               {message.failed && (
                 <div className="mt-3 space-y-2">
                   {message === last && message.retryable && (
@@ -378,7 +390,8 @@ export default function Understand({ entry, locale, onHome, business, onOrder, o
       {entry === 'sale' && !messages.length && <p className="mb-3 rounded-panel bg-support p-4 font-semibold">
         {t('What did you sell, how many, for how much and when? How did they pay?')}
       </p>}
-      {voiceMode ? (
+      {counting ? !typing && <InlineCount stock={last.stock} business={business} check={check} locale={locale}
+        finish={confirmed => session.finishStock(last, confirmed)} /> : voiceMode ? (
         <div ref={panel}>
           <VoiceInput locale={locale} compact={active} onExit={handleVoice}
             conversation={{ message: last, speech, narration, selectedReview, revealing: typing || applying, submitTranscript,

@@ -5,6 +5,70 @@ import Button from '../../components/ui/Button'
 import { activityDates } from '../understand/clarifications'
 import { formatDecimal } from '../business/format'
 import { orderErrors, profileErrors, receiptErrors } from './rules'
+import QuantityInput from '../stock/QuantityInput'
+import { spokenValue } from '../understand/spokenAnswer'
+import { cashAmount, formatCash } from '../onboarding/answers'
+
+const spokenMoney = text => spokenValue({ field: 'amount' }, text)
+
+function Cash({ state, advisor }) {
+  const t = useTranslation()
+  const amount = cashAmount(state.cash)
+  const checking = state.page === 'cashCheck'
+  return <section className="advisor-card">
+    <h1 className="text-2xl font-bold">{t('Review your opening cash')}</h1>
+    <p>{t('Enter the cash you started with. Recorded income and spending will be applied separately.')}</p>
+    {state.page === 'cash' ? <>
+      <QuantityInput label={t('Opening cash in INR (optional)')} parseNumber={spokenMoney} value={state.cash}
+        onChange={cash => advisor.input({ cash })} />
+      {state.cash && !amount && <p role="alert">{t('Use zero or more with up to two decimal places.')}</p>}
+      <Button disabled={!amount} onClick={() => advisor.input({ page: 'cashReview' })}>{t('Review opening cash')}</Button>
+    </> : <>
+      <strong className="text-2xl">{formatCash(amount)}</strong>
+      <p>{t('Once confirmed, opening cash cannot be changed here.')}</p>
+      <Button onClick={checking ? advisor.checkCash : advisor.saveCash}>{t(checking ? 'Check saved details' : 'Confirm amount')}</Button>
+      {!checking && <Button variant="secondary" onClick={() => advisor.input({ page: 'cash' })}>{t('Edit details')}</Button>}
+    </>}
+    <Button variant="secondary" onClick={() => advisor.input({ page: 'result' })}>{t('Back to decision')}</Button>
+  </section>
+}
+
+function GuidedCost({ state, advisor, demo }) {
+  const t = useTranslation()
+  const { product, questions, questionIndex: index, cost } = state
+  const name = questions[index]
+  const amount = name === 'batch_material_cost'
+  const capacity = name === 'daily_capacity'
+  const label = amount ? t('Total material cost for the batch (₹)') :
+    t(capacity ? 'How many {unit} can you make per day?' : 'How many {unit} in one batch?', { unit: product.unit })
+  const value = cost[name] ?? ''
+  const errors = profileErrors({ ...cost, [name]: value })
+  const set = patch => advisor.input({ cost: { ...cost, ...patch } })
+  const next = updated => advisor.input({ cost: updated, ...(index + 1 === questions.length
+    ? { page: 'costReview' } : { questionIndex: index + 1 }) })
+  const estimate = capacity ? 'capacity_estimated' : 'cost_estimated'
+  return <section className="advisor-card">
+    <h1 className="text-2xl font-bold">{product.name}</h1>
+    <p>{t(amount ? 'Leave out labour, delivery and overheads.' : capacity ?
+      'Capacity must be positive. Zero capacity cannot be saved.' :
+      'A batch is what you make in one go. For example, include the ingredients and packaging used for the entire batch.')}</p>
+    {demo ? <Field {...{ label, name, value, set }} errors={{}} /> :
+      <QuantityInput key={name} label={label} product={product} value={value}
+        parseNumber={amount ? spokenMoney : undefined} onChange={answer => set({ [name]: answer })} />}
+    {value && errors[name] && <p role="alert">{t(errors[name])}</p>}
+    {(capacity || amount) && <Choice checked={cost[estimate]} change={checked => set({ [estimate]: checked })}>
+      {t(capacity ? 'My daily capacity is an estimate' : 'This batch cost is an estimate')}
+    </Choice>}
+    <Button disabled={Boolean(errors[name])} onClick={() => next(cost)}>
+      {t(index + 1 === questions.length ? 'Review production costs' : 'Continue')}
+    </Button>
+    {capacity && <Button variant="secondary" onClick={() => next({ ...cost, daily_capacity: null, capacity_estimated: false })}>
+      {t('I don’t know my daily capacity yet')}
+    </Button>}
+    <button type="button" className="advisor-link" onClick={() => advisor.input(index ?
+      { questionIndex: index - 1 } : { page: state.returnTo })}>{t('Back')}</button>
+  </section>
+}
 
 export function Terms({ order, product }) {
   const t = useTranslation()
@@ -42,10 +106,12 @@ const labels = {
   advance: ['What did you receive?', 'Review actual receipt', 'Confirm advance received'],
 }
 
-export default function Forms({ state, advisor }) {
+export default function Forms({ state, advisor, demo }) {
   const t = useTranslation()
   const [errors, setErrors] = useState({})
   const { page, product, proposal, profile } = state
+  if (page.startsWith('cash')) return <Cash state={state} advisor={advisor} />
+  if (page === 'cost' && state.questions?.length) return <GuidedCost {...{ state, advisor, demo }} />
   const kind = page.replace('Review', '')
   const editing = kind === page
   const values = state[kind]
@@ -142,7 +208,7 @@ export default function Forms({ state, advisor }) {
           onClick={{ order: advisor.check, cost: advisor.saveProfile, advance: advisor.advance }[kind]}>
           <Check aria-hidden="true" size={18} />{t(submit)}
         </Button>
-        <Button variant="secondary" onClick={() => advisor.input({ page: kind, received: false })}><Pencil size={16} aria-hidden="true" />{t("Edit details")}</Button>
+        <Button variant="secondary" onClick={() => advisor.input({ page: kind, received: false, questions: [] })}><Pencil size={16} aria-hidden="true" />{t("Edit details")}</Button>
       </div>
     </>}
   </section>

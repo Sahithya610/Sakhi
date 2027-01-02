@@ -7,6 +7,21 @@ export const categories = {
   expenses: 'Expenses', advances: 'Advances received', net_cash_movement: 'Net cash movement',
 }
 
+export function periodFigures(report) {
+  const activity = report.confirmed_activity
+  if (!report.sale_receipts) return Object.entries(categories).map(([key, label]) => [label, activity[key]])
+  const receipts = report.sale_receipts
+  return [
+    ['Total sales', receipts.total_sales],
+    ['Fully paid sales', activity.cash_sales],
+    ['Udhaar sales including partially paid sales', activity.credit_sales],
+    ['Received at sale', receipts.received_at_sale],
+    ['Of which received on partial sales', receipts.immediate_partial_payments],
+    ['Udhaar collected later', receipts.later_repayments],
+    ...['expenses', 'advances', 'net_cash_movement'].map(key => [categories[key], activity[key]]),
+  ]
+}
+
 // Group only the integer part. Decimal strings never pass through Number.
 export function formatDecimal(value, currency = false) {
   if (typeof value !== 'string' || !/^-?\d+(\.\d+)?$/.test(value)) return 'Unknown'
@@ -30,8 +45,8 @@ export function describe(event, products, t = text => text) {
   const payment = settlement(event)
   if (payment?.partial) return {
     title: 'Partially paid', product: product?.name,
-    lines: [t('Total amount (₹)') + ' ' + formatDecimal(event.amount), t('Cash received') + ' ' + formatDecimal(event.received, true),
-      t('Still owed (₹)') + ' ' + formatDecimal(payment.due), '−' + stock],
+    lines: [t('Total amount (₹)') + ' ' + formatDecimal(event.amount), t('Received at sale') + ' ' + formatDecimal(event.received, true),
+      t('Due at sale') + ' ' + formatDecimal(payment.due, true), '−' + stock],
   }
   const effects = {
     stock_adjustment: ['Inventory adjustment', '+' + stock],

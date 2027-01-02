@@ -22,6 +22,7 @@ export default function SetupGate({ identity, account, verifySetup, page, childr
   const request = useRef(null)
   const owner = identity.user_id
   const required = identity.onboarding_required
+  useEffect(() => business?.onSetup?.(setRecords), [business])
 
   useEffect(() => {
     if (mode !== 'loading') return

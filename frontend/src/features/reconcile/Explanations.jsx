@@ -9,10 +9,11 @@ import TypingReply from '../../components/ui/TypingReply'
 import { ReviewForm } from '../../components/ui/TransactionReviewCard'
 import Evidence from './Evidence'
 import Clarification from '../understand/Clarification'
-import { activities, isPartial } from '../understand/clarifications'
+import { activities, isPartial, validAnswer } from '../understand/clarifications'
+import QuantityInput from '../stock/QuantityInput'
 import { dateLabel, formatDecimal } from '../business/format'
 import { settlement } from '../understand/payments'
-import { canReview, direction, problem, question } from './rules'
+import { canReview, choicesFor, countDay, direction, guideField, problem, question, starters } from './rules'
 
 const icons = { cash_sale: ShoppingBag, credit_sale: HandCoins, production: PackagePlus, gift: Gift, damage: PackageMinus }
 const link = 'min-h-12 cursor-pointer rounded-xl px-2 font-bold text-action hover:bg-accent'
@@ -27,12 +28,58 @@ export function Reply({ text }) {
   return <><span className="sr-only" role="status">{t(text)}</span><TypingReply text={t(text)} log={log} onFinish={finish} /></>
 }
 
+const prompts = {
+  quantity: 'What quantity should I use?',
+  amount: 'What was the total amount in rupees?',
+  event_type: 'Did the customer pay in full, pay part, or buy on credit?',
+  received: 'How much money did you actually receive?',
+  occurred_at: 'When did this happen?',
+  time: 'Enter the exact activity time for the day of the count.',
+}
+
+function Guided({ state, check, locale }) {
+  const t = useTranslation()
+  const { guide, product, review, answerText, busy } = state
+  const field = guideField(guide, review)
+  const answer = (_, key, value) => check.answerGuide(key, value, locale)
+  const cancel = () => check.input({ guide: null, source: null, answerText: '', text: '', error: '' })
+  return <section className="grid gap-3 rounded-panel bg-white p-4">
+    <strong>{t(starters[guide.kind])} · {product.name} · {guide.quantity} {product.unit}</strong>
+    {['occurred_at', 'time'].includes(field) && <p>{t('Pending stock check')} · {dateLabel(review.observation.observed_at, 'Asia/Kolkata', locale)}</p>}
+    {prompts[field] && <Reply key={field} text={prompts[field]} />}
+    {field === 'quantity' ? <form className="grid gap-3" onSubmit={e => {
+      e.preventDefault()
+      answer(null, field, answerText)
+    }}>
+      <QuantityInput label={t('Quantity ({unit})', { unit: product.unit })} product={product}
+        value={answerText} onChange={answerText => check.input({ answerText })} disabled={Boolean(busy)} />
+      {answerText && !validAnswer(field, answerText) && <p>{t('Enter a positive quantity with up to three decimal places.')}</p>}
+      <Button type="submit" disabled={!validAnswer(field, answerText)}>{t('Continue')}</Button>
+    </form> : field === 'time' ? <form className="grid gap-2" onSubmit={e => {
+      e.preventDefault()
+      answer(null, field, e.currentTarget.elements.when.value)
+    }}>
+      <label>{t('Exact activity time (India)')} · {countDay(review)}
+        <input type="time" name="when" required className="block min-h-12 rounded-xl border px-3" />
+      </label>
+      <Button type="submit">{t('Apply time')}</Button>
+      <button type="button" className={link} onClick={() =>
+        check.input({ guide: { ...guide, occurred_at: null }, error: '' })}>{t('Choose another date')}</button>
+    </form> : field === 'ready' ? !busy && <Button onClick={() => check.extract(locale)}>{t('Try again')}</Button>
+      : <Clarification key={field} question={{ field, draft: { fields: guide } }} answer={answer} busy={Boolean(busy)} />}
+    <button className={link} type="button" onClick={() => {
+      if (!state.source || window.confirm(t('Set this message aside? Any pending drafts will remain on the server.'))) cancel()
+    }}>{t('Cancel')}</button>
+  </section>
+}
+
 function Composer({ state, check, locale, example }) {
   const t = useTranslation()
   const input = useRef(null)
   const [mic, setMic] = useState(false)
   const shortage = direction(state.review.discrepancy.value) === 'missing'
-  const choices = shortage ? ['I sold ', 'I gave away ', 'I had damage to '] : ['I produced ', 'I received stock ']
+  const choices = choicesFor(state.review)
+  if (state.guide) return <Guided state={state} check={check} locale={locale} />
   const prompt = shortage ? 'What happened to the missing stock? Tell me in your own words.'
     : 'Did you make or receive more products?'
   const reading = state.busy === 'Reading your explanation'
@@ -47,11 +94,15 @@ function Composer({ state, check, locale, example }) {
       </div>
     </div>
     <p className="text-sm">{t("Tell me what changed and when.")}</p>
-    {!state.source && <div className="flex flex-wrap gap-2">
+    {!state.source && !mic && !state.text.trim() && <div className="flex flex-wrap gap-2">
       {[...choices, ...(example && shortage ? [example] : [])].map(choice =>
         <button key={choice} className="min-h-12 cursor-pointer rounded-full border border-ink/20 bg-white px-4 text-sm font-semibold hover:bg-accent"
-          onClick={() => { check.input({ text: choice === example ? choice : t(choice) }); input.current.focus() }}>
-          {choice === example ? t('Use sample explanation') : t(choice) + '\u2026'}
+          onClick={() => {
+            if (choice !== example) return check.guide(choice, t(starters[choice]))
+            check.input({ text: choice })
+            input.current.focus()
+          }}>
+          {choice === example ? t('Use sample explanation') : t(starters[choice])}
         </button>)}
     </div>}
     <form onSubmit={e => { e.preventDefault(); if (!mic) check.extract(locale) }} className="rounded-3xl border border-ink/20 bg-white p-4">
@@ -132,6 +183,7 @@ export function Explanation({ item, state, check, final = false }) {
     {!final && <>
       {ask?.field && !editing && <Clarification key={id + ask.field} question={ask} catalog={{ products, reload: check.refresh }}
         busy={Boolean(state.busy)} answer={(_, field, value) => save({ [field]: value })} />}
+      {!blocked && !editing && !ask && fields.occurred_at === countDay(review) && <TimeForm onSave={save} />}
       {editing && <div className="stock-edit grid min-w-0 grid-cols-1 gap-4">
         <ReviewForm fields={fields} products={products} onUpdate={save} onCancel={() => setEditing(false)} />
         <TimeForm onSave={save} />
@@ -159,7 +211,7 @@ export default function Explanations({ state, check, locale, example }) {
         {t("Add back ·")} {t(activities[item.draft.fields.event_type] || 'Activity')} {item.draft.fields.quantity}</button>)}
     </details>}
     {match && <p>{t('Your count matches. No stock will change.')}</p>}
-    {unsaved ? <Button disabled={Boolean(state.editor || state.source) || !items.length || items.some(i => problem(i, review))}
+    {unsaved ? <Button disabled={Boolean(state.editor || state.source || state.guide) || !items.length || items.some(i => problem(i, review))}
       onClick={check.saveAndReview}>{t('Check my explanation')}</Button>
       : <Button disabled={!ready} onClick={check.review}>{t(match ? 'Review' : 'Review corrections')}</Button>}
   </>

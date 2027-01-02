@@ -1,5 +1,13 @@
 // English source text maps to Telugu and Hindi, in that order.
 export default {
+  "Check the stock count first.": ["ముందుగా నిల్వ లెక్కను తనిఖీ చేయండి.", "पहले स्टॉक की गिनती जाँचें।"],
+  "The amount to make, material costs and funding may change after the count.": ["లెక్క తర్వాత తయారు చేయాల్సిన పరిమాణం, సరుకుల ఖర్చు, అవసరమైన డబ్బు మారవచ్చు.", "गिनती के बाद बनाने की मात्रा, सामग्री का खर्च और ज़रूरी रकम बदल सकती है।"],
+  "Review the stock difference here. Your order will stay open.": ["నిల్వలో తేడాను ఇక్కడే తనిఖీ చేయండి. మీ ఆర్డర్ అలాగే ఉంటుంది.", "स्टॉक का अंतर यहीं जाँचें। आपका ऑर्डर खुला रहेगा।"],
+  "Provisional figures. Check the current information before relying on these estimates.": ["ఇవి ప్రాథమిక అంచనాలు. వీటిపై ఆధారపడే ముందు తాజా వివరాలు తనిఖీ చేయండి.", "ये शुरुआती अनुमान हैं। इन पर भरोसा करने से पहले ताज़ा जानकारी जाँचें।"],
+  "Enter the cash you started with. Recorded income and spending will be applied separately.": ["మొదట ఉన్న నగదు నమోదు చేయండి. ఇప్పటికే నమోదైన ఆదాయం, ఖర్చులు విడిగా లెక్కలోకి వస్తాయి.", "शुरुआत में आपके पास जितनी नकदी थी वह दर्ज करें। दर्ज आमदनी और खर्च अलग से गिने जाएँगे।"],
+  "Once confirmed, opening cash cannot be changed here.": ["నిర్ధారించిన తర్వాత ప్రారంభ నగదును ఇక్కడ మార్చలేరు.", "पुष्टि के बाद शुरुआती नकदी यहाँ नहीं बदली जा सकती।"],
+  "Opening cash confirmed.": ["ప్రారంభ నగదు నిర్ధారించబడింది.", "शुरुआती नकदी की पुष्टि हो गई।"],
+  "Opening cash was already recorded. I used the saved amount.": ["ప్రారంభ నగదు ఇప్పటికే నమోదైంది. ఆ మొత్తాన్నే వాడాను.", "शुरुआती नकदी पहले से दर्ज थी। मैंने वही रकम इस्तेमाल की।"],
   "This order looks manageable.": ["ఈ ఆర్డర్ పూర్తి చేయగలిగేలా ఉంది.","लगता है आप यह ऑर्डर पूरा कर सकती हैं।"],
   "This could work if you address these points.": ["ఈ విషయాలు చూసుకుంటే ఆర్డర్ పూర్తి చేయవచ్చు.","इन बातों का ध्यान रखें तो ऑर्डर पूरा हो सकता है।"],
   "The current plan won’t work.": ["ప్రస్తుత ప్లాన్‌తో ఆర్డర్ పూర్తి చేయడం కుదరదు.","अभी की योजना से ऑर्डर पूरा नहीं हो पाएगा।"],

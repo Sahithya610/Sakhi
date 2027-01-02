@@ -13,12 +13,12 @@ import { useTranslation } from '../i18n/language'
 const panel = 'grid min-w-0 content-start gap-4 rounded-panel bg-white p-5 shadow-panel sm:p-6'
 const signed = value => (value.startsWith('-') || /^0(\.0+)?$/.test(value) ? '' : '+') + formatDecimal(value)
 
-export function Checks({ report, check, navigate, locale, reload, countRequest }) {
+export function Checks({ report, check, navigate, locale, reload, countRequest, onReview }) {
   const t = useTranslation()
   const state = useSyncExternalStore(check.subscribe, check.snapshot, check.snapshot)
   const current = state.review?.confirmation_status === 'pending' && state.review.id
   const product = { id: report.product_id, name: report.name, unit: report.unit, is_active: true }
-  const open = () => navigate('Stock', 'review')
+  const open = () => onReview ? onReview() : navigate('Stock', 'review')
   const [ordered, setOrdered] = useState(false)
   const [suggested, setSuggested] = useState(() =>
     !report.pending.length && countRequest?.productId === report.product_id && validCount(countRequest.quantity)

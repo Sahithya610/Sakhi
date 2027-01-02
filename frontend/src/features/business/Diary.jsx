@@ -4,7 +4,7 @@ import {
   ArrowDownLeft, ArrowRight, ArrowUpRight, BookOpen, ClipboardCheck, Gift,
   HandCoins, Package, PackageMinus, PackagePlus, Undo2, Wallet,
 } from 'lucide-react'
-import { categories, dateLabel, describe, formatDecimal } from './format'
+import { dateLabel, describe, formatDecimal, periodFigures } from './format'
 import { Feedback } from './Snapshot'
 import { useRead } from './useRead'
 import BusinessPrint from './BusinessPrint'
@@ -21,6 +21,7 @@ function Entry({ event, report }) {
   const t = useTranslation()
   const { title, lines, product } = describe(event, report.products, t)
   const Icon = icons[event.event_type]
+  const receipt = report.immediate_receipts?.find(item => item.related_event_id === event.id)
   const outgoing = ['expense', 'damage', 'gift'].includes(event.event_type)
   const tone = outgoing ? 'bg-accent' : ['credit_sale', 'order_acceptance', 'reversal'].includes(event.event_type)
     ? 'bg-highlight' : 'bg-support'
@@ -30,6 +31,11 @@ function Entry({ event, report }) {
       <div>
         <p className="font-bold">{t(title)}{product && ' · ' + product}</p>
         <time className="text-sm text-ink/80" dateTime={event.occurred_at}>{dateLabel(event.occurred_at, report.timezone, t.locale)}</time>
+        {receipt && <details className="mt-2 text-sm">
+          <summary className="cursor-pointer font-bold text-action">{t('Linked entries')}</summary>
+          <p>{t('Sale entry')} · {event.id}</p>
+          <p>{t('Received at sale')} · {receipt.id}</p>
+        </details>}
       </div>
       <div className="col-start-2 text-sm font-bold tabular-nums sm:col-start-3 sm:text-right sm:text-base">
         {lines.map((line, index) => <p key={line} className={index ? 'font-normal' : outgoing ? 'text-action' : ''}>{t(line)}</p>)}
@@ -41,12 +47,13 @@ function Entry({ event, report }) {
 function Totals({ report }) {
   const t = useTranslation()
   const { confirmed_activity: totals, start_date: start, end_date: end } = report
+  const current = report.current?.outstanding_receivables
   return (
     <section className="my-5 rounded-2xl bg-support/50 p-4 sm:p-6">
       <h3 className="font-bold">{t("Period totals ·")} {start || end ? (start || t('Beginning')) + ' ' + t('to') + ' ' + (end || t('Latest')) : t('All dates')}</h3>
       <dl className="mt-3 grid gap-4 sm:grid-cols-3">
-        {Object.entries(categories).map(([key, label]) => (
-          <div key={key}><dt className="text-sm">{t(label)}</dt><dd className="font-bold">{t(formatDecimal(totals[key], true))}</dd></div>
+        {periodFigures(report).map(([label, value]) => (
+          <div key={label}><dt className="text-sm">{t(label)}</dt><dd className="font-bold">{t(formatDecimal(value, true))}</dd></div>
         ))}
         <div><dt className="text-sm">{t("Orders accepted")}</dt><dd className="font-bold">{totals.orders_accepted}</dd></div>
         {report.products.map(item => (
@@ -54,6 +61,7 @@ function Totals({ report }) {
             <dd className="font-bold">{t(formatDecimal(item.period_production))} {item.unit}</dd></div>
         ))}
       </dl>
+      {current && <p className="mt-4 border-t border-ink/10 pt-3">{t('Current Udhaar across all sales')} · <strong>{t(formatDecimal(current.value, true))}</strong></p>}
     </section>
   )
 }

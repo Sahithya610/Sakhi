@@ -7,6 +7,55 @@ export const zero = value => typeof value === 'string' && /^-?0+(\.0+)?$/.test(v
 export const magnitude = value => value?.replace(/^-/, '')
 export const direction = value => value == null ? 'unknown' : zero(value) ? 'matching' : value.startsWith('-') ? 'missing' : 'additional'
 
+export const starters = {
+  production: 'I produced', stock_received: 'I received stock', sale: 'I sold',
+  gift: 'I gave away', damage: 'I had damage to',
+}
+
+export function choicesFor(review) {
+  return direction(review.discrepancy.value) === 'missing'
+    ? ['sale', 'gift', 'damage'] : ['production', 'stock_received']
+}
+
+// Only intercept a whole starter. Preserve quantities, dates and other context for extraction.
+export function starterKind(text) {
+  const value = text.normalize('NFKC').trim().replace(/[.!?।]+$/u, '').trim().replace(/\s+/gu, ' ').toLowerCase()
+  const variants = {
+    production: ['i made', 'produced', 'मैंने बनाया', 'నేను తయారు చేశాను', 'నేను తయారు చేసినవి', 'ನಾನು ತಯಾರಿಸಿದೆ', 'ನಾನು ತಯಾರಿಸಿದ್ದು'],
+    stock_received: ['received stock', 'stock received', 'मुझे माल मिला', 'నాకు సరుకు అందింది', 'ನನಗೆ ಸರಕು ಬಂತು'],
+    sale: ['sold', 'मैंने बेचा', 'నేను అమ్మాను', 'నేను అమ్మినవి', 'ನಾನು ಮಾರಿದೆ', 'ನಾನು ಮಾರಿದ್ದು'],
+    gift: ['i gifted', 'i gave', 'मैंने उपहार में दिया', 'నేను బహుమతిగా ఇచ్చాను', 'నేను బహుమతిగా ఇచ్చినవి', 'ನಾನು ಕೊಟ್ಟೆ', 'ನಾನು ಕೊಟ್ಟದ್ದು'],
+    damage: ['i damaged', 'damaged', 'मेरा माल खराब हुआ', 'దెబ్బతిన్న సరుకు', 'ಹಾಳಾದದ್ದು'],
+  }
+  return Object.keys(starters).find(kind => starters[kind].toLowerCase() === value ||
+    variants[kind].some(phrase => phrase.normalize('NFKC') === value))
+}
+
+// Compare exact thousandths without rounding the largest supported counts.
+export function exceedsGap(quantity, review) {
+  function units(text) {
+    const [whole, fraction = ''] = text.split('.')
+    return BigInt(whole + fraction.padEnd(3, '0'))
+  }
+  const gap = magnitude(review.discrepancy.value)
+  return validCount(gap) && units(quantity) > units(gap)
+}
+
+export const countDay = review => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' })
+  .format(new Date(review.observation.observed_at))
+
+export function guideField(guide, review) {
+  if (!guide.quantity) return 'quantity'
+  if (guide.kind === 'sale') {
+    if (guide.amount == null) return 'amount'
+    if (!guide.event_type) return 'event_type'
+    if (guide.event_type === 'partial' && !guide.received) return 'received'
+  }
+  if (!guide.occurred_at) return 'occurred_at'
+  if (guide.occurred_at === countDay(review)) return 'time'
+  return 'ready'
+}
+
 export function progress(review) {
   const gap = review.discrepancy.value
   const done = review.explained_discrepancy.value
@@ -56,7 +105,7 @@ export function problem(item, review) {
 
 export function canReview(state) {
   const { review, items, dirty, stale, recover, source } = state
-  return Boolean(review?.confirmation_status === 'pending' && !dirty && !stale && !recover && !source && !state.editor &&
+  return Boolean(review?.confirmation_status === 'pending' && !state.guide && !dirty && !stale && !recover && !source && !state.editor &&
     progress(review) === 'complete' && items.length === review.draft_ids.length &&
     items.every(item => review.draft_ids.includes(item.draft.id) && !problem(item, review)))
 }

@@ -7,6 +7,7 @@ import { canAnswerQuestion, contextualSpeech, spokenValue } from './spokenAnswer
 import { blocksReplacement } from './transcript.js'
 import { translate } from '../../i18n/translate.js'
 import { prepareQueries } from './queryAnswers.js'
+import { stockAnswer, stockText } from './stockIntent.js'
 
 export const stockStarter = 'I want to add stock'
 export const stockChoices = ['I already had unrecorded stock', 'I made more stock', 'I received stock']
@@ -25,6 +26,10 @@ function responseMessage(batch, id, selectedId) {
     throw new Error('Invalid understanding response')
   }
   batch = prepareQueries(batch)
+  if (batch.stock_intent) {
+    const stock = { ...batch.stock_intent, priorDraft: batch.drafts[0]?.id }
+    return { stock, utteranceId: id, text: stockText(stock, 'en-IN') }
+  }
   if (batch.drafts.length > 1) {
     const draft = batch.drafts.find(item => item.id === selectedId)
     const question = draft ? nextQuestion(batch, selectedId) : null
@@ -74,7 +79,7 @@ function failure(error, saved) {
 export const idle = { phase: 'idle', messages: [] }
 
 // One controller per mounted conversation. Lock immediately, before React renders.
-export function createConversation(publish, { reconciliation = false, business } = {}) {
+export function createConversation(publish, { reconciliation = false, business, quickStock = false } = {}) {
   let state = idle
   let current
   let retrySequence = 0
@@ -158,7 +163,7 @@ export function createConversation(publish, { reconciliation = false, business }
       issues: { ...state.issues, [draftId]: correction } })
   }
 
-  async function run(messages, text, language, id) {
+  async function run(messages, text, language, id, stockChoice) {
     current = new AbortController()
     const { signal } = current
     // A deliberate retry replaces the same bubble, but produces a new voice turn.
@@ -177,7 +182,7 @@ export function createConversation(publish, { reconciliation = false, business }
       }
       show('understanding')
       const previousQueries = messages.at(-2)?.batch?.query_context
-      const batch = await understandUtterance(id, { signal, previousQueries })
+      const batch = await understandUtterance(id, { signal, previousQueries, quickStock: quickStock || Boolean(stockChoice), stockChoice })
       if (!signal.aborted) show('received', responseMessage(batch, id))
     } catch (error) {
       if (signal.aborted) return
@@ -186,7 +191,7 @@ export function createConversation(publish, { reconciliation = false, business }
         return
       }
       const { phase, ...feedback } = failure(error, Boolean(id))
-      show(phase, { ...feedback, failed: true })
+      show(phase, { ...feedback, failed: true, stockChoiceRequest: stockChoice })
     } finally {
       if (!signal.aborted) current = undefined
     }
@@ -197,17 +202,18 @@ export function createConversation(publish, { reconciliation = false, business }
       !(state.correction?.retryAt > Date.now())
   }
 
-  function followUp(text) {
+  function followUp(text, products) {
     const last = state.messages.at(-1)
     const draft = selectedDraft(last)
     if (!ready() || !text.trim() || draft?.status !== 'pending' || !Array.isArray(draft.corrections) ||
         state.review?.reserved || state.correction?.refresh || state.correction?.partial) return false
     const policy = reviewPolicy(last.batch, draft, state.correction)
     if (policy.separate || policy.replace) return false
-    if (last.question?.field === 'received') {
-      const value = spokenValue(last.question, text)
+    if (last.question?.field === 'received' || (['quantity', 'occurred_at'].includes(last.question?.field) &&
+        ['production', 'stock_received', 'opening_stock'].includes(draft.fields.event_type))) {
+      const value = spokenValue(last.question, text, products)
       if (value !== null) {
-        answer(draft.id, 'received', value, text)
+        answer(draft.id, last.question.field, value, text)
         return true
       }
     }
@@ -395,6 +401,13 @@ export function createConversation(publish, { reconciliation = false, business }
   }
 
   return {
+    finishStock(message, confirmed = false) {
+      if (!ready() || state.messages.at(-1) !== message || !message.stock) return
+      update({ phase: 'received', messages: [...state.messages, {
+        id: state.messages.length, role: 'assistant',
+        text: confirmed ? 'Your business records have been updated.' : 'What else happened in your business?',
+      }] })
+    },
     reviewDraft,
     resume,
     async retrySummary() {
@@ -436,6 +449,31 @@ export function createConversation(publish, { reconciliation = false, business }
       if (!ready() || !text.trim() || [...text].length > 4000 || blocksReplacement(state.messages, text) ||
           (state.phase === 'submission-uncertain' && !acceptRisk)) return false
       const user = { id: state.messages.length, role: 'user', text, ...(spoken && { spoken }) }
+      const last = state.messages.at(-1)
+      if (last?.stock?.kind === 'historical') {
+        // The new answer supplies the current count. Never copy the earlier quantity.
+        const stock = stockAnswer({ ...last.stock, kind: 'count', quantity: null }, text, language)
+        if (stock) {
+          update({ phase: 'received', messages: [...state.messages, user, {
+            id: user.id + 1, role: 'assistant', stock, text: stockText(stock, 'en-IN'),
+          }] })
+          return true
+        }
+      }
+      if (last?.stock && last.stock.kind !== 'historical') {
+        if (last.stock.kind === 'count' && last.stock.quantity != null) return false
+        const stock = stockAnswer(last.stock, text, language)
+        const messages = [...state.messages, { ...user, draftId: last.utteranceId }]
+        if (stock && ['production', 'stock_received'].includes(stock.kind)) {
+          const { kind, quantity, product_id } = stock
+          run(messages, text, language, stock.priorDraft ? undefined : last.utteranceId, { kind, quantity, product_id })
+        } else {
+          const next = stock ?? last.stock
+          update({ phase: 'received', messages: [...messages, { ...last, id: user.id + 1,
+            stock: next, text: stockText(next, 'en-IN'), invalidStock: !stock }] })
+        }
+        return true
+      }
       savedAnswers.clear()
       const phrase = text.trim().toLowerCase().replace(/[.!?।]+$/u, '').trim()
       if (!reconciliation && [stockStarter, translate(language, stockStarter), 'Add stock', 'స్టాక్ జోడించాలి',
@@ -456,7 +494,7 @@ export function createConversation(publish, { reconciliation = false, business }
         update(idle)
         return resume()
       }
-      if (ready() && last?.retryable) run(state.messages.slice(0, -1), null, null, last.utteranceId)
+      if (ready() && last?.retryable) run(state.messages.slice(0, -1), null, null, last.utteranceId, last.stockChoiceRequest)
     },
     reset,
     dispose() {

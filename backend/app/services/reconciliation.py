@@ -7,8 +7,9 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.core.temporal import DEFAULT_ZONE, device_zone, zone_for
-from app.models import BusinessEvent, EventDraft, Product, Reconciliation, StockObservation
+from app.models import BusinessEvent, EventDraft, Product, Reconciliation, StockObservation, Utterance
 from app.schemas.events import DraftFields, EventFields
+from app.schemas.extraction import ActivityBatch
 from app.schemas.operations import (
     ReconciliationConfirm, ReconciliationCreate, ReconciliationResponse, StockObservationResponse,
     StockReport,
@@ -137,7 +138,7 @@ class ReconciliationService(LedgerService):
             recorded=confirmed(recorded), produced=produced, sold=sold,
             needs_order_check=needs_order_check,
             latest_count=StockObservationResponse.model_validate(latest[1], from_attributes=True) if latest else None,
-            pending=[self._result(row, count) for row, count in pending],
+            pending=[self._result(row, count, snapshot=(recorded, len(rows))) for row, count in pending],
             total=len(rows), offset=offset, history=[item for _, item in rows[offset:offset + limit]])
 
     def _load(self, row_id):
@@ -209,7 +210,7 @@ class ReconciliationService(LedgerService):
         row.review_context = {**row.review_context, "proposals": snapshots, "receipt_revisions": receipt_revisions}
         return list(zip(drafts, fields))
 
-    def _result(self, row, observation):
+    def _result(self, row, observation, *, snapshot=None):
         proposals = row.review_context["proposals"]
         keys = sorted(proposals)
         fields = [DraftFields.model_validate(proposals[key]) for key in keys]
@@ -225,6 +226,7 @@ class ReconciliationService(LedgerService):
         ).order_by(BusinessEvent.draft_id)).all()
         state = "estimated" if keys and row.status != "confirmed" else "confirmed"
         return ReconciliationResponse(
+            stale=self._pending_stale(row, observation, snapshot),
             id=row.id, created_at=row.created_at,
             observation=StockObservationResponse.model_validate(observation, from_attributes=True),
             expected_stock=confirmed(observation.quantity - row.discrepancy),
@@ -280,9 +282,53 @@ class ReconciliationService(LedgerService):
         self._review(row, observation, body.draft_ids)
         return self._result(row, observation)
 
+    def _pending_stale(self, row, observation, snapshot=None):
+        if row.status != "pending":
+            return False
+        if snapshot is None:
+            product = self._owned(Product, row.business_id, observation.product_id)
+            if not product.is_active:
+                return True
+            snapshot = stock_snapshot(self._events(row.business_id), product.id, None)
+        return snapshot != (observation.quantity - row.discrepancy, row.review_context["version"])
+
     @transactional
     def get_review(self, row_id: UUID):
         return self._result(*self._load(row_id))
+
+    @transactional
+    def guided_explanation(self, row_id: UUID, utterance_id: UUID, body: EventFields):
+        row, observation = self._load(row_id)
+        self._check_pending(row)
+        if self._pending_stale(row, observation):
+            raise LedgerError(409, "stale_reconciliation", "Stock changed. Review a new count")
+        if body.product_id != observation.product_id or body.order_id or body.related_event_id or body.reverses_id:
+            raise LedgerError(422, "wrong_product", "Use the counted product without linked transactions")
+        explanation_totals(row.discrepancy, [body])
+        if body.received is not None and (body.event_type != "credit_sale"
+                                          or not 0 < body.received < body.amount):
+            raise LedgerError(422, "invalid_receipt", "Check the partial payment")
+        if not before_count(body.occurred_at, device_zone.get(), observation.observed_at):
+            raise LedgerError(422, "late_event", "Explanation occurred after the count")
+        # Use the ordinary extraction adapter for immutable evidence, sale arithmetic
+        # and replay under the utterance lock. Never ask a provider to infer answers.
+        product = self._owned(Product, row.business_id, observation.product_id)
+        source = self._owned(Utterance, row.business_id, utterance_id, lock=True)
+        activity = dict(intent=body.event_type, product_name=product.name, unit=product.unit,
+                        quantity=body.quantity, date_reference=body.occurred_at.isoformat())
+        if body.event_type in SALES:
+            payment = "cash" if body.event_type == "cash_sale" else "credit"
+            activity.update(intent="sale", stated_total=body.amount, payment=payment)
+            if body.received is not None:
+                activity.update(payment="partial", paid=body.received)
+        try:
+            batch = ActivityBatch(language=source.language or "en-IN", activities=[activity])
+        except ValidationError as exc:
+            raise LedgerError(422, "invalid_explanation", "Check the activity details") from exc
+        draft = self._submit_extraction(utterance_id, batch, device_zone.get())[0]
+        if not draft.corrections and draft.fields.model_dump() != body.model_dump():
+            raise LedgerError(422, "invalid_explanation", "Check the activity details")
+        return draft
 
     @transactional
     def propose(self, row_id: UUID, draft_ids: list[UUID]):
@@ -313,11 +359,7 @@ class ReconciliationService(LedgerService):
             business_id=row.business_id, confirmation_key=body.idempotency_key
         )):
             raise LedgerError(409, "key_conflict", "Confirmation key already used")
-        product = self._owned(Product, row.business_id, observation.product_id)
-        history = self._events(row.business_id)
-        expected = observation.quantity - row.discrepancy
-        current, version = stock_snapshot(history, product.id, None)
-        if not product.is_active or current != expected or version != row.review_context["version"]:
+        if self._pending_stale(row, observation):
             raise LedgerError(409, "stale_reconciliation", "Stock changed. Review a new count")
         batch = self._review(row, observation, body.draft_ids, final=True)
         for draft, fields in batch:

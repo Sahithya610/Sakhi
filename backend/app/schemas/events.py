@@ -134,6 +134,7 @@ class EventResponse(EventFields, Entity):
 
 
 class RecordQuery(Contract):
+    view: Literal["ledger", "diary"] = "ledger"
     start_date: date | None = None
     end_date: date | None = None
     offset: int = Field(default=0, ge=0)
@@ -163,6 +164,13 @@ class PeriodActivity(Contract):
     orders_accepted: int
 
 
+class SaleReceipts(Contract):
+    total_sales: CashTotal
+    received_at_sale: CashTotal
+    immediate_partial_payments: CashTotal
+    later_repayments: CashTotal
+
+
 class ProductRecord(Contract):
     product_id: UUID
     name: Name
@@ -189,6 +197,8 @@ class BusinessRecords(Contract):
     start_date: date | None
     end_date: date | None
     confirmed_activity: PeriodActivity
+    sale_receipts: SaleReceipts
+    immediate_receipts: list[EventResponse]
     current: CurrentRecords
     products: list[ProductRecord]
     total_events: int

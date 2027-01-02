@@ -68,7 +68,7 @@ export function createDemo(delay = 0) {
     const rows = ids.map(id => drafts.get(id).fields)
     let done = 0n
     for (const row of rows) {
-      if ((row.event_type === 'production') !== (gap > 0n)) reject('wrong_direction')
+      if (['production', 'stock_received'].includes(row.event_type) !== (gap > 0n)) reject('wrong_direction')
       done += milli(row.quantity) * (gap > 0n ? 1n : -1n)
     }
     if (gap > 0n ? done > gap : done < gap) reject('overshoot')
@@ -98,8 +98,21 @@ export function createDemo(delay = 0) {
       messages.set(source.id, source)
       return source
     },
+    guidedDraft(_, utterance_id, fields) {
+      const source = messages.get(utterance_id)
+      if (source.guided) return drafts.get(source.guided)
+      const id = next()
+      source.guided = id
+      const draft = { id, business_id, utterance_id, created_at: now(), status: 'pending',
+        fields: JSON.parse(JSON.stringify(fields)), provenance: {}, missing_fields: [],
+        ambiguities: [], contradictions: [], potential_duplicates: [], corrections: [] }
+      drafts.set(id, draft)
+      return draft
+    },
     understandUtterance(utterance_id) {
       const source = messages.get(utterance_id)
+      if (source.guided) return { utterance_id, drafts: [drafts.get(source.guided)],
+        original_sales: {}, clarifications: [], proposals: [] }
       const original_sales = {}
       const clarifications = []
       const rows = parse(source.original_text).map(({ sale, partial, fields }) => {

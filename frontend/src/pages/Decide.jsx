@@ -11,6 +11,7 @@ import { Snapshot } from '../features/business/Snapshot'
 import { formatDecimal } from '../features/business/format'
 import Forms, { Terms } from '../features/decide/Forms'
 import { Decision } from '../features/decide/Decision'
+import InlineCount from '../features/understand/InlineCount'
 import '../features/decide/decide.css'
 
 function Growth() {
@@ -147,7 +148,7 @@ function Recovery({ state, advisor }) {
   </section>
 }
 
-export default function Decide({ advisor, business, locale, demo = false }) {
+export default function Decide({ advisor, business, check, locale, demo = false }) {
   const t = useTranslation()
   const state = useSyncExternalStore(advisor.subscribe, advisor.snapshot)
   const { page, busy, error, notice, product } = state
@@ -170,7 +171,7 @@ export default function Decide({ advisor, business, locale, demo = false }) {
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [busy, state.intent])
-  const props = { state, advisor, business, locale, demo }
+  const props = { state, advisor, business, locale, demo, check }
   return <div ref={top} tabIndex={-1} className="advisor mx-auto grid max-w-4xl grid-cols-1 gap-5 outline-none">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="font-heading text-2xl font-extrabold">{t("Decide")}</p>
@@ -186,6 +187,12 @@ export default function Decide({ advisor, business, locale, demo = false }) {
       <fieldset disabled={Boolean(busy)} className="min-w-0">
         <div className="grid grid-cols-1 gap-5">
           {page === 'welcome' ? <Welcome {...props} /> :
+            page === 'stock' ? <>
+              <Terms order={state.result.inputs.terms} product={product} />
+              <InlineCount business={business} check={check} locale={locale} autoFinish
+                stock={{ product_id: product.id, unit: product.unit }}
+                finish={advisor.finishStock} returnLabel="Back to decision" onRestart={advisor.restartStock} />
+            </> :
             page === 'result' || page === 'accept' ? <Decision {...props} /> :
               page === 'accepted' || page === 'receipt' ? <Success {...props} /> :
                 page === 'recovery' ? <Recovery {...props} /> : <Forms key={page} {...props} />}

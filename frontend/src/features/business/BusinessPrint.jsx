@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { FileDown } from 'lucide-react'
 import Logo from '../../components/ui/Logo'
 import { useTranslation } from '../../i18n/language'
-import { categories, dateLabel, formatDecimal } from './format'
+import { dateLabel, formatDecimal, periodFigures } from './format'
 import './businessPrint.css'
 
 export function BusinessRecord({ report }) {
@@ -28,8 +28,8 @@ export function BusinessRecord({ report }) {
       <h2>{t('Confirmed activity')}</h2>
       <p>{period}</p>
       <dl>
-        {Object.entries(categories).map(([key, label]) => (
-          <div key={key}><dt>{t(label)}</dt><dd>{t(formatDecimal(totals[key], true))}</dd></div>
+        {periodFigures(report).map(([label, value]) => (
+          <div key={label}><dt>{t(label)}</dt><dd>{t(formatDecimal(value, true))}</dd></div>
         ))}
         <div><dt>{t('Orders accepted')}</dt><dd>{totals.orders_accepted ?? t('Unknown')}</dd></div>
         {products.map(product => <div key={product.product_id}>

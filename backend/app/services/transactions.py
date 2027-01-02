@@ -277,7 +277,7 @@ class LedgerService(DraftService):
         original = self._owned(BusinessEvent, business.id, event_id, lock=True)
         source = self._owned(EventDraft, business.id, original.draft_id)
         increase = (original.event_type in {"stock_received", "production", "opening_stock"}
-                    and source.provenance.get("source") == "stock_entry")
+                    and (source.provenance.get("source") == "stock_entry" or source.provenance.get("stock_command")))
         if body.stock_only and not increase:
             raise LedgerError(409, "not_stock_entry", "Only a stock addition can be undone here")
         if increase:

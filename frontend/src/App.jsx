@@ -175,8 +175,8 @@ function Application({ locale, setLocale, preview, exitPreview }) {
       {page === 'My Business' && <MyBusiness business={business} />}
       {page === 'Stock' && entry !== 'review' && <Stock countRequest={entry} business={business} stock={stock} check={check} locale={locale} navigate={navigate} />}
       {page === 'Stock' && entry === 'review' && <Reconcile check={check} business={business} locale={locale} navigate={navigate} />}
-      {page === 'Decide' && <Decide advisor={advisor} business={business} locale={locale} />}
-      {page === 'Understand' && <Understand business={business} entry={entry} locale={locale} onHome={() => navigate('Home')}
+      {page === 'Decide' && <Decide advisor={advisor} business={business} check={check} locale={locale} />}
+      {page === 'Understand' && <Understand business={business} check={check} entry={entry} locale={locale} onHome={() => navigate('Home')}
         onCount={request => navigate('Stock', request)}
         onOrder={proposal => {
           if (check?.snapshot().busy || advisor.snapshot().busy) return

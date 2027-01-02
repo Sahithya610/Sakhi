@@ -57,6 +57,13 @@ function matches(records, answers) {
     (business?.opening_cash == null || cashAmount(business.opening_cash) === answers.confirmed)
 }
 
+export async function confirmOpeningCash(business, amount, owner, signal) {
+  const saved = await request('/businesses/me/opening-cash', signal, 'PUT', { opening_cash: amount })
+  checkBusiness(saved, owner)
+  if (saved.id !== business.id || saved.opening_cash !== amount) throw new Error('Unconfirmed opening cash')
+  return saved
+}
+
 // Every explicit attempt starts with reads. No failure handler repeats a write.
 export async function submitSetup(answers, owner, signal, progress) {
   progress('Checking saved details...')
@@ -79,13 +86,7 @@ export async function submitSetup(answers, owner, signal, progress) {
   }
   if (answers.confirmed !== null && business.opening_cash === null) {
     progress('Saving your opening cash...')
-    const saved = await request('/businesses/me/opening-cash', signal, 'PUT', {
-      opening_cash: answers.confirmed,
-    })
-    checkBusiness(saved, owner)
-    if (saved.id !== business.id || saved.opening_cash !== answers.confirmed) {
-      throw new Error('Unconfirmed opening cash')
-    }
+    await confirmOpeningCash(business, answers.confirmed, owner, signal)
   }
   progress('Getting everything ready...')
   const current = await readSetup(owner, signal)

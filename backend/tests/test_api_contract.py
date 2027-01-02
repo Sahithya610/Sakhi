@@ -13,6 +13,8 @@ CASES = [
     ("POST", "/drafts/{id}/cancel", None, 200),
     ("GET", "/orders/{id}/decision", None, 200),
     ("GET", "/reconciliations/{id}", None, 200),
+    ("PUT", "/reconciliations/{id}/drafts/{utterance_id}", {
+        "product_id": ID, "event_type": "production", "quantity": "2", "occurred_at": WHEN}, 200),
     ("PUT", "/reconciliations/{id}/explanations", {"draft_ids": []}, 200),
     ("POST", "/reconciliations/{id}/cancel", None, 200),
     ("PUT", "/businesses/me/opening-cash", {"opening_cash": "0.00"}, 200),
@@ -62,7 +64,7 @@ def test_contract(client, method, path, body, status):
     )
     if body is not None:
         assert operation["requestBody"]["required"]
-    response = client.request(method, url.format(id=ID), json=body)
+    response = client.request(method, url.format(id=ID, utterance_id=ID), json=body)
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "unauthorized"
     assert response.headers["X-Error-Code"] == "unauthorized"

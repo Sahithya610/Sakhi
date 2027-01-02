@@ -52,7 +52,7 @@ function Review({ state, check }) {
   </>
 }
 
-function Success({ state, check, navigate, demo, balances }) {
+function Success({ state, check, navigate, demo, balances, embedded }) {
   const t = useTranslation()
   const reduced = useReducedMotion()
   return <>
@@ -68,7 +68,7 @@ function Success({ state, check, navigate, demo, balances }) {
     </section>
     {balances.loading ? <Feedback request={balances} label={t("updated balances")} /> :
       <Snapshot product={state.product} request={balances} />}
-    <div className="flex flex-wrap justify-center gap-3">
+    {!embedded && <div className="flex flex-wrap justify-center gap-3">
       {!demo && <>
         <Button onClick={() => navigate('My Business')}>{t("View My Business")}</Button>
         <Button variant="secondary" onClick={() => navigate('Stock')}>{t("Stock")}</Button>
@@ -77,11 +77,11 @@ function Success({ state, check, navigate, demo, balances }) {
         check.another()
         if (!demo) navigate('Stock', 'count')
       }}>{t("Start another stock check")}</Button>
-    </div>
+    </div>}
   </>
 }
 
-export default function Reconcile({ check, business, locale, navigate, example }) {
+export default function Reconcile({ check, business, locale, navigate, example, onCancel }) {
   const t = useTranslation()
   const state = useSyncExternalStore(check.subscribe, check.snapshot)
   const { step, busy, review, recover, stale } = state
@@ -96,8 +96,9 @@ export default function Reconcile({ check, business, locale, navigate, example }
   }, [check])
   useEffect(() => {
     top.current.focus({ preventScroll: true })
-    window.scrollTo(0, 0)
-  }, [step])
+    if (onCancel) top.current.scrollIntoView({ block: 'nearest' })
+    else window.scrollTo(0, 0)
+  }, [step, onCancel])
   useEffect(() => {
     if (state.error) alert.current?.scrollIntoView({ block: 'nearest' })
   }, [state.error])
@@ -123,11 +124,11 @@ export default function Reconcile({ check, business, locale, navigate, example }
         {t("Refresh")} {t(review ? 'check' : 'stock')}
       </button>}
     </div>
-    {!example && <button className="min-h-12 justify-self-start font-bold text-action" disabled={Boolean(busy)}
+    {!example && !onCancel && <button className="min-h-12 justify-self-start font-bold text-action" disabled={Boolean(busy)}
       onClick={() => navigate('Stock')}>← {t('Stock')}</button>}
     <Steps step={step} />
     {busy && <p role="status" className="fixed top-3 left-1/2 z-20 -translate-x-1/2 rounded-xl bg-ink px-5 py-3 text-center text-sm font-bold text-white shadow-panel">{t(busy)}…</p>}
-    {state.error && <p ref={alert} role="alert" className="rounded-2xl bg-highlight p-4">{t(state.error)}</p>}
+    {step !== 2 && state.error && <p ref={alert} role="alert" className="rounded-2xl bg-highlight p-4">{t(state.error)}</p>}
     {state.notice && <p role="status" className="font-medium">{t(state.notice)}</p>}
     <fieldset key={step} disabled={Boolean(busy)} className="min-w-0">
       <div className="grid grid-cols-1 gap-5">
@@ -135,19 +136,24 @@ export default function Reconcile({ check, business, locale, navigate, example }
         {step === 2 && <>
           <h1 className="text-2xl">{t("Correct stock")}</h1>
           <Difference state={state} />
+          {state.error && <p ref={alert} role="alert" className="rounded-2xl bg-highlight p-4">{t(state.error)}</p>}
           {recover ? <Button onClick={check.refresh}>{t("Check latest status")}</Button> : stale ?
             <p>{t("Stock changed. Cancel this check and start again.")}</p> :
             <Explanations state={state} check={check} locale={locale} example={example} />}
         </>}
         {step === 3 && <Review state={state} check={check} />}
-        {step === 4 && <Success state={state} check={check} navigate={navigate} demo={Boolean(example)} balances={balances} />}
+        {step === 4 && <Success state={state} check={check} navigate={navigate} demo={Boolean(example)} balances={balances} embedded={Boolean(onCancel)} />}
         {review?.confirmation_status === 'pending' && !recover && <button className="min-h-12 font-bold text-action underline"
           onClick={async () => {
             if (window.confirm(t('Cancel this check? Your stock will stay the same.'))) {
               await check.cancel()
-              if (!example && !check.snapshot().review) navigate('Stock')
+              if (!example && !check.snapshot().review) {
+                if (onCancel) onCancel()
+                else if (stale) navigate('Stock', 'count')
+                else navigate('Stock')
+              }
             }
-          }}>{t("Cancel stock check")}</button>}
+          }}>{t(stale ? 'Cancel and start a fresh count' : 'Cancel stock check')}</button>}
       </div>
     </fieldset>
   </div>

@@ -130,6 +130,7 @@ test('inclusive filters and non-overlapping newest-first windows preserve full p
   assert.equal(next.confirmed_activity.expenses, '-5.00')
   for (const { url } of calls) {
     assert.equal(url.pathname, '/api/v1/records')
+    assert.equal(url.searchParams.get('view'), 'diary')
     assert.equal(url.searchParams.get('start_date'), filter.start)
     assert.equal(url.searchParams.get('end_date'), filter.end)
   }
@@ -162,6 +163,68 @@ test('public invitation, loading, retry, estimated stock, unknown cash and empty
   const filtered = render(Entries, { report: { ...report, end_date: '2026-12-01' } })
   assert.match(filtered, /No entries in this period/)
   assert.doesNotMatch(filtered, /confirm your opening quantity/)
+})
+
+test('diary rejects linked receipts outside the authenticated page', async t => {
+  const page = { offset: 0, limit: 5, total_events: 1, business_id: 'b', products: [], confirmed_activity: {},
+    events: [{ id: 'sale', event_type: 'credit_sale', business_id: 'b' }] }
+  const receipt = { business_id: 'b', event_type: 'credit_repayment', related_event_id: 'sale' }
+  mock(t, ...[{ business_id: 'other' }, { related_event_id: 'another-sale' }].map(change =>
+    ({ ...page, immediate_receipts: [{ ...receipt, ...change }] })))
+  for (let i = 0; i < 2; i++) {
+    await assert.rejects(readRecords('b', { size: 5 }, new AbortController().signal), /Invalid records/)
+  }
+})
+
+test('diary, export and conversational answers distinguish upfront receipts from later Udhaar', async t => {
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+    optimizeDeps: { noDiscovery: true } })
+  t.after(() => server.close())
+  const { Entries } = await server.ssrLoadModule('/src/features/business/Diary.jsx')
+  const { BusinessRecord } = await server.ssrLoadModule('/src/features/business/BusinessPrint.jsx')
+  const { Language } = await server.ssrLoadModule('/src/i18n/language.js')
+  const { translate } = await server.ssrLoadModule('/src/i18n/translate.js')
+  const { queryText } = await server.ssrLoadModule('/src/features/understand/queryAnswers.js')
+  const report = {
+    business_name: 'Kitchen', designation: 'Self-reported business records', offset: 0, total_events: 2,
+    generated_at: '2026-12-23T12:00:00Z', timezone: 'Asia/Kolkata',
+    products: [{ product_id: 'p', unit: 'kg', name: 'Mango Pickle', period_production: '0' }],
+    events: [
+      { id: 'later', event_type: 'credit_repayment', related_event_id: 'sale-id', amount: '400.00', occurred_at: '2026-12-23' },
+      { id: 'sale-id', event_type: 'credit_sale', product_id: 'p', quantity: '5', amount: '2500.00',
+        received: '1500.00', occurred_at: '2026-12-22' },
+    ],
+    immediate_receipts: [{ id: 'receipt-id', related_event_id: 'sale-id', amount: '1500.00', event_type: 'credit_repayment' }],
+    confirmed_activity: { cash_sales: '0.00', credit_sales: '2500.00', repayments: '1900.00', orders_accepted: 0 },
+    sale_receipts: { total_sales: '2500.00', received_at_sale: '1500.00', immediate_partial_payments: '1500.00',
+      later_repayments: '400.00' },
+    current: { outstanding_receivables: { state: 'confirmed', value: '600.00' } },
+  }
+  for (const locale of ['en-IN', 'te-IN', 'hi-IN', 'kn-IN']) {
+    const render = component => renderToStaticMarkup(createElement(Language.Provider, { value: locale },
+      createElement(component, { report, all: true })))
+    const diary = render(Entries)
+    const pdf = render(BusinessRecord)
+    assert.equal(diary.match(/<li /g)?.length, 2)
+    for (const value of ['Mango Pickle', '5 kg', '₹1,000.00', 'sale-id', 'receipt-id', '2026-12-22', '2026-12-23',
+      translate(locale, 'Due at sale'), translate(locale, 'Udhaar repaid')]) assert.ok(diary.includes(value), value)
+    for (const html of [diary, pdf]) {
+      for (const key of ['Received at sale', 'Of which received on partial sales', 'Udhaar collected later']) {
+        const label = translate(locale, key)
+        if (locale !== 'en-IN') assert.notEqual(label, key)
+        assert.ok(html.includes(label), label)
+      }
+      for (const amount of ['₹1,500.00', '₹400.00', '₹600.00', '₹2,500.00']) assert.ok(html.includes(amount))
+      assert.doesNotMatch(html, /₹1,900\.00/)
+    }
+    assert.doesNotMatch(pdf, /sale-id|receipt-id/)
+    const answers = ['received_at_sale_query', 'partial_receipts_query', 'repayments_query'].map((metric, index) =>
+      ({ metric, period: 'all', state: 'confirmed', value: index === 2 ? '400.00' : '1500.00' }))
+    const text = queryText({ answers, drafts: [] }, locale)
+    assert.equal(text.match(/₹1500\.00/g)?.length, 2)
+    assert.equal(text.match(/₹400\.00/g)?.length, 1)
+    assert.equal(text.includes('earlier Udhaar'), locale === 'en-IN')
+  }
 })
 
 test('PDF uses one A4 page and accurate byte offsets for binary image data', async () => {

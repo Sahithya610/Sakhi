@@ -7,6 +7,7 @@ from app.main import app, settings
 
 @pytest.mark.parametrize("method,path,body", [
     ("GET", "/records", None),
+    ("GET", "/records?view=diary", None),
     ("DELETE", "/users/me", {"confirmation": "DELETE MY ACCOUNT"}),
 ])
 def test_phase8_requires_session(method, path, body):
@@ -24,8 +25,10 @@ def test_phase8_openapi():
     paths = app.openapi()["paths"]
     get = paths[settings.api_prefix + "/records"]["get"]
     assert {p["name"] for p in get["parameters"] if p["in"] == "query"} == {
-        "start_date", "end_date", "limit", "offset",
+        "start_date", "end_date", "limit", "offset", "view",
     }
+    view = next(p["schema"] for p in get["parameters"] if p["name"] == "view")
+    assert view["default"] == "ledger" and set(view["enum"]) == {"ledger", "diary"}
     delete = paths[settings.api_prefix + "/users/me"]["delete"]
     assert delete["requestBody"]["required"]
     assert "content" not in delete["responses"]["204"]

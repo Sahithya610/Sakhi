@@ -81,6 +81,10 @@ class DraftService(BusinessService):
                           timezone_name: str | None = None,
                           reauthorize: Callable[[], None] | None = None) -> list[DraftResponse]:
         """The adapter supplies the original job ID separately from the model output."""
+        return self._submit_extraction(utterance_id, extraction, timezone_name, reauthorize)
+
+    def _submit_extraction(self, utterance_id, extraction, timezone_name=None, reauthorize=None):
+        """Persist within the caller's transaction, including guided stock reviews."""
         batch = None
         if isinstance(extraction, ActivityBatch):
             if timezone_name is None:
