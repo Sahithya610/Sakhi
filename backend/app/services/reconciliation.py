@@ -1,16 +1,17 @@
 ﻿"""Inventory review uses the same owner lock and transaction as ordinary ledger posts."""
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from uuid import UUID
 
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from app.core.temporal import DEFAULT_ZONE, zone_for
+from app.core.temporal import DEFAULT_ZONE, device_zone, zone_for
 from app.models import BusinessEvent, EventDraft, Product, Reconciliation, StockObservation
 from app.schemas.events import DraftFields, EventFields
 from app.schemas.operations import (
     ReconciliationConfirm, ReconciliationCreate, ReconciliationResponse, StockObservationResponse,
+    StockReport,
 )
 from app.services.business import transactional
 from app.services.ledger import LedgerError, inventory_effect, movements
@@ -66,6 +67,57 @@ def stock_snapshot(events, product_id, observed_at):
 
 
 class ReconciliationService(LedgerService):
+    def _counts(self, business_id, product_id):
+        return (select(Reconciliation, StockObservation)
+                .join(StockObservation, StockObservation.id == Reconciliation.observation_id)
+                .where(Reconciliation.business_id == business_id,
+                       StockObservation.business_id == business_id,
+                       StockObservation.product_id == product_id,
+                       Reconciliation.status != "cancelled")
+                .order_by(StockObservation.observed_at.desc(), StockObservation.id.desc()))
+
+    @transactional
+    def stock_report(self, offset, limit):
+        business = self._business(lock=True)
+        product = self._active(business.id)
+        zone = zone_for(device_zone.get())
+        today = datetime.now(UTC).astimezone(zone).date()
+        events = self._events(business.id, confirmed_only=True)
+        originals = {event.id: event for event in events}
+        reversed_ids = {event.reverses_id for event in events if event.reverses_id}
+        rows = []
+        recorded = produced = sold = Decimal(0)
+        with localcontext() as ctx:
+            ctx.prec = 50
+            for event, product_id, delta in movements(events):
+                if product_id != product.id or not delta.inventory:
+                    continue
+                recorded += delta.inventory
+                source = originals[event.reverses_id] if event.reverses_id else event
+                when = event.occurred_at
+                timed = isinstance(when, datetime)
+                day = when.astimezone(zone).date() if timed else when
+                if day == today:
+                    if source.event_type == "production":
+                        produced += delta.inventory
+                    elif source.event_type in SALES:
+                        sold -= delta.inventory
+                rows.append(((day, timed, when, event.id), dict(
+                    id=event.id, occurred_at=when, change=delta.inventory, kind=source.event_type,
+                    partial=source.event_type == "credit_sale" and bool(source.received),
+                    reverses_id=event.reverses_id, reversed=event.id in reversed_ids,
+                    reconciliation_id=source.reconciliation_id)))
+        rows.sort(key=lambda row: row[0], reverse=True)
+        counts = self._counts(business.id, product.id)
+        latest = self.db.execute(counts.limit(1)).first()
+        pending = self.db.execute(counts.where(Reconciliation.status == "pending"))
+        return StockReport(
+            product_id=product.id, name=product.name, unit=product.unit, timezone=zone.key, today=today,
+            recorded=confirmed(recorded), produced=produced, sold=sold,
+            latest_count=StockObservationResponse.model_validate(latest[1], from_attributes=True) if latest else None,
+            pending=[self._result(row, count) for row, count in pending],
+            total=len(rows), offset=offset, history=[item for _, item in rows[offset:offset + limit]])
+
     def _load(self, row_id):
         business = self._business(lock=True)
         row = self._owned(Reconciliation, business.id, row_id, lock=True)
@@ -167,7 +219,7 @@ class ReconciliationService(LedgerService):
         data = body.observation
         # Scope creation keys separately from confirmation keys. The common
         # business lock makes the lookup and both inserts a single operation.
-        creation = body.model_dump(mode="json")
+        creation = body.model_dump(mode="json", exclude={"require_new_check"})
         creation["draft_ids"].sort()
         creation["observation"]["quantity"] = format(data.quantity, ".3f")
         creation["observation"]["observed_at"] = data.observed_at.astimezone(UTC).isoformat()
@@ -186,6 +238,9 @@ class ReconciliationService(LedgerService):
         product = self._owned(Product, business.id, data.product_id)
         if not product.is_active:
             raise LedgerError(409, "inactive_product", "Count the active product")
+        if body.require_new_check and self.db.execute(self._counts(business.id, product.id).where(
+                Reconciliation.status == "pending").limit(1)).first():
+            raise LedgerError(409, "pending_check", "Resume the existing stock check")
         expected, version = stock_snapshot(self._events(business.id), product.id, data.observed_at)
         gap = data.quantity - expected
         if max(abs(gap), abs(expected)) >= Decimal("1e15"):
