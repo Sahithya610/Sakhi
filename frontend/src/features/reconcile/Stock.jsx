@@ -76,10 +76,11 @@ export function Difference({ state }) {
   const { review, product } = state
   const gap = review.discrepancy.value
   const status = progress(review)
-  const done = magnitude(review.explained_discrepancy.value)
-  const left = magnitude(review.unresolved_discrepancy.value)
+  const confirmed = review.confirmation_status === 'confirmed'
+  const done = confirmed ? magnitude(review.explained_discrepancy.value) : '0'
+  const left = confirmed ? magnitude(review.unresolved_discrepancy.value) : magnitude(gap)
   const match = direction(gap) === 'matching'
-  const complete = status === 'complete' && !state.dirty && !state.recover && !state.stale &&
+  const complete = confirmed && status === 'complete' && !state.dirty && !state.recover && !state.stale &&
     state.items.length === review.draft_ids.length
   return <section className={`rounded-panel p-5 sm:p-6 ${complete ? 'bg-support' : 'bg-highlight'}`}>
     <h2 className="text-xl">{match ? t('Your stock matches') :
@@ -89,8 +90,11 @@ export function Difference({ state }) {
       {status === 'inconsistent' || status === 'unknown' ? <strong>{t("Inconsistent difference. Refresh this check.")}</strong> : <>
         <p className="font-bold">{formatDecimal(done)} {t("of")} {formatDecimal(magnitude(gap))} {product.unit} {t("explained ·")} {formatDecimal(left)} {t("remaining")}</p>
         <Bar ratio={Number(done) / Number(magnitude(gap))} tone={complete ? 'bg-ink' : 'bg-action'} />
-        <p className="mt-2 text-sm">{t(state.dirty || state.items.length !== review.draft_ids.length ? 'Saved progress only. Save your changes to update it.'
-          : complete ? 'All quantities explained. Your approval is still needed.' : 'Only saved explanations count towards this difference.')}</p>
+        {!confirmed && <p className="mt-2 text-sm">
+          {t('Proposed for review: {quantity} {unit}. Only confirmed changes count.', {
+            quantity: formatDecimal(magnitude(review.explained_discrepancy.value)), unit: product.unit,
+          })}
+        </p>}
       </>}
     </div>}
   </section>

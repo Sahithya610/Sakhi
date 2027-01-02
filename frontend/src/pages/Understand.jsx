@@ -7,12 +7,12 @@ import { initialVoiceMode, voiceSession } from '../features/voice/voiceSession'
 import { useReducedMotion } from 'motion/react'
 import useSpeech from '../hooks/useSpeech'
 import TypingReply from '../components/ui/TypingReply'
-import { ArrowUp, HandCoins, Mic, RefreshCw, ReceiptText, ShoppingBag } from 'lucide-react'
+import { ArrowUp, HandCoins, Mic, PackagePlus, RefreshCw, ReceiptText, ShoppingBag } from 'lucide-react'
 import VoiceCompanion from '../components/ui/VoiceCompanion'
 import ConversationHeader from '../components/layout/ConversationHeader'
 import MessageBubble from '../components/ui/MessageBubble'
 
-import { createConversation, idle } from '../features/understand/conversation'
+import { createConversation, idle, stockChoices, stockStarter } from '../features/understand/conversation'
 import Clarification from '../features/understand/Clarification'
 import useProducts from '../features/understand/useProducts'
 import DraftReview from '../features/understand/DraftReview'
@@ -41,6 +41,7 @@ const starters = [
   { phrase: 'I sold something today', icon: ShoppingBag, color: 'bg-accent' },
   { phrase: 'I spent money on my business', icon: ReceiptText, color: 'bg-highlight' },
   { phrase: 'Someone paid me today', icon: HandCoins, color: 'bg-support' },
+  { phrase: stockStarter, icon: PackagePlus, color: 'bg-accent' },
 ]
 
 function VoiceCard({ onSpeak }) {
@@ -84,7 +85,17 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
   const log = useRef(null)
   const reducedMotion = useReducedMotion()
   const [{ messages, phase, correction, issues, review, summaryError }, setConversation] = useState(idle)
-  const [session] = useState(() => createConversation(setConversation, { business }))
+  const [draft, setDraft] = useState('')
+  const sent = useRef(null)
+  const [session] = useState(() => createConversation(next => {
+    setConversation(next)
+    if (['submitting', 'understanding', 'applying'].includes(next.phase)) return
+    const original = sent.current
+    sent.current = null
+    if (original && ['submission-failed', 'submission-uncertain', 'correction-failed'].includes(next.phase)) {
+      setDraft(current => current || original)
+    }
+  }, { business }))
   const last = messages.at(-1)
   const { revealed, finishReply } = useReplyReveal(last)
   const multiple = last?.batch?.drafts.length > 1
@@ -115,7 +126,6 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
     return () => session.dispose()
   }, [entry, session])
   const active = messages.length > 0
-  const [draft, setDraft] = useState('')
   const draftLength = [...draft].length
   const tooLong = draftLength > 4000
   const transcript = transcriptState(messages)
@@ -130,6 +140,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
   const voiceMode = mode !== 'text'
   const panel = useRef(null)
   const focusDraft = useRef(false)
+  const blocked = replying ? correction?.refresh : blocksReplacement(messages, draft)
 
   useEffect(() => {
     if (!retryAt) return
@@ -196,6 +207,11 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
   }
 
   function chooseStarter(phrase) {
+    if (draft.trim() && !window.confirm(t('Replace your unsent message?'))) return
+    if ((phrase === stockStarter || stockChoices.includes(phrase)) && session.submit(t(phrase), locale)) {
+      setDraft('')
+      return
+    }
     setDraft(t(phrase))
     input.current.focus()
     input.current.scrollIntoView({ block: 'nearest' })
@@ -203,7 +219,8 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
 
   function handleSubmit(event) {
     event.preventDefault()
-    submitMessage(draft, locale)
+    sent.current = draft
+    if (!submitMessage(draft, locale)) sent.current = null
   }
 
   function submitTranscript(text, language) {
@@ -280,6 +297,8 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
                 </button>
               )}
               {message.batch?.drafts.length <= 1 && <Proposals proposals={message.batch.proposals} onOrder={!locked && !typing && onOrder} />}
+              {message === last && message.stockChoice && !voiceMode &&
+                <ClarificationOptions options={stockChoices} onSelect={chooseStarter} />}
               {message.failed && (
                 <div className="mt-3 space-y-2">
                   {message === last && message.retryable && (
@@ -328,7 +347,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
         </div>
       ) : !voiceMode && <section>
         <h2 className="mb-3 text-xl tracking-tight">{t("Not sure where to start?")}</h2>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           {starters.map(({ phrase, icon: Icon, color }) => (
             <button
               key={phrase}
@@ -385,11 +404,12 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
           </button>
           <button
             type="submit"
-            disabled={typing || locked || cooling || tooLong || !draft.trim() || (replying ? correction?.refresh : blocksReplacement(messages, draft))}
+            disabled={typing || locked || cooling || tooLong || !draft.trim() || blocked}
             aria-label={t("Send message")}
-            className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-full bg-action text-white enabled:hover:bg-action-hover disabled:cursor-not-allowed disabled:bg-accent disabled:text-action"
+            aria-describedby="draft-status"
+            className="inline-flex min-h-12 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-action px-3 font-bold text-white enabled:hover:bg-action-hover disabled:cursor-not-allowed disabled:bg-accent disabled:text-action"
           >
-            <ArrowUp aria-hidden="true" />
+            <ArrowUp aria-hidden="true" /><span className="hidden min-[400px]:inline">{t('Send message')}</span>
           </button>
         </div>
         <p id="draft-status" role="status" className="mt-3 text-center text-sm">
@@ -398,6 +418,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
           )}
           {tooLong ? t('Shorten your message to 4,000 characters or fewer.')
             : cooling ? t('Please wait {seconds} seconds before trying again.', { seconds: wait })
+            : blocked || review?.check ? t('Check the previous message before sending another.')
             : replying ? t('Reply with details or a correction for this activity.')
             : t(correctionHint ?? (unfinished ? 'A new message won’t change these details.'
               : active ? 'Messages can be saved. Transactions need your approval.' : "We'll review everything together before saving."))}

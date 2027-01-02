@@ -1,4 +1,5 @@
 import { activities, isPartial, separateWorkflow } from './clarifications.js'
+import { settlement } from './payments.js'
 
 const otherTypes = {
   order_acceptance: 'Order acceptance', advance: 'Customer advance',
@@ -32,7 +33,7 @@ export function activityDetails(batch, draft, products = [], t = text => text) {
   const { event_type: type, product_id: productId, quantity, amount } = draft.fields ?? {}
   const product = products.find(item => item.id === productId)
   const sale = batch.original_sales[draft.id]
-  const label = activities[type] ?? otherTypes[type] ?? (sale ? 'Sale' : 'Activity')
+  const label = settlement(draft.fields)?.partial ? 'Partially paid' : activities[type] ?? otherTypes[type] ?? (sale ? 'Sale' : 'Activity')
   const details = []
   if (product) details.push(product.name)
   else if (draft.extracted_product_name) details.push(t('Mentioned: ') + draft.extracted_product_name)

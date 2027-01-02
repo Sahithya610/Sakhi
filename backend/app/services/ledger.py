@@ -82,6 +82,17 @@ def balances(
     stock = cash = credit = Decimal(0)
     with localcontext() as context:
         context.prec = 50
+        if candidate and candidate.event_type == "credit_repayment" and candidate.related_event_id:
+            # Business-wide credit cannot cover an overpayment on this sale.
+            target = candidate.related_event_id
+            reversed_ids = {e.reverses_id for e in events if e.reverses_id}
+            sale = next((e for e in events if e.id == target and e.event_type == "credit_sale"), None)
+            if not sale or target in reversed_ids:
+                raise LedgerError(409, "invalid_credit_sale", "Select an active credit sale")
+            paid = sum((e.amount for e in events if e.event_type == "credit_repayment"
+                        and e.related_event_id == target and e.id not in reversed_ids), Decimal(0))
+            if paid + candidate.amount > sale.amount:
+                raise LedgerError(409, "excess_repayment", "Payment exceeds this sale's outstanding credit")
         for _, product, delta in movements(events, candidate):
             if product == product_id:
                 stock += delta.inventory

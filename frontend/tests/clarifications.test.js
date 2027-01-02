@@ -214,19 +214,28 @@ test('explicit selection advances only on server review and preserves original e
   assert.ok(calls.every(([, url]) => !/confirm|cancel/.test(url)))
 })
 
-test('only a sale payment review allows cash or credit, partial stays unresolved', async t => {
+test('partial choice requests an explicit receipt and retains the sale total', async t => {
   const initial = batch(['event_type'], { event_type: null })
   assert.equal(nextQuestion(initial).field, undefined)
   initial.clarifications[0].action = 'review_payment'
   assert.equal(nextQuestion(initial).field, 'event_type')
-  const { session, calls, state } = await start(t, initial)
+  const waiting = batch(['received'], { event_type: 'credit_sale', amount: '650.00', received: null })
+  waiting.drafts[1].corrections = [{ received: null }]
+  const done = batch([], { ...waiting.drafts[1].fields, received: '400.00' })
+  const { session, calls, last } = await start(t, initial, waiting.drafts[1], waiting, done.drafts[1], done)
   await session.answer('second', 'event_type', 'partial', 'Partially paid')
-  assert.ok(state().correction.partial)
+  assert.equal(last().question.field, 'received')
+  assert.deepEqual(calls[2][2], { received: null })
   await session.answer('second', 'event_type', 'cash_sale', 'Paid')
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 4)
+  assert.equal(session.followUp('₹400'), true)
+  await settle()
+  assert.deepEqual(calls[4][2], { received: '400' })
+  assert.equal(last().batch.drafts[1].fields.amount, '650.00')
+  assert.ok(calls.every(([, url]) => !url.includes('/confirm')))
   initial.original_sales.second.unsupported_partial = true
   assert.equal(nextQuestion(initial).field, undefined)
-  assert.match(nextQuestion(initial).text, /Part payments/)
+  assert.match(nextQuestion(initial).text, /Check the payment/)
 })
 
 for (const event_type of ['cash_sale', 'credit_sale']) {
@@ -296,15 +305,18 @@ test('validation leaves the question active and reset ignores late correction', 
   assert.equal(calls.length, 4)
 })
 
-test('spoken partial payment cannot be replaced by a full settlement or trigger a write', async t => {
+test('spoken partial choice opens the receipt prompt and ignores stale speech', async t => {
   const initial = batch(['event_type'], { event_type: null })
   initial.clarifications[0].action = 'review_payment'
-  const { session, calls, state } = await start(t, initial)
-  const question = state().messages.at(-1).question
+  const waiting = batch(['received'], { event_type: 'credit_sale', amount: '650.00' })
+  const { session, calls, last } = await start(t, initial, waiting.drafts[1], waiting)
+  const question = last().question
   assert.equal(session.answerTranscript(question, 'ಭಾಗಶಃ ಪಾವತಿ'), true)
-  assert.ok(state().correction.partial)
+  await settle()
+  assert.equal(last().question.field, 'received')
+  assert.equal(spokenValue(last().question, '400 रुपये'), '400')
   assert.equal(session.answerTranscript(question, 'नकद'), false)
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 4)
 })
 
 test('contextual price, payment and correction use the selected draft and its current revision', async t => {

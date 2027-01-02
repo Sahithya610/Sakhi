@@ -28,6 +28,8 @@ UNIT_ALIASES = {
     "piece": "piece", "pieces": "piece", "pcs": "piece",
     "पीस": "piece", "ಪೀಸ್": "piece", "పీసులు": "piece",
     "kilogram": "kilogram", "kilograms": "kilogram", "kg": "kilogram",
+    "కిలో": "kilogram", "కిలోలు": "kilogram", "కిలోగ్రాము": "kilogram",
+    "కిలోగ్రాములు": "kilogram", "किलोग्राम": "kilogram", "ಕಿಲೋಗ್ರಾಂ": "kilogram",
     "gram": "gram", "grams": "gram", "g": "gram",
     "litre": "litre", "litres": "litre", "liter": "litre", "liters": "litre",
     "जार": "jar", "जारों": "jar", "ಜಾರ್": "jar", "ಜಾರ್‌ಗಳು": "jar", "ಜಾರ್ಗಳು": "jar",
@@ -131,6 +133,9 @@ def compatible_unit(product, name, unit):
                 and compatible_count(product, unit))
 
 
+UNIT_CLARIFICATION = "Confirm the product and quantity in its registered unit"
+
+
 def resolve_product(activity, products, issues):
     name = normalize_product_name(activity.product_name or "")
     unit = normalize_unit(activity.unit or "")
@@ -144,7 +149,7 @@ def resolve_product(activity, products, issues):
         return None
     product = matches[0]
     if not compatible_unit(product, name, unit):
-        issues.append("Confirm the product and quantity in its registered unit")
+        issues.append(UNIT_CLARIFICATION)
         return None
     return product.id
 
@@ -165,7 +170,8 @@ def prepare_batch(batch: ActivityBatch, utterance: "Utterance", products: list["
         if when is None:
             issues.append("Clarify the activity date or supply an exact time with offset")
         kind = activity.intent
-        amount = product_id = quantity = mention = None
+        amount = product_id = quantity = mention = received = None
+        required = []
         conflicts = []
         origin = {"index": index, "language": batch.language,
                   "reference_time": utterance.created_at.isoformat(),
@@ -178,22 +184,31 @@ def prepare_batch(batch: ActivityBatch, utterance: "Utterance", products: list["
             quantity = activity.quantity
             if product_id is not None:
                 mention = next(p.name for p in products if p.id == product_id)
-            elif not any(p.is_active and compatible_count(p, activity.unit)
-                         for p in products):
+            elif UNIT_CLARIFICATION in issues or not any(
+                    p.is_active and compatible_count(p, activity.unit) for p in products):
                 # A count awaiting a product is useful. Never convert incompatible units.
                 quantity = None
         if isinstance(activity, SaleActivity):
             result = original_sale(activity)
             origin["calculation"] = result.model_dump(mode="json")
-            kind = None if result.unsupported_partial else SALES.get(activity.payment)
+            kind = SALES.get(activity.payment)
             amount = result.proposed_total
             if result.status == "missing_information":
                 amount = activity.stated_total if activity.stated_total is not None else result.derived_total
             conflicts = result.contradictions
-            if result.unsupported_partial:
-                issues.append("Partial settlement is unsupported. Do not post a full sale")
+            explicit_full = (result.settlement in ("cash", "credit") and result.settlement == activity.payment)
+            if (activity.payment == "partial" or (activity.paid is not None and not explicit_full)
+                    or "received" in result.missing_fields):
+                received = activity.paid
+                kind = "cash_sale" if result.settlement == "cash" else "credit_sale"
+                if received is None:
+                    required.append("received")
+                if amount is None:
+                    amount = activity.stated_total if activity.stated_total is not None else result.derived_total
+                if amount is None and result.total_source == "paid_plus_outstanding":
+                    amount = received + activity.outstanding
             if "payment" in result.missing_fields:
-                issues.append("Clarify whether this was a full cash or full credit sale")
+                issues.append("Clarify whether the customer paid in full, paid part or bought on credit")
             if result.invalid_fields:
                 issues.append("Correct the out-of-range financial values")
             if result.derived_total is not None:
@@ -207,13 +222,13 @@ def prepare_batch(batch: ActivityBatch, utterance: "Utterance", products: list["
             kind = "opening_stock"
 
         fields = DraftFields(event_type=kind, occurred_at=when, product_id=product_id,
-                             quantity=quantity, amount=amount)
+                             quantity=quantity, amount=amount, received=received)
         sources = {
             field: {"state": "estimated" if value is not None else "unknown",
                     "evidence": amount_evidence if field == "amount" else evidence}
             for field, value in fields.model_dump(exclude_unset=True).items()
         }
-        drafts.append(ExtractedDraft(fields=fields, provenance=sources, product_name=mention,
+        drafts.append(ExtractedDraft(fields=fields, provenance=sources, product_name=mention, missing_fields=required,
                                      ambiguities=issues, contradictions=conflicts))
         origins.append(origin)
     return ExtractionResult(utterance_id=utterance.id, drafts=drafts), origins
@@ -223,20 +238,34 @@ def reviewed_sale(origin, fields):
     """Recheck edited values against immutable price and settlement evidence."""
     activity = SaleActivity.model_validate(origin["activity"])
     payment = next((p for p, kind in SALES.items() if kind == fields.event_type), None)
+    if fields.received is not None:
+        payment = "partial" if fields.amount and 0 < fields.received < fields.amount else payment
+        if not origin.get("receipt_corrected") and activity.payment in ("cash", "credit"):
+            payment = activity.payment
     return calculate_sale(dict(quantity=fields.quantity, unit_price=activity.unit_price,
                                stated_total=fields.amount, payment=payment,
-                               paid=activity.paid, outstanding=activity.outstanding))
+                               paid=fields.received if fields.received is not None else activity.paid,
+                               outstanding=None if origin.get("receipt_corrected") else activity.outstanding))
 
 
 def check_posting(draft, fields):
+    if "received" in draft.payload.get("missing_fields", []) or draft.payload.get("contradictions"):
+        raise LedgerError(409, "financial_review", "Confirm the amount received")
+    if fields.received is not None:
+        expected = "cash_sale" if fields.received == fields.amount else "credit_sale"
+        if (fields.event_type != expected or fields.amount is None or fields.received > fields.amount
+                or fields.related_event_id or fields.order_id or fields.reverses_id):
+            raise LedgerError(409, "financial_review", "Review the sale and amount received")
     origin = draft.provenance.get("adapter")
     if not origin:
         return
     if origin["activity"].get("unresolved"):
         raise LedgerError(409, "unresolved_activity", "Clarify the extraction before posting")
     if "calculation" in origin:
-        if origin["calculation"]["unsupported_partial"]:
-            raise LedgerError(409, "unsupported_settlement", "Partial settlement is unsupported")
+        if origin["calculation"]["unsupported_partial"] and fields.received is None:
+            raise LedgerError(409, "financial_review", "Review the original receipt before recording")
+        if fields.event_type not in SALES.values():
+            raise LedgerError(409, "financial_review", "Review the sale type")
         result = reviewed_sale(origin, fields)
         if result.status != "ready_for_review" or result.proposed_total != fields.amount:
             raise LedgerError(409, "financial_review", "Correct the sale and review the total")

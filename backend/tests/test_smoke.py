@@ -10,6 +10,13 @@ def client():
         yield client
 
 
+def test_default_lifespan_has_no_external_providers(client):
+    assert app.state.genai_provider is None
+    assert app.state.genai_initialized is False
+    assert client.app_state["speech"] is None
+    assert client.app_state["transcription"] is None
+
+
 def test_root(client):
     response = client.get("/")
     assert response.status_code == 200

@@ -17,15 +17,16 @@ from app.services.records import build_records
 
 
 def response(row, draft):
-    return event_response(row, draft.provenance.get("activity_context"))
+    return event_response(row, draft.provenance.get("activity_context"), draft.payload["fields"].get("received"))
 
 
-def event_response(row, context):
+def event_response(row, context, received=None):
     # The indexed timestamp is only an upper bound for calendar dates.
     context = context or {
         "precision": "legacy", "timezone": DEFAULT_ZONE,
     }
-    fields = {name: getattr(row, name) for name in EventFields.model_fields}
+    fields = {name: getattr(row, name) for name in EventFields.model_fields if name != "received"}
+    fields["received"] = received
     fields["occurred_at"] = context.get("original") or row.occurred_at.astimezone(UTC)
     return EventResponse(
         id=row.id, created_at=row.created_at, business_id=row.business_id, draft_id=row.draft_id,
@@ -52,7 +53,8 @@ def available_cash(business, totals):
 class LedgerService(DraftService):
     def _events(self, business_id, *, confirmed_only=False):
         # Avoid loading extraction evidence and correction history for ledger reads.
-        query = select(BusinessEvent, EventDraft.provenance["activity_context"]).join_from(
+        query = select(BusinessEvent, EventDraft.provenance["activity_context"],
+                       EventDraft.payload["fields"]["received"].as_string()).join_from(
             BusinessEvent, EventDraft, EventDraft.id == BusinessEvent.draft_id
         ).where(BusinessEvent.business_id == business_id).order_by(
             BusinessEvent.occurred_at, BusinessEvent.id
@@ -64,7 +66,7 @@ class LedgerService(DraftService):
                 EventDraft.status == "confirmed",
                 BusinessEvent.reconciliation_id.is_(None) | (Reconciliation.status == "confirmed"),
             )
-        return [event_response(row, context) for row, context in self.db.execute(query)]
+        return [event_response(row, context, received) for row, context, received in self.db.execute(query)]
 
     @transactional
     def records(self, query):
@@ -130,6 +132,9 @@ class LedgerService(DraftService):
         product_id = fields.product_id
         if fields.event_type == "reversal":
             original = self._owned(BusinessEvent, business_id, fields.reverses_id, lock=True)
+            source = self._owned(EventDraft, business_id, original.draft_id)
+            if source.provenance.get("immediate_payment") or source.provenance.get("source") == "sale_receipt":
+                raise LedgerError(409, "linked_payment", "The sale and payment cannot be reversed separately")
             if original.event_type == "order_acceptance":
                 raise LedgerError(409, "unsupported_cancellation", "Order cancellation is not supported")
             if original.event_type == "reversal":
@@ -149,12 +154,18 @@ class LedgerService(DraftService):
                 raise LedgerError(409, "missing_time_context", "Review the activity date first")
             if fields.occurred_at > datetime.now(zone_for(zone)).date():
                 raise LedgerError(422, "future_activity", "Activity date cannot be in the future")
-        balances(self._events(business_id), product_id, fields)
+        history = self._events(business_id)
+        if fields.event_type == "opening_stock":
+            from app.services.reconciliation import stock_snapshot
+
+            if stock_snapshot(history, product_id, None)[1]:
+                raise LedgerError(409, "opening_exists", "Stock history exists. Reconcile the count instead.")
+        balances(history, product_id, fields)
         row = self._insert(BusinessEvent(
             business_id=business_id, draft_id=draft.id, idempotency_key=key,
             reconciliation_id=reconciliation_id,
             occurred_at=upper_bound(fields.occurred_at, zone),
-            **fields.model_dump(exclude={"occurred_at"}),
+            **fields.model_dump(exclude={"occurred_at", "received"}),
         ))
         event = response(row, draft)
         draft.status = "confirmed"
@@ -163,12 +174,29 @@ class LedgerService(DraftService):
             "review": {name: {"state": "confirmed"} for name, value in
                        fields.model_dump().items() if value is not None},
         }
+        # The business lock and outer transaction span stock, sale and receipt.
+        # Only the child event moves cash. Its sale link never comes from the client.
+        if fields.event_type == "credit_sale" and fields.received:
+            receipt = EventFields(event_type="credit_repayment", related_event_id=event.id,
+                                  amount=fields.received, occurred_at=fields.occurred_at)
+            payment = self._insert(EventDraft(
+                business_id=business_id,
+                payload={"fields": receipt.model_dump(mode="json"), "missing_fields": [], "corrections": []},
+                provenance={"source": "sale_receipt", "sale_draft_id": str(draft.id),
+                            "activity_context": context, "review": {}},
+            ))
+            linked = self._post(payment, f"sale-receipt:{draft.id}", receipt, reconciliation_id=reconciliation_id)
+            draft.provenance = {**draft.provenance, "immediate_payment": str(linked.id)}
         return event
 
     @transactional
     def confirm(self, draft_id: UUID, body: DraftConfirm):
         business = self._business(lock=True)
         fields = body.fields
+        if fields.received is not None:
+            reviewed = self._owned(EventDraft, business.id, draft_id)
+            if body.revision != len(reviewed.payload["corrections"]):
+                raise LedgerError(409, "stale_draft", "Review the current payment first")
         if fields.order_id or fields.event_type in {"advance", "order_acceptance"}:
             raise LedgerError(422, "order_workflow", "Use the order endpoints for order actions")
         if fields.related_event_id:

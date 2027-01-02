@@ -180,6 +180,24 @@ class DraftService(BusinessService):
         if fields.event_type == "stock_adjustment":
             raise LedgerError(422, "invalid_adjustment", "Use a reviewed stock count")
         origin = row.provenance.get("adapter", {})
+        waiting = "received" in row.payload.get("missing_fields", [])
+        if "received" in patch:
+            if ("calculation" not in origin or fields.related_event_id or fields.order_id
+                    or fields.reverses_id or fields.event_type not in (None, "cash_sale", "credit_sale")):
+                raise LedgerError(422, "invalid_receipt", "Only a sale can receive payment")
+            if fields.received is not None and fields.amount is not None and fields.received > fields.amount:
+                raise LedgerError(422, "invalid_receipt", "Payment exceeds sale total")
+            # Keep original evidence immutable. Only an explicit replacement
+            # of an existing receipt supersedes its prior payment split.
+            if prior.received is not None or origin["activity"].get("payment") in ("cash", "credit"):
+                origin = {**origin, "receipt_corrected": True}
+                row.provenance = {**row.provenance, "adapter": origin}
+            waiting = fields.received is None
+        if waiting or fields.received is not None:
+            if "event_type" in patch and "received" not in patch and fields.event_type != prior.event_type:
+                raise LedgerError(422, "invalid_receipt", "Edit the receipt to change payment")
+            if fields.event_type is None:
+                fields.event_type = patch["event_type"] = "credit_sale"
         if (origin and fields.product_id and not prior.product_id and prior.quantity is not None
                 and "quantity" not in patch):
             product = self._owned(Product, business.id, fields.product_id)
@@ -194,10 +212,16 @@ class DraftService(BusinessService):
                 and prior.quantity is None and fields.quantity is not None
                 and origin["activity"].get("stated_total") is None):
             result = reviewed_sale(origin, fields)
-            if result.status in ("missing_information", "ready_for_review") and result.derived_total is not None:
+            if result.derived_total is not None and (
+                fields.received is not None or result.status in ("missing_information", "ready_for_review")
+            ):
                 fields.amount = result.derived_total
                 patch["amount"] = str(fields.amount)
                 derived = True
+        if fields.received is not None:
+            expected = "cash_sale" if fields.received == fields.amount else "credit_sale"
+            if fields.event_type != expected:
+                fields.event_type = patch["event_type"] = expected
         review = dict(row.provenance["review"])
         for key, value in patch.items():
             proposed = estimated or (key == "amount" and derived)
@@ -210,6 +234,8 @@ class DraftService(BusinessService):
             }
         reported = row.provenance.get("original", {}).get("missing_fields", [])
         unresolved = [name for name in reported if getattr(fields, name) is None]
+        if waiting:
+            unresolved.append("received")
         if "calculation" in origin and fields.amount is not None:
             result = reviewed_sale(origin, fields)
             row.payload = {**row.payload, "contradictions": result.contradictions}

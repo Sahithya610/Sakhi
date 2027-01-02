@@ -1,4 +1,5 @@
 import { activityDates, validAnswer } from '../features/understand/clarifications.js'
+import { settlement } from '../features/understand/payments.js'
 
 export const example = 'I gave 3 jars as gifts, sold 2 on credit for ₹300, and 1 jar was damaged.'
 const uuid = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
@@ -58,7 +59,8 @@ export function createDemo(delay = 0) {
     }),
   }
   function missing(fields, sale) {
-    return ['event_type', 'quantity', ...(sale ? ['amount'] : [])].filter(k => fields[k] == null)
+    return ['event_type', 'quantity', ...(sale ? ['amount'] : []),
+      ...(Object.hasOwn(fields, 'received') ? ['received'] : [])].filter(k => fields[k] == null)
   }
   function select(ids) {
     if (review.confirmation_status !== 'pending') reject('review_closed', 409)
@@ -101,6 +103,7 @@ export function createDemo(delay = 0) {
       const original_sales = {}
       const clarifications = []
       const rows = parse(source.original_text).map(({ sale, partial, fields }) => {
+        if (partial) Object.assign(fields, { event_type: 'credit_sale', received: null })
         const id = next()
         const draft = { id, business_id, utterance_id, created_at: now(), status: 'pending', fields,
           provenance: Object.fromEntries(Object.keys(fields).filter(k => fields[k] != null)
@@ -109,14 +112,14 @@ export function createDemo(delay = 0) {
         if (sale) {
           const payment = partial ? 'partial' : fields.event_type === 'credit_sale' ? 'credit' : fields.event_type ? 'cash' : 'unknown'
           original_sales[id] = {
-            status: partial ? 'unsupported_payment' : draft.missing_fields.length ? 'missing_information' : 'ready_for_review',
+            status: draft.missing_fields.length ? 'missing_information' : 'ready_for_review',
             supplied: { quantity: fields.quantity, stated_total: fields.amount, payment },
             supplied_fields: ['quantity', 'stated_total', 'payment'], proposed_total: fields.amount,
-            total_source: fields.amount ? 'stated' : null, unsupported_partial: partial,
+            total_source: fields.amount ? 'stated' : null, unsupported_partial: false,
           }
         }
         if (draft.missing_fields.length || partial) clarifications.push({ draft_id: id, questions: [],
-          action: partial ? 'cancel_and_replace' : !fields.event_type ? 'review_payment' : 'edit' })
+          action: !fields.event_type ? 'review_payment' : 'edit' })
         drafts.set(id, draft)
         return draft
       })
@@ -127,6 +130,11 @@ export function createDemo(delay = 0) {
     patchDraft(id, changes) {
       const draft = drafts.get(id)
       const fields = { ...draft.fields, ...changes }
+      if (Object.hasOwn(fields, 'received')) {
+        const payment = settlement(fields)
+        if (fields.received != null && fields.amount != null && !payment) reject('invalid_receipt')
+        fields.event_type = payment?.type ?? 'credit_sale'
+      }
       const sale = !fields.event_type || fields.event_type.endsWith('_sale')
       const provenance = { ...draft.provenance }
       for (const key of Object.keys(changes)) provenance[key] = { state: 'confirmed' }
@@ -141,7 +149,11 @@ export function createDemo(delay = 0) {
         const draft = drafts.get(id)
         const { amount, event_type } = draft.fields
         if (event_type === 'cash_sale') cash += milli(amount) / 10n
-        if (event_type === 'credit_sale') credit += milli(amount) / 10n
+        if (event_type === 'credit_sale') {
+          const paid = milli(draft.fields.received ?? '0')
+          cash += paid / 10n
+          credit += (milli(amount) - paid) / 10n
+        }
         drafts.set(id, { ...draft, status: 'confirmed' })
       }
       review = { ...review, confirmation_status: 'confirmed', confirmed_at: now(), event_ids: draft_ids.map(next),

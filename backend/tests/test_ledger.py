@@ -71,6 +71,19 @@ def test_invalid_events():
         effect(event("reversal", reverses_id=uuid4()))
 
 
+def test_linked_repayment_cannot_draw_on_unrelated_credit():
+    sale = event("credit_sale", product_id=PRODUCT, quantity=1, amount=650)
+    other = event("credit_sale", product_id=PRODUCT, quantity=1, amount=900)
+    paid = event("credit_repayment", related_event_id=sale.id, amount=400)
+    history = [event("production", product_id=PRODUCT, quantity=3), sale, other, paid]
+    candidate = EventFields(event_type="credit_repayment", related_event_id=sale.id,
+                            amount="250.01", occurred_at=WHEN)
+    with pytest.raises(LedgerError) as error:
+        balances(history, PRODUCT, candidate)
+    assert error.value.code == "excess_repayment"
+    assert balances(history, PRODUCT, candidate.model_copy(update={"amount": Decimal(250)})).receivables == 900
+
+
 def test_identity_headers_are_ignored():
     with TestClient(app) as client:
         result = client.get(settings.api_prefix + "/summary", headers={

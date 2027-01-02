@@ -42,7 +42,7 @@ def test_total_conflict_never_overwrites_explicit_zero():
     ({"payment": "cash"}, ["quantity", "unit_price"]),
     ({"quantity": 1, "payment": "credit"}, ["unit_price"]),
     ({"stated_total": 10, "payment": "cash"}, ["quantity"]),
-    ({"quantity": 1, "unit_price": 10, "payment": "unknown", "paid": 10}, ["payment"]),
+    ({"quantity": 1, "unit_price": 10, "payment": "partial"}, ["received"]),
     ({"quantity": 1, "unit_price": 10, "outstanding": 10}, ["payment"]),
 ])
 def test_missing_facts(payload, missing):
@@ -118,7 +118,7 @@ def test_derived_overflow_despite_valid_operands():
 @pytest.mark.parametrize("payment,paid,due", [
     ("cash", 60, 40), ("cash", 100, 1), ("credit", 1, 99), ("credit", 0, 50),
     ("unknown", 101, None), ("unknown", None, 101), ("unknown", 20, 60),
-    ("partial", 0, 100), ("partial", 100, 0),
+    ("partial", 101, None), ("partial", 40, 61),
 ])
 def test_payment_contradictions(payment, paid, due):
     result = calculate_sale(dict(quantity=1, stated_total=100, payment=payment,
@@ -132,11 +132,31 @@ def test_payment_contradictions(payment, paid, due):
     ("partial", 40, 60), ("partial", None, None), ("unknown", 40, None),
     (None, None, 60), ("unknown", 40, 60),
 ])
-def test_split_never_becomes_a_full_sale(payment, paid, due):
+def test_split_requires_an_explicit_receipt(payment, paid, due):
     result = calculate_sale(dict(quantity=2, unit_price=50, payment=payment, paid=paid, outstanding=due))
-    assert result.status == "unsupported_payment" and result.unsupported_partial
-    assert result.proposed_total is None and result.derived_total == 100
+    if paid is None:
+        assert result.status == "missing_information" and result.missing_fields == ["received"]
+        assert result.proposed_total is None
+    else:
+        assert result.status == "ready_for_review" and result.settlement == "partial"
+        assert result.proposed_total == 100 and result.balance_due == 60
     assert result.supplied.payment == payment
+
+
+@pytest.mark.parametrize("paid,kind,due", [
+    ("0", "credit", "650.00"), ("400.01", "partial", "249.99"), ("650", "cash", "0"),
+])
+def test_exact_settlement_boundaries(paid, kind, due):
+    result = calculate_sale(dict(quantity=5, stated_total=650, paid=paid, payment="partial"))
+    assert result.status == "ready_for_review" and result.settlement == kind
+    assert result.received == Decimal(paid) and result.balance_due == Decimal(due)
+
+
+def test_total_from_both_explicit_parts_only():
+    result = calculate_sale(dict(quantity=5, paid=400, outstanding=250))
+    assert result.total_source == "paid_plus_outstanding" and result.proposed_total == 650
+    assert result.balance_due == 250
+    assert calculate_sale(dict(quantity=5, paid=400)).proposed_total is None
 
 
 def test_equivalent_representations_and_no_writes():

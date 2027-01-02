@@ -4,6 +4,7 @@ import { validAnswer } from '../understand/clarifications.js'
 import { canReview, problem, validCount } from './rules.js'
 
 const errors = {
+  invalid_receipt: 'The payment amounts don’t match. Check the total and how much you received.',
   ambiguous_activity_time: 'A date alone cannot show whether an activity came before this count. Use its exact time or count on another day.',
   stale_reconciliation: 'Stock has changed. Cancel this check and take a new count.',
   reserved_draft: 'Another check has reserved a draft. Remove it from this selection or release it there.',
@@ -15,7 +16,8 @@ const errors = {
   inactive_product: 'The product has changed. Check the registered product before counting again.',
   key_conflict: 'This request conflicts with an earlier check. Refresh and review before continuing.',
 }
-const initial = () => ({ step: 1, items: [], removed: [], count: '', text: '', busy: '', error: '', editor: null })
+const initial = () => ({ step: 1, items: [], removed: [], count: '', text: '', busy: '', error: '', editor: null,
+  replacement: null })
 const idsOf = items => items.map(item => item.draft.id)
 const sameIds = (a, b) => a.length === b.length && a.every(id => b.includes(id))
 const changed = () => Object.assign(new Error(), { code: 'changed_proposal' })
@@ -84,7 +86,7 @@ export function createCheck(business, api = reconcileApi) {
       const uncertain = !error.status || error.status >= 500
       if (state.intent && !uncertain) update({ intent: null })
       const message = errors[error.code] || (extract
-        ? state.source ? 'I couldn’t extract these activities. Retry the same message when the service is available.'
+        ? state.source ? 'I couldn’t read the result for your message. Please try again.'
           : uncertain ? 'I couldn’t verify whether the message was saved. Sending it again may duplicate it.'
             : 'I couldn’t save your message. Check the text and try again.'
         : state.intent ? 'The count may have been saved. Retry this same count to check.'
@@ -147,6 +149,10 @@ export function createCheck(business, api = reconcileApi) {
     input(changes) {
       if (!active) update(changes)
     },
+    editFailedMessage() {
+      if (!editable() || !state.source) return
+      update({ replacement: { text: state.text, source: state.source }, source: null, error: '' })
+    },
     start() {
       if (state.review || active) return
       return run('Checking registered product', async signal => {
@@ -173,6 +179,10 @@ export function createCheck(business, api = reconcileApi) {
     extract(locale) {
       if (!editable() || (!state.source && !state.text.trim())) return
       return run('Reading your explanation', async signal => {
+        // An unchanged edit is a retry, including after switching languages.
+        if (!state.source && state.replacement?.text.trim() === state.text.trim()) {
+          update({ source: state.replacement.source })
+        }
         if (!state.source) {
           const source = await api.createUtterance(state.text, locale, { signal })
           signal.throwIfAborted()
@@ -186,7 +196,7 @@ export function createCheck(business, api = reconcileApi) {
         const added = batch.drafts.filter(d => d.id && d.status === 'pending' &&
           d.utterance_id === batch.utterance_id && !known.includes(d.id))
           .map(draft => ({ draft, original: draft, batch, source: state.source }))
-        update({ items: [...state.items, ...added], text: '', source: null,
+        update({ items: [...state.items, ...added], text: '', source: null, replacement: null,
           notice: !added.length ? 'No new pending stock activities found. Try describing one activity at a time.'
             : batch.proposals.length ? 'Other suggested operations are separate and won’t be linked.' : 'Check the details before saving these explanations.' })
       })
@@ -195,12 +205,10 @@ export function createCheck(business, api = reconcileApi) {
       if (!editable()) return
       const item = state.items.find(i => i.draft.id === id)
       if (!item?.batch || item.draft.status !== 'pending') return
-      if (changes.event_type === 'partial') {
-        update({ items: state.items.map(i => i === item ? { ...i, partial: true } : i) })
-        return
-      }
+      const partial = changes.event_type === 'partial'
+      if (partial) changes = { received: null }
       if (item.partial || !Object.keys(changes).length || Object.entries(changes).some(([key, value]) =>
-        !validAnswer(key, value) && !(key === 'occurred_at' && value.includes('T') &&
+        !partial && !validAnswer(key, value) && !(key === 'occurred_at' && value.includes('T') &&
           Date.parse(value) <= Date.parse(state.review.observation.observed_at)))) {
         update({ error: 'Check the date, time and quantities. Activities must precede the count.' })
         return

@@ -4,6 +4,7 @@ import { HandCoins, LoaderCircle, Pencil, ReceiptText, ShoppingBag } from 'lucid
 import { activities, activityDates } from '../../features/understand/clarifications'
 import { reviewFields, reviewRows, validateChanges } from '../../features/understand/review'
 import BusinessEffects from './BusinessEffects'
+import { settlement } from '../../features/understand/payments'
 import Button from './Button'
 
 const badges = {
@@ -40,7 +41,9 @@ export function ReviewForm({ fields, products, onUpdate, onCancel, disabled }) {
           'aria-describedby': errors[name] ? name + '-error' : undefined,
           className: 'mt-1 min-h-12 w-full rounded-xl border border-ink/30 bg-canvas px-3 text-base',
           onChange: event => {
-            setDraft({ ...draft, [name]: event.target.value })
+            if (name === 'event_type' && event.target.value === 'partial') {
+              setDraft({ ...draft, received: '' })
+            } else setDraft({ ...draft, [name]: event.target.value })
             setErrors({ ...errors, [name]: null })
           },
         }
@@ -50,6 +53,7 @@ export function ReviewForm({ fields, products, onUpdate, onCancel, disabled }) {
             {options ? (
               <select {...control}>
                 {Object.entries(options).map(([key, value]) => <option key={key} value={key}>{name === 'product_id' ? value : t(value)}</option>)}
+                {name === 'event_type' && <option value="partial">{t('Partially paid')}</option>}
               </select>
             ) : <input {...control} inputMode={mode}
               type={name === 'occurred_at' && !fields.occurred_at?.includes('T') ? 'date' : 'text'}
@@ -95,7 +99,7 @@ export default function TransactionReviewCard({ draft, products, onUpdate, onCon
         <span className={`rounded-full p-2.5 ${color}`}><Icon aria-hidden="true" size={22} /></span>
         <div className="min-w-32 flex-1">
           <h2 ref={heading} tabIndex={-1} className="scroll-mt-12 text-lg">
-            {t(editing ? "Let's get the details right" : type === 'cash_sale' ? 'Cash sale' : activities[type])}
+            {t(editing ? "Let's get the details right" : settlement(fields)?.partial ? 'Partially paid' : type === 'cash_sale' ? 'Cash sale' : activities[type])}
           </h2>
         </div>
         <span className="rounded-full bg-highlight px-3 py-1 text-xs font-bold">{t("Not recorded yet")}</span>
@@ -119,7 +123,9 @@ export default function TransactionReviewCard({ draft, products, onUpdate, onCon
           <div className="flex flex-wrap gap-3">
             {policy.confirm && <Button onClick={onConfirm} disabled={disabled}>
               <span className="inline-flex min-w-30 items-center justify-center gap-1">
-                {confirming ? <><LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />{t("Confirming...")}</> : t(policy.inventory ? 'Confirm stock and sale' : retry ? 'Retry confirmation' : 'Confirm & record')}
+                {confirming ? <><LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />{t("Confirming...")}</> : t(settlement(fields)?.partial
+                  ? policy.inventory ? 'Confirm stock, sale and payment' : 'Confirm sale and payment'
+                  : policy.inventory ? 'Confirm stock and sale' : retry ? 'Retry confirmation' : 'Confirm & record')}
               </span>
             </Button>}
             <Button variant="secondary" disabled={disabled} onClick={() => changeMode(true)}>

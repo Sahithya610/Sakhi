@@ -1,4 +1,5 @@
 import { useTranslation } from '../../i18n/language'
+import { settlement } from '../../features/understand/payments'
 import { Banknote, Clock, PackageMinus, PackagePlus, HandCoins } from 'lucide-react'
 
 function Tile({ icon: Icon, label, value, color }) {
@@ -17,6 +18,7 @@ function Tile({ icon: Icon, label, value, color }) {
 export default function BusinessEffects({ fields, products, reveal }) {
   const t = useTranslation()
   const { amount, quantity, event_type: type } = fields
+  const payment = settlement(fields)
   const increase = ['opening_stock', 'production'].includes(type)
   const decrease = ['gift', 'damage', 'cash_sale', 'credit_sale'].includes(type)
   const unit = products.find(item => item.id === fields.product_id)?.unit
@@ -32,8 +34,9 @@ export default function BusinessEffects({ fields, products, reveal }) {
         {amount != null && ['cash_sale', 'credit_repayment', 'expense'].includes(type) &&
           <Tile icon={Banknote} color={type === 'expense' ? 'bg-accent' : 'bg-support'}
             label={t(type === 'expense' ? 'Cash paid' : 'Cash received')} value={'₹' + amount} />}
+        {payment?.partial && <Tile icon={Banknote} color="bg-support" label={t('Cash received')} value={'₹' + fields.received} />}
         {amount != null && type === 'credit_sale' &&
-          <Tile icon={Clock} color="bg-highlight" label={t("Udhaar increase")} value={'₹' + amount} />}
+          <Tile icon={Clock} color="bg-highlight" label={t("Udhaar increase")} value={'₹' + (payment?.due ?? amount)} />}
         {amount != null && type === 'credit_repayment' &&
           <Tile icon={HandCoins} color="bg-highlight" label={t("Udhaar reduction")} value={'₹' + amount} />}
       </div>

@@ -17,7 +17,7 @@ EventType = Literal[
 DraftStatus = Literal["pending", "confirmed", "rejected"]
 FieldName = Literal[
     "event_type", "occurred_at", "product_id", "quantity", "amount",
-    "order_id", "related_event_id", "reverses_id",
+    "order_id", "related_event_id", "reverses_id", "received",
 ]
 
 
@@ -27,6 +27,7 @@ class DraftFields(Contract):
     product_id: UUID | None = None
     quantity: Quantity | None = None
     amount: Money | None = None
+    received: Money | None = None
     order_id: UUID | None = None
     related_event_id: UUID | None = None
     reverses_id: UUID | None = None
@@ -116,6 +117,7 @@ class EventFields(DraftFields):
 
 class DraftConfirm(Action):
     fields: EventFields
+    revision: int | None = Field(default=None, ge=0, strict=True)
     stock_review_id: UUID | None = None
 
 

@@ -120,6 +120,24 @@ test('rendered screens use the selected language without translating business or
       })
       assert.ok(options.includes('Home') && options.includes(t('Paid in full')))
       const understand = await render('pages/Understand')
+      for (const phrase of ['I sold something today', 'I spent money on my business',
+        'Someone paid me today', 'I want to add stock']) {
+        assert.ok(understand.includes(t(phrase)), phrase)
+      }
+      assert.ok(understand.includes('aria-label="' + t('Send message') + '"'))
+      assert.ok(understand.includes('>' + t('Send message') + '</span>'))
+      const review = { discrepancy: reading('5'), explained_discrepancy: reading('5'),
+        unresolved_discrepancy: reading('0'), expected_stock: reading('2'),
+        observation: { quantity: '7' }, draft_ids: ['d'], confirmation_status: 'pending' }
+      const state = { review, product, items: [{}], text: '5 jars', removed: [] }
+      const difference = await render('features/reconcile/Stock', { state }, 'Difference')
+      assert.ok(difference.includes('0 ' + t('of') + ' 5 jars'))
+      for (const source of [null, { id: 'u' }]) {
+        const composer = await render('features/reconcile/Explanations', {
+          state: { ...state, source, items: [], review: { ...review, draft_ids: [] } }, check: {},
+        })
+        assert.ok(composer.includes(t(source ? 'Try again' : 'Send message')))
+      }
       const home = await render('pages/Home')
       assert.equal(understand.includes(t('Tap to talk to SAKHI')), true)
       assert.equal(understand.includes(t('Speak instead of typing')), true)
@@ -129,6 +147,20 @@ test('rendered screens use the selected language without translating business or
       })
       assert.doesNotMatch(clarification, /raw_conflict|raw_question|Original questions/)
       assert.ok(clarification.includes(t('Continue')))
+      const fields = { event_type: 'credit_sale', amount: '650.00', received: '400.00',
+        product_id: product.id, quantity: '5', occurred_at: '2025-01-01' }
+      const draft = { fields, status: 'pending', corrections: [], id: 'sale' }
+      const batch = { drafts: [draft], original_sales: {}, proposals: [], clarifications: [] }
+      const card = await render('features/understand/DraftReview', {
+        messages: [{ id: 1, batch }], catalog: { products: [{ ...product, is_active: true }] },
+      })
+      for (const key of ['Partially paid', 'Actual amount received (₹)', 'Still owed (₹)', 'Confirm sale and payment']) {
+        assert.ok(card.includes(t(key)), key)
+      }
+      assert.ok(card.includes('₹400.00') && card.includes('₹250.00'))
+      const receipt = await render('features/understand/Clarification', { question: { field: 'received', draft } })
+      assert.ok(receipt.includes(t('Actual amount received (₹)')))
+      if (locale !== 'en-IN') assert.notEqual(t('How much money did you actually receive?'), 'How much money did you actually receive?')
       const voice = await render('features/voice/VoiceInput')
       assert.ok(voice.includes(t('Type instead')))
       assert.ok(voice.includes(t('Start recording')))

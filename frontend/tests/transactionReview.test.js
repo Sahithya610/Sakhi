@@ -12,6 +12,8 @@ import { reviewPolicy, reviewRows, selectedDraft, validateChanges } from '../src
 import { reviewNarration } from '../src/features/understand/readBack.js'
 import { transcriptState } from '../src/features/understand/transcript.js'
 import { translate } from '../src/i18n/translate.js'
+import { settlement } from '../src/features/understand/payments.js'
+import { describe } from '../src/features/business/format.js'
 
 const products = [{ id: 'p', name: 'Pickle', unit: 'Jars', is_active: true }]
 const fields = {
@@ -206,6 +208,32 @@ test('review and success cards keep server fields and effects but hide evidence'
   assert.doesNotMatch(html, /demo transaction/i)
 })
 
+test('receipt edits validate paise exactly, including beyond safe integer range', () => {
+  const sale = { ...fields, event_type: 'credit_sale', received: '1234567890123456.77' }
+  assert.equal(settlement(sale).due, '0.01')
+  assert.equal(settlement({ ...sale, received: '0' }).partial, false)
+  assert.equal(settlement({ ...sale, received: sale.amount }).type, 'cash_sale')
+  for (const received of ['-1', '0.001', '1234567890123456.79']) {
+    assert.ok(validateChanges(sale, { received }, products).errors.received)
+  }
+  assert.equal(describe(sale, []).title, 'Partially paid')
+})
+
+test('one joint approval carries the receipt, stock proposal and revision', async t => {
+  const sale = { ...fields, event_type: 'credit_sale', amount: '650.00', received: '400.00' }
+  const item = { ...draft, fields: sale, corrections: [{ received: '400.00' }] }
+  const inventory = { d: { kind: 'opening_stock', review_id: 'stock', counted: '10', increase: '10', remaining: '4.875' } }
+  const initial = { ...batch, drafts: [item], inventory }
+  const { calls, act, last } = await start(t, [{ ...event, ...sale }, summary], initial)
+  assert.ok(reviewRows(sale, products).some(([, value]) => value === '250.00'))
+  await act('confirm')
+  assert.equal(calls[2].body.revision, 1)
+  assert.equal(calls[2].body.stock_review_id, 'stock')
+  assert.deepEqual(calls[2].body.fields, sale)
+  assert.deepEqual(calls.slice(2).map(c => c.path), ['/drafts/d/confirm', '/summary'])
+  assert.equal(last().event.received, '400.00')
+})
+
 test('unknown, zero, precision and calendar validation remain distinct', () => {
   const allow = amount => reviewPolicy(batch, { ...draft, fields: { ...fields, amount } }, null, products).confirm
   assert.equal(allow(null), false)
@@ -333,6 +361,29 @@ test('confirmation replaces the shared Home balance even after a failed refresh'
   await session.retrySummary()
   assert.deepEqual(await business.summary(), summary)
   assert.deepEqual(calls.slice(5).map(c => c.path), ['/drafts/d/confirm', '/summary', '/summary'])
+})
+
+test('My Business reads both confirmed entries and fresh balances after joint approval', async t => {
+  const business = createBusinessData({ user_id: 'owner' })
+  const inventory = { d: { product: 'Pickle', unit: 'Jars', recorded: '0', version: 0,
+    kind: 'opening_stock', review_id: 'joint', counted: '7.125', increase: '7.125', remaining: '2' } }
+  const opening = { ...event, id: 'opening', draft_id: 'other', event_type: 'opening_stock',
+    quantity: '7.125', amount: null }
+  const page = events => ({ business_id: 'b', offset: 0, limit: 5, total_events: events.length,
+    products, confirmed_activity: {}, events })
+  const { act, calls } = await start(t, [
+    { id: 'b', owner_id: 'owner', name: 'Kitchen', opening_cash: null },
+    [{ ...products[0], business_id: 'b' }],
+    { ...summary, recorded_inventory: { state: 'confirmed', value: '0' } },
+    page([]), event, summary, page([opening, event]),
+  ], { ...batch, inventory }, { business })
+  const diary = () => business.readRecords('b', { size: 5 }, new AbortController().signal)
+  assert.equal((await business.summary()).recorded_inventory.value, '0')
+  assert.equal((await diary()).total_events, 0)
+  await act('confirm')
+  assert.deepEqual(await business.summary(), summary)
+  assert.deepEqual((await diary()).events.map(item => item.event_type), ['cash_sale', 'opening_stock'])
+  assert.deepEqual(calls.slice(-3).map(call => call.path), ['/drafts/d/confirm', '/summary', '/records'])
 })
 
 test('summary failure keeps confirmed event and retry reads only balances', async t => {

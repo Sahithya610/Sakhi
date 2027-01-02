@@ -15,7 +15,7 @@ function replaceDraft(batch, draft) {
 function recorded(batch, draft, event) {
   if (!event?.id || event.draft_id !== draft.id || event.business_id !== draft.business_id ||
       event.reconciliation_id != null || event.event_type !== draft.fields.event_type ||
-      !event.occurred_at || ['amount', 'product_id', 'quantity'].some(key => event[key] !== draft.fields[key])) {
+      !event.occurred_at || ['amount', 'product_id', 'quantity', 'received'].some(key => event[key] !== draft.fields[key])) {
     throw new Error('Unverified event')
   }
   return { batch: replaceDraft(batch, { ...draft, status: 'confirmed' }), event }
@@ -26,7 +26,9 @@ function recorded(batch, draft, event) {
 export async function performReview(action, batch, draft, options) {
   const { id } = draft
   if (action.kind === 'confirm') {
-    const event = await confirmDraft(id, action.intent.fields, action.intent.key, { ...options, stockReviewId: action.intent.stockReviewId })
+    const event = await confirmDraft(id, action.intent.fields, action.intent.key, {
+      ...options, stockReviewId: action.intent.stockReviewId, revision: action.intent.revision,
+    })
     return recorded(batch, draft, event)
   }
   if (action.kind === 'reject') {
@@ -54,11 +56,19 @@ export async function performReview(action, batch, draft, options) {
   }
   if (current.status === 'confirmed') return recorded(fresh, current, await getRecordedEvent(id, options))
   if (current.status === 'rejected') return { batch: fresh, rejected: true }
-  const retry = action.intent && action.intent.stockReviewId === fresh.inventory?.[id]?.review_id && sameFields(current.fields, action.intent.fields)
+  const retry = action.intent && action.intent.stockReviewId === fresh.inventory?.[id]?.review_id &&
+    (action.intent.revision == null || action.intent.revision === current.corrections?.length) &&
+    sameFields(current.fields, action.intent.fields)
   return { batch: fresh, retry: retry ? action.intent : undefined }
 }
 
 export function reviewFailure(error, action) {
+  if (error.code === 'invalid_receipt') {
+    return { error: 'The payment amounts don’t match. Check the total and how much you received.' }
+  }
+  if (error.code === 'opening_exists') {
+    return { error: 'Stock is already recorded. Use Reconcile to check the total, or record new production.' }
+  }
   if (action.kind === 'confirm' && error.status === 409 && error.code === 'insufficient_stock') {
     // The ledger rejected this write. Keep the review editable and require
     // a fresh, explicit confirmation after correcting the quantity or stock.

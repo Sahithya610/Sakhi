@@ -1,3 +1,5 @@
+import { settlement } from '../understand/payments.js'
+
 const grouping = new Intl.NumberFormat('en-IN')
 
 export const categories = {
@@ -25,6 +27,12 @@ export function describe(event, products, t = text => text) {
   const stock = formatDecimal(event.quantity) + (product ? ' ' + product.unit : '')
   const money = formatDecimal(event.amount, true)
   const cash = '+' + money + ' ' + t('cash')
+  const payment = settlement(event)
+  if (payment?.partial) return {
+    title: 'Partially paid', product: product?.name,
+    lines: [t('Total amount (₹)') + ' ' + formatDecimal(event.amount), t('Cash received') + ' ' + formatDecimal(event.received, true),
+      t('Still owed (₹)') + ' ' + formatDecimal(payment.due), '−' + stock],
+  }
   const effects = {
     stock_adjustment: ['Inventory adjustment', '+' + stock],
     opening_stock: ['Opening stock', '+' + stock],

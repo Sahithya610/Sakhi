@@ -540,9 +540,16 @@ def test_kannada_financial_field_recovery(case_id, wrong_fields):
     actual, = result.activities
     assert actual.evidence == case["input"]
     if case_id == "kn_en_partial":
-        assert calculate_sale(dict(quantity=actual.quantity, stated_total=actual.stated_total,
-                                   paid=actual.paid, outstanding=actual.outstanding,
-                                   payment=actual.payment)).unsupported_partial
+        sale = calculate_sale(dict(
+            quantity=actual.quantity, unit_price=actual.unit_price, stated_total=actual.stated_total,
+            paid=actual.paid, outstanding=actual.outstanding, payment=actual.payment,
+        ))
+        assert sale.status == "ready_for_review"
+        assert sale.settlement == "partial"
+        assert sale.proposed_total == Decimal("200.00")
+        assert sale.received == Decimal("80.00")
+        assert sale.balance_due == Decimal("120.00")
+        assert sale.unsupported_partial is False
 
 
 @pytest.mark.parametrize("phrase,amount", [

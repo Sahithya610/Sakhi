@@ -31,7 +31,10 @@ class SaleCalculation(Contract):
     derived_total: Money | None = None
     rounded: bool = False
     proposed_total: Money | None = None
-    total_source: Literal["stated", "quantity_times_unit_price"] | None = None
+    total_source: Literal["stated", "quantity_times_unit_price", "paid_plus_outstanding"] | None = None
+    received: Money | None = None
+    balance_due: Money | None = None
+    settlement: Literal["cash", "credit", "partial"] | None = None
     missing_fields: list[str] = Field(default_factory=list)
     contradictions: list[str] = Field(default_factory=list)
     invalid_fields: list[str] = Field(default_factory=list)
@@ -39,7 +42,7 @@ class SaleCalculation(Contract):
 
 
 def _payment_checks(sale: SaleInput, total: Decimal | None, conflicts: list[str]) -> bool:
-    """Check only supplied evidence. Never infer a full payment classification."""
+    """Validate supplied amounts and signal when a receipt must be clarified."""
     paid, due = sale.paid, sale.outstanding
     split = sale.payment == "partial"
     if paid is not None and due is not None:
@@ -56,10 +59,8 @@ def _payment_checks(sale: SaleInput, total: Decimal | None, conflicts: list[str]
                 conflicts.append(f"{name} exceeds the total")
             if 0 < value < total:
                 split = True
-        if sale.payment == "partial" and (value == 0 or value == total):
-            conflicts.append(f"Partial payment requires a positive {name} below the total")
 
-    if sale.payment == "partial" and total == 0:
+    if sale.payment == "partial" and total == 0 and paid is None:
         conflicts.append("A zero total cannot be split")
     if sale.payment == "cash":
         if due is not None and due != 0:
@@ -75,7 +76,7 @@ def _payment_checks(sale: SaleInput, total: Decimal | None, conflicts: list[str]
 
 
 def calculate_sale(payload: SaleInput | Mapping[str, object]) -> SaleCalculation:
-    """Validate extracted facts and propose a total only for a consistent full sale."""
+    """Validate explicit evidence and compute a reviewable settlement in Decimal."""
     raw = payload.model_dump(exclude_unset=True) if isinstance(payload, SaleInput) else dict(payload)
     fields = [name for name in SaleInput.model_fields if name in raw]
     with localcontext() as ctx:
@@ -104,36 +105,54 @@ def calculate_sale(payload: SaleInput | Mapping[str, object]) -> SaleCalculation
 
         conflicts = []
         total = sale.stated_total if sale.stated_total is not None else derived
+        if total is None and sale.unit_price is None and sale.paid is not None and sale.outstanding is not None:
+            try:
+                total = MONEY.validate_python(sale.paid + sale.outstanding)
+            except ValidationError:
+                return SaleCalculation(status="invalid_values", supplied=sale, supplied_fields=fields,
+                                       invalid_fields=["derived_total"])
         if sale.stated_total is not None and derived is not None and sale.stated_total != derived:
             conflicts.append("Stated total differs from quantity times unit price rounded to paise")
         missing = []
         if sale.quantity is None:
             missing.append("quantity")
-        if sale.stated_total is None and sale.unit_price is None:
+        if total is None and sale.unit_price is None:
             missing.append("unit_price")
-        if sale.payment in (None, "unknown"):
-            missing.append("payment")
-
         partial = _payment_checks(sale, total, conflicts)
+        if sale.paid is None:
+            if partial:
+                missing.append("received")
+            elif sale.payment in (None, "unknown"):
+                missing.append("payment")
+        settlement = None
+        received = sale.paid
+        if total is not None and not conflicts:
+            if received is None and sale.payment in ("cash", "credit"):
+                received = total if sale.payment == "cash" else Decimal(0)
+            if received is not None:
+                settlement = ("cash" if received == total else "credit" if not received else "partial")
+                if total == 0 and sale.payment == "credit":
+                    settlement = "credit"
         status: Status
         if conflicts:
             status = "contradictory_information"
-        elif partial:
-            status = "unsupported_payment"
         elif missing:
             status = "missing_information"
         else:
             status = "ready_for_review"
 
-        source: Literal["stated", "quantity_times_unit_price"] | None = None
+        source = None
         if sale.stated_total is not None:
             source = "stated"
         elif derived is not None:
             source = "quantity_times_unit_price"
+        elif total is not None:
+            source = "paid_plus_outstanding"
         return SaleCalculation(
             status=status, supplied=sale, supplied_fields=fields, exact_product=exact,
             derived_total=derived, rounded=exact is not None and exact != derived,
             proposed_total=total if status == "ready_for_review" else None,
             total_source=source, missing_fields=missing, contradictions=conflicts,
-            unsupported_partial=partial,
+            settlement=settlement, received=received,
+            balance_due=total - received if settlement else None,
         )

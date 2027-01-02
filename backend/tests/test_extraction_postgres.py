@@ -164,11 +164,10 @@ def test_partial_cannot_be_relabelled(founder):
     _, _, ledger = founder
     post(ledger, "opening_stock", quantity=20)
     draft, = submit(ledger, source(ledger), {**SALE, "payment": "partial", "paid": 100}).drafts
-    assert draft.fields.event_type is None
-    patched = ledger.correct(draft.id, DraftUpdate(event_type="cash_sale", amount=1560))
+    assert draft.fields.event_type == "credit_sale" and draft.fields.received == 100
     with pytest.raises(LedgerError) as error:
-        confirm(ledger, patched)
-    assert error.value.code == "unsupported_settlement" and len(ledger.events()) == 1
+        ledger.correct(draft.id, DraftUpdate(event_type="cash_sale", amount=1560))
+    assert error.value.code == "invalid_receipt" and len(ledger.events()) == 1
 
 
 def test_proposals_only_and_atomic_rollback(founder):
@@ -189,6 +188,60 @@ def test_proposals_only_and_atomic_rollback(founder):
     with ledger.db.begin():
         assert ledger.db.scalar(select(func.count()).select_from(EventDraft).filter_by(utterance_id=item.id)) == 0
     assert not ledger.events()
+
+
+@pytest.mark.parametrize("paid,kind,cash,due", [(0, "credit_sale", 0, 650), (650, "cash_sale", 650, 0)])
+def test_receipt_boundaries_post_one_event(founder, paid, kind, cash, due):
+    _, _, ledger = founder
+    post(ledger, "production", quantity=10)
+    sale = dict(JARS, intent="sale", payment="partial", quantity=5, stated_total=650, paid=paid)
+    draft, = submit(ledger, source(ledger), sale).drafts
+    body = DraftConfirm(idempotency_key="boundary", revision=0, fields=draft.fields.model_dump())
+    assert ledger.confirm(draft.id, body).event_type == kind
+    assert len(ledger.events()) == 2
+    summary = ledger.summary()
+    assert summary.net_cash_movement.value == cash and summary.outstanding_receivables.value == due
+    assert summary.recorded_inventory.value == 5
+
+
+def test_partial_reconciliation_requires_saved_current_receipt(founder):
+    _, _, ledger = founder
+    post(ledger, "production", quantity=10)
+    sale = dict(JARS, intent="sale", payment="partial", quantity=5, stated_total=650, paid=400)
+    draft, = submit(ledger, source(ledger), sale).drafts
+    review = ReconciliationService(ledger.db, ledger.owner_id)
+    row = review.observe(count(review, 5))
+    ids = [draft.id]
+    review.propose(row.id, ids)
+    ledger.correct(draft.id, DraftUpdate(received=425))
+    with pytest.raises(LedgerError) as error:
+        review.confirm_review(row.id, request_for(ids))
+    assert error.value.code == "changed_proposal"
+    review.propose(row.id, ids)
+    result = review.confirm_review(row.id, request_for(ids))
+    assert len(result.event_ids) == 2
+    assert review.confirm_review(row.id, request_for(ids)).event_ids == result.event_ids
+    assert ledger.summary().outstanding_receivables.value == 225
+
+
+def test_concurrent_partial_confirmation_is_idempotent(founder, writers):
+    _, _, ledger = founder
+    post(ledger, "production", quantity=10)
+    sale = dict(JARS, intent="sale", quantity=5, paid=400, outstanding=250)
+    draft, = submit(ledger, source(ledger), sale).drafts
+    approval = DraftConfirm(idempotency_key="same-payment", revision=0, fields=draft.fields.model_dump())
+    barrier = Barrier(2, timeout=10)
+
+    def worker():
+        with writers() as db:
+            barrier.wait()
+            return LedgerService(db, ledger.owner_id).confirm(draft.id, approval).id
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(worker) for _ in range(2)]
+        assert futures[0].result() == futures[1].result()
+    assert len(ledger.events()) == 3
+    assert ledger.summary().net_cash_movement.value == 400
 
 
 def test_parallel_retries(founder, writers):

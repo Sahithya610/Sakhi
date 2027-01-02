@@ -2,10 +2,39 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as settle } from 'node:timers/promises'
 import { createConversation } from '../src/features/understand/conversation.js'
+import { translate } from '../src/i18n/translate.js'
+import { nextQuestion } from '../src/features/understand/clarifications.js'
+import { questionText } from '../src/features/understand/questionText.js'
 import { createTurns, pausesVoice } from '../src/features/voice/turns.js'
 import { setApiSession, watchSessionIssues } from '../src/services/api.js'
 
 const receipt = { id: 'one' }
+
+for (const locale of ['en-IN', 'te-IN', 'hi-IN', 'kn-IN']) {
+  test('spoken stock starter asks for origin before any write in ' + locale, async t => {
+    const { session, calls, last } = setup(t, receipt, batch)
+    const phrase = translate(locale, 'I want to add stock')
+    assert.ok(session.submit(phrase + '.', locale, false, true))
+    assert.equal(last().stockChoice, true)
+    assert.equal(pausesVoice(last()), false)
+    assert.equal(calls.length, 0)
+    const choice = translate(locale, 'I made more stock')
+    assert.ok(session.submit(choice, locale))
+    await settle()
+    assert.equal(JSON.parse(calls[0].body).original_text, choice)
+    assert.equal(calls.length, 2)
+  })
+
+  test('unit question preserves the registered name and unit in ' + locale, () => {
+    const draft = { id: 'd', status: 'pending', fields: { event_type: 'production' },
+      missing_fields: ['product_id', 'quantity'],
+      extracted_product_name: 'Mango Pickle' }
+    const help = { draft_id: 'd', suggested_product_name: 'Mango Pickle', suggested_unit: 'kg' }
+    const prompt = questionText(nextQuestion({ ...batch, drafts: [draft], clarifications: [help] }), locale)
+    assert.ok(prompt.includes('Mango Pickle') && prompt.includes('kg'))
+    assert.equal(prompt.includes('convert'), locale === 'en-IN')
+  })
+}
 const batch = {
   utterance_id: 'one', language: 'te-IN', status: 'clarification_required',
   drafts: [{ id: 'a', provenance: { amount: { state: 'unknown' } } }, { id: 'b' }],

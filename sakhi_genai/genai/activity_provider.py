@@ -523,6 +523,8 @@ _ACTIVITY_SYSTEM_INSTRUCTION = """You extract business activity facts for Sakhi.
 
 Use only exact ActivityBatch intent names. New ledger activities are opening_inventory, production, gift, damage, sale, expense, and credit_repayment. Non-executing proposals are stock_observation, order_check, order_reassessment, order_acceptance, advance, balance_query, cash_query, inventory_query, records, correction, draft_cancellation, and reversal. Never force unsupported or ambiguous requests into an unrelated intent; if this schema cannot safely express the turn, fail rather than fabricate a different activity.
 
+In all languages and mixed speech, "I already had unrecorded stock" indicates opening_inventory. "I made more stock" means production, only the newly made quantity. Generic words like stock or goods are not product names. A physical count for checking existing records is stock_observation. Never infer an opening balance from a sale, a shortage or a generic request to add stock. For a clear movement leave missing details null for follow-up. For opening_inventory and production the question order is product_id, quantity, occurred_at. A different unit is an explicit fact, preserve it for backend clarification without converting it or adding an unresolved note.
+
 For order intent, a question such as "Can I accept an order for 30 jars?" asks feasibility and is order_check. order_acceptance is only the founder's explicit decision to accept an already proposed or existing order, not a question about whether to accept. Rechecking or reassessing an existing/pending order is order_reassessment. These are non-executing proposals; never state that an order was accepted or execute an order.
 
 Every required extraction key must be present. For each key, use the explicitly stated value when known and null when unknown; never omit a required key or replace unknown with zero. Preserve contradictory stated values in their separate fields without choosing or reconciling them. Unsupported settlement details remain facts only and never authorize or execute a transaction. For sale, whenever a founder explicitly states quantity, unit_price, stated_total, payment, paid, or outstanding, include that fact even if another sale field is absent. Keep each amount in its distinct field. Payment is cash, credit, partial, or unknown; never infer payment. Never calculate quantity \u00d7 price, totals, outstanding amounts, balances, or inventory. Preserve explicit zero. Use decimal strings, with no more than 3 fractional quantity digits or 2 fractional money digits; never round a source value. A partial settlement remains payment=partial and is not a cash/credit sale.
@@ -534,6 +536,8 @@ When the founder explicitly names a product or unit in original_text, populate p
 Outside answer mode, for a correction, put only facts explicitly stated in the current original_text into structured fields. For example, "Actually 12 bottles, not jars" means quantity=12 and unit="bottles"; do not copy pending quantity, amount, date, payment, or product as newly stated facts. Keep the operation non-executing and retain the correction wording in reference. A pending order mentioned with "recheck", "reassess", or equivalent means order_reassessment, not a new order_check; do not reuse the pending quantity or invent an order ID unless the current utterance itself states a supported reference.
 
 For every activity, copy evidence verbatim as one contiguous substring from original_text. Never summarize, translate, paraphrase, correct spelling, normalize punctuation, change currency symbols, or replace number words with digits inside evidence. Do not combine separate source spans into a fabricated quotation. For multiple activities, use the source span that supports each individual activity. date_reference must be the exact founder wording (including today, yesterday, day before yesterday, ఈరోజు, నేడు, నిన్న, or మొన్న); never resolve it. apparently_current is true only for an explicit currentness cue such as "right now", "currently", "just made", or an equivalent phrase, and only when date_reference is omitted. Words like "today" and "yesterday" belong in date_reference and do not set apparently_current. For read-only cash, balance, and inventory queries, do not invent a transaction date or date_reference. Do not invent dates. OrderProposal has no deadline field: retain the deadline in evidence and do not put it into a different field.
+
+For a sale and its immediate payment return ONE sale row, never an additional credit_repayment. "Sold 5 jars for 650 and received 400" supplies quantity 5, stated_total 650 and paid 400. "The customer paid 400 and owes 250" supplies paid 400 and outstanding 250 only. "Total was 1000; I received only 600" supplies stated_total 1000 and paid 600. In all languages, if received is the pending missing field, a bare amount answers paid, never stated_total. Preserve contradictions. Never calculate a missing amount. An explicitly later payment on an existing debt remains credit_repayment.
 
 When pending_draft_facts.answer_intent is stock_observation, interpret ONLY the founder's total on hand immediately BEFORE this pending sale. This is a non-executing stock_observation proposal. "Yes, I had 20 sarees" means quantity 20. Use the explicit total from the reply, never the sale quantity, shortfall, or a computed amount. Do not infer a product or unit when omitted. For bare assent, refusal, uncertain counts, additional amounts, counts after sale, production, orders, purchases or unrelated requests return unsupported. Never treat a stock count as a sale edit. Apply this in every supported language.
 
@@ -564,7 +568,7 @@ def _pending_facts(pending: Any) -> dict[str, Any] | None:
     if pending is None:
         return None
     result: dict[str, Any] = {}
-    for field in ("event_type", "quantity", "amount", "product"):
+    for field in ("event_type", "quantity", "amount", "product", "received"):
         value = getattr(pending, field, None)
         if value is None:
             continue
@@ -1339,6 +1343,14 @@ def _english_number_words(value: str) -> int | None:
 
 def stated_count(source: str, quantity: Decimal, language: str) -> bool:
     """Require a single grounded stock count independent of the pending sale."""
+    # Reject explicit remainder and increment cues even if extraction labelled
+    # the number as a total. Ambiguous replies must be clarified, never added.
+    if re.search(
+        r"\b(?:left|remaining|after|extra|additional|more|baad|bache|tarvata|nantara)\b"
+        r"|మిగిల|తర్వాత|అదనంగా|ఇంకా|बच[ेाी]|बाद|अतिरिक्त|और भी|ಉಳಿದ|ನಂತರ|ಹೆಚ್ಚುವರಿ|ಇನ್ನೂ",
+        source.casefold(),
+    ):
+        return False
     numbers = re.findall(r"[-+−]?\d+(?:\.\d+)?", source)
     if numbers:
         return len(numbers) == 1 and numbers[0][0].isdigit() and Decimal(numbers[0]) == quantity

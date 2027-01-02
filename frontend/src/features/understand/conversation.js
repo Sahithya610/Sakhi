@@ -1,10 +1,14 @@
 import { createUtterance, getDraft, getSummary, patchDraft, understandUtterance } from '../../services/understand.js'
 import { reviewPolicy, sameFields, selectedDraft, validateChanges } from './review.js'
 import { performReview, reviewFailure } from './reviewActions.js'
-import { nextQuestion, partialNotice, validAnswer } from './clarifications.js'
+import { nextQuestion, validAnswer } from './clarifications.js'
 import { activityStatus } from './activities.js'
 import { canAnswerQuestion, contextualSpeech, spokenValue } from './spokenAnswer.js'
 import { blocksReplacement } from './transcript.js'
+import { translate } from '../../i18n/translate.js'
+
+export const stockStarter = 'I want to add stock'
+export const stockChoices = ['I already had unrecorded stock', 'I made more stock']
 
 const replies = {
   clarification_required: 'I need a little more information. This activity hasn’t been recorded.',
@@ -197,6 +201,13 @@ export function createConversation(publish, { reconciliation = false, business }
         state.review?.reserved || state.correction?.refresh || state.correction?.partial) return false
     const policy = reviewPolicy(last.batch, draft, state.correction)
     if (policy.separate || policy.replace) return false
+    if (last.question?.field === 'received') {
+      const value = spokenValue(last.question, text)
+      if (value !== null) {
+        answer(draft.id, 'received', value, text)
+        return true
+      }
+    }
     if (last.question?.field === 'stock_count') {
       const reply = text.trim().toLowerCase().replace(/[.!।]$/u, '')
       const yes = ['yes', 'అవును', 'avunu', 'हाँ', 'हां', 'haan', 'ಹೌದು', 'howdu', 'houdu'].includes(reply)
@@ -222,16 +233,13 @@ export function createConversation(publish, { reconciliation = false, business }
     if (!ready() || selectedDraft(messages.at(-1))?.id !== draftId) return
     if (!natural && !refresh && (!field || question?.field !== field || question.draft.id !== draftId)) return
     if (Boolean(correction?.refresh) !== refresh) return
-    if (field === 'event_type' && value === 'partial') {
-      report(draftId, { partial: true, error: partialNotice })
-      return
-    }
-    if (correction?.partial || state.review?.reserved || (!refresh && !natural && !validAnswer(field, value))) return
+    const partial = field === 'event_type' && value === 'partial'
+    if (state.review?.reserved || (!refresh && !natural && !partial && !validAnswer(field, value))) return
 
     current = new AbortController()
     const { signal } = current
     let updated = correction?.updated
-    const changes = { [field]: value }
+    const changes = partial ? { received: null } : { [field]: value }
     update({ ...state, phase: 'applying', correction: undefined })
     try {
       if (!refresh && !natural) {
@@ -266,7 +274,7 @@ export function createConversation(publish, { reconciliation = false, business }
       }
       const reply = responseMessage(batch, utteranceId, selectedId)
       if (refresh && !updated && reply.question?.draft?.id === draftId &&
-          reply.question.field === field && ['quantity', 'amount', 'occurred_at'].includes(field)) {
+          reply.question.field === field && ['quantity', 'amount', 'received', 'occurred_at'].includes(field)) {
         reply.question.previousValue = correction.value
       }
       const history = updated
@@ -293,7 +301,8 @@ export function createConversation(publish, { reconciliation = false, business }
         422: 'That answer wasn’t accepted. Please check it and try again.',
         429: 'Please wait before trying again.',
       }
-      const message = natural && previous.inventory?.[draftId] && error.status === 422
+      const message = error.code === 'invalid_receipt' ? 'The payment amounts don’t match. Check the total and how much you received.'
+        : natural && previous.inventory?.[draftId] && error.status === 422
         ? 'Please give the total before the sale, including recorded stock. If the sale quantity is wrong, edit it.'
         : updated ? 'Your answer was saved. I couldn’t refresh the review.'
         : feedback[error.status] ?? 'I couldn’t check your change. Please check again.'
@@ -328,8 +337,9 @@ export function createConversation(publish, { reconciliation = false, business }
     if (kind === 'confirm' && policy.confirm) {
       const previous = review?.intent
       const stockReviewId = policy.inventory?.review_id
-      action.intent = previous && previous.stockReviewId === stockReviewId && sameFields(previous.fields, draft.fields) ? previous : {
-        stockReviewId,
+      const revision = draft.fields.received != null ? draft.corrections.length : undefined
+      action.intent = previous && previous.revision === revision && previous.stockReviewId === stockReviewId && sameFields(previous.fields, draft.fields) ? previous : {
+        stockReviewId, revision,
         key: crypto.randomUUID(), fields: Object.freeze({ ...draft.fields }),
       }
     } else if (kind === 'edit' && policy.edit) {
@@ -424,6 +434,16 @@ export function createConversation(publish, { reconciliation = false, business }
           (state.phase === 'submission-uncertain' && !acceptRisk)) return false
       const user = { id: state.messages.length, role: 'user', text, ...(spoken && { spoken }) }
       savedAnswers.clear()
+      const phrase = text.trim().toLowerCase().replace(/[.!?।]+$/u, '').trim()
+      if (!reconciliation && [stockStarter, translate(language, stockStarter), 'Add stock', 'స్టాక్ జోడించాలి',
+        'स्टॉक जोड़ना है', 'ಸ್ಟಾಕ್ ಸೇರಿಸಬೇಕು'].some(
+        value => value.toLowerCase() === phrase)) {
+        update({ phase: 'received', messages: [...state.messages, user, {
+          id: user.id + 1, role: 'assistant', stockChoice: true,
+          text: 'Was this stock you already had but never recorded, or did you make more? Tell me the product, quantity, unit and date.',
+        }] })
+        return true
+      }
       run([...state.messages, user], text, language)
       return true
     },

@@ -43,11 +43,11 @@ def test_localized_adapter_review(locale, unit, today, ambiguous, ask, payment):
         result, origins = prepare_batch(activities, SOURCE, [PRODUCT], "UTC")
         fields = result.drafts[0].fields
         assert fields.quantity == 2
-        assert fields.amount == (Decimal("2469135.78") if settlement in ("credit", "unknown") else None)
+        assert fields.amount == Decimal("2469135.78")
         assert origins[0]["activity"]["evidence"] == row["evidence"]
         draft = DraftResponse(id=uuid4(), created_at=STAMP, business_id=snapshot.business_id,
                               utterance_id=SOURCE.id, status="pending", fields=fields,
-                              provenance={}, corrections=[], missing_fields=missing(fields))
+                              provenance={}, corrections=[], missing_fields=missing(fields) + result.drafts[0].missing_fields)
         return review(snapshot, [draft], activities, "UTC")
 
     ready = render(today, "credit")
@@ -58,7 +58,8 @@ def test_localized_adapter_review(locale, unit, today, ambiguous, ask, payment):
     assert len(unclear.clarifications[0].questions) == 2
     assert any(payment in question for question in unclear.clarifications[0].questions)
     partial = render(today, "partial")
-    assert partial.clarifications[0].action == "cancel_and_replace" and not partial.read_backs
+    assert partial.clarifications[0].action == "edit" and not partial.read_backs
+    assert "received" in partial.drafts[0].missing_fields
 
 
 @pytest.mark.parametrize("extra", ["owner_id", "activities", "language", "timezone", "original_text"])
@@ -266,3 +267,15 @@ def test_stock_counts_multilingual(locale, text, word, item):
     check = StockReview(version=1, recorded=2, kind="stock_adjustment", product="Saree", unit="pieces")
     assert count_answer(extracted, context, product, check) == 10
     assert pending.quantity == 5 and pending.amount == 2500
+
+
+@pytest.mark.parametrize("language,reply", [
+    ("en-IN", "10 more jars"), ("en-IN", "10 left"),
+    ("te-IN", "10 జార్లు మిగిలాయి"), ("hi-IN", "10 जार बचे हैं"),
+    ("kn-IN", "10 jars ಉಳಿದಿವೆ"), ("hi-IN", "sale ke baad 10 jars"),
+])
+def test_remaining_or_additional_stock_is_not_a_pre_sale_count(language, reply):
+    from decimal import Decimal
+    from sakhi_genai.genai.activity_provider import stated_count
+
+    assert not stated_count(reply, Decimal(10), language)
