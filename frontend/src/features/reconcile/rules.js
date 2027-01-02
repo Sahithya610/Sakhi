@@ -1,5 +1,6 @@
 import { nextQuestion, partialNotice, isPartial, validAnswer } from '../understand/clarifications.js'
 import { formatDecimal } from '../business/format.js'
+import { settlement } from '../understand/payments.js'
 
 export const validCount = text => typeof text === 'string' && /^\d{1,15}(\.\d{1,3})?$/.test(text)
 export const zero = value => typeof value === 'string' && /^-?0+(\.0+)?$/.test(value)
@@ -29,6 +30,7 @@ export function problem(item, review) {
   if (!batch || status !== 'pending' || business_id !== observation.business_id ||
       draft.utterance_id !== batch.utterance_id) return 'This draft is unavailable for this check.'
   if (partial || isPartial(draft, batch.original_sales[draft.id])) return partialNotice
+  if (f.received != null && settlement(f)?.type !== f.event_type) return partialNotice
   if (f.order_id || f.reverses_id || f.related_event_id) return 'Linked activities need a separate review.'
   if (f.product_id && f.product_id !== observation.product_id) return 'This product does not match the count.'
   const type = f.event_type
@@ -61,7 +63,11 @@ export function canReview(state) {
 
 // Present each proposed sale separately. No projected balances or price inference.
 export function effect(items, type) {
-  const sales = items.map(item => item.draft.fields).filter(f => f.event_type === type)
-  if (sales.some(f => !validAnswer('amount', f.amount))) return 'Unavailable'
-  return sales.map(f => '+' + formatDecimal(f.amount, true)).join(' · ') || 'Unchanged'
+  const amounts = items.flatMap(({ draft: { fields } }) => {
+    const payment = settlement(fields)
+    if (payment?.partial) return [type === 'cash_sale' ? fields.received : payment.due]
+    return fields.event_type === type ? [fields.amount] : []
+  })
+  if (amounts.some(amount => !validAnswer('amount', amount))) return 'Unavailable'
+  return amounts.map(amount => '+' + formatDecimal(amount, true)).join(' · ') || 'Unchanged'
 }

@@ -129,12 +129,38 @@ test('partial, conflicting and wrong-product explanations cannot be approved', a
   await add(check, 'I sold 2 jars for 300 partially paid')
   assert.ok(!canReview(check.snapshot()))
   const { items: [item], review } = check.snapshot()
-  assert.match(problem(item, review), /Part payments/)
+  assert.match(problem(item, review), /actually receive/)
+  await check.edit(item.draft.id, { received: '125.50' })
+  await check.save()
+  assert.ok(canReview(check.snapshot()))
+  assert.equal(effect(check.snapshot().items, 'cash_sale'), '+₹125.50')
+  assert.equal(effect(check.snapshot().items, 'credit_sale'), '+₹174.50')
   const changed = { ...item, partial: false, batch: { ...item.batch, original_sales: {}, clarifications: [] } }
   changed.draft = { ...item.draft, contradictions: ['Mismatch'], fields: { ...item.draft.fields, product_id: 'wrong' } }
   assert.match(problem(changed, review), /does not match/)
   changed.draft.fields.product_id = review.observation.product_id
   assert.ok(problem(changed, review))
+})
+
+test('editing a failed explanation keeps other drafts and reuses an unchanged receipt', async t => {
+  const demo = createDemo()
+  const check = await begin('12', demo)
+  await add(check, 'I gifted 1 jar')
+  const previous = check.snapshot().items.map(item => item.draft.id)
+  assert.ok(previous.length)
+  const submit = t.mock.method(demo.api, 'createUtterance')
+  const extract = t.mock.method(demo.api, 'understandUtterance')
+  extract.mock.mockImplementationOnce(async () => { throw fail('unavailable', 503) })
+  check.input({ text: 'I gifted 2 jars' })
+  await check.extract('en-IN')
+  check.editFailedMessage()
+  assert.equal(check.snapshot().text, 'I gifted 2 jars')
+  assert.equal(check.snapshot().source, null)
+  await check.extract('hi-IN')
+  assert.equal(submit.mock.callCount(), 1)
+  assert.equal(extract.mock.calls[0].arguments[0], extract.mock.calls[1].arguments[0])
+  assert.deepEqual(check.snapshot().items.slice(0, previous.length).map(item => item.draft.id), previous)
+  assert.equal(check.snapshot().review.confirmation_status, 'pending')
 })
 
 test('503 retries the acknowledged extraction and never repeats utterance creation', async t => {

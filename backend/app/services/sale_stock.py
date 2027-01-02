@@ -9,7 +9,7 @@ from app.core.temporal import upper_bound
 from app.models import EventDraft, Reconciliation, StockObservation
 from app.schemas.common import Contract, Quantity, Stock
 from app.schemas.events import EventFields
-from app.services.ledger import LedgerError
+from app.services.ledger import LedgerError, movements
 from app.services.reconciliation import stock_snapshot
 
 
@@ -78,9 +78,9 @@ def post_stock(service, row, draft, body):
     sale = body.fields
     # A later ledger movement makes a historical pre-sale count unsafe to apply.
     zone = (row.provenance.get("activity_context") or {}).get("timezone", "Asia/Kolkata")
-    if any(e.product_id == sale.product_id and e.quantity and
+    if any(product_id == sale.product_id and delta.inventory and
            upper_bound(e.occurred_at, e.activity_context.timezone) > upper_bound(sale.occurred_at, zone)
-           for e in history):
+           for e, product_id, delta in movements(history)):
         raise LedgerError(409, "historical_stock", "Review later inventory movements first")
     model = Adjustment if check.version else EventFields
     fields = model(event_type=check.kind, product_id=sale.product_id,

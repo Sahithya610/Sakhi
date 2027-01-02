@@ -22,6 +22,9 @@ const templates = {
 export function questionText(question, locale) {
   const { help, field, draft, text } = question
   if (field === 'stock_count') return translate(locale, text, question.inventory)
+  if (field === 'product_id' && text.includes('{unit}')) {
+    return translate(locale, text, { product: help.suggested_product_name, unit: help.suggested_unit })
+  }
   if (field === 'amount' && text.includes('{product}') && help?.resolved_product_name) {
     const quantity = String(draft.fields.quantity).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
     return translate(locale, text, { quantity, product: help.resolved_product_name })

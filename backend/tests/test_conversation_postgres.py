@@ -240,11 +240,18 @@ def test_regional_ledger_acceptance(founder, locale, text, fact, days, kind, qua
                  dict(intent="sale", product_name="Pickle", unit="jars", quantity="2",
                       stated_total="200.00", payment="partial", paid="80.00", outstanding="120.00",
                       date_reference="Ivattu"),
-                 0, "ಭಾಗಶಃ", "cancel_and_replace", id="partial"),
+                 0, None, "partial", id="partial"),
 ])
 def test_regional_clarification_acceptance(founder, locale, text, fact, days, question, action):
     client, headers, service = founder
     body, draft, url = regional_review(founder, locale, text, fact, days)
+    if action == "partial":
+        assert body["status"] == "review_required" and not body["clarifications"]
+        assert draft["fields"]["received"] == "80.00"
+        assert body["original_sales"][draft["id"]]["balance_due"] == "120.00"
+        assert client.post(BASE + "/drafts/" + draft["id"] + "/cancel", headers=headers).status_code == 200
+        assert len(service.events()) == 1
+        return
     assert body["status"] == "clarification_required" and not body["read_backs"]
     help_item, = body["clarifications"]
     assert help_item["action"] == action and any(question in q for q in help_item["questions"])
@@ -256,12 +263,8 @@ def test_regional_clarification_acceptance(founder, locale, text, fact, days, qu
         if days is None:
             assert any("उधार" in q for q in help_item["questions"])
     else:
-        if action == "edit":
-            assert draft["contradictions"] and sale["derived_total"] == "200.50"
-            error = "financial_review"
-        else:
-            assert sale["unsupported_partial"] and sale["supplied"]["outstanding"] == "120.00"
-            error = "unsupported_settlement"
+        assert draft["contradictions"] and sale["derived_total"] == "200.50"
+        error = "financial_review"
         # A fully shaped confirmation must still fail the original financial checks.
         patch_fields = {"event_type": "cash_sale", "amount": fact["stated_total"]}
         edited = client.patch(path, headers=headers, json=patch_fields)
@@ -282,7 +285,8 @@ def test_security_and_disabled_provider(founder):
     response = client.post(url, headers=headers, json={"private-key": SALE})
     assert response.status_code == 422 and "private-key" not in response.text
     assert client.post(url, headers=headers, content=b" " * 1024 + b"{}").status_code == 422
-    disabled = client.post(url, headers=headers, json={})
+    with patch.dict(app.dependency_overrides, {extraction_provider: lambda: None}):
+        disabled = client.post(url, headers=headers, json={})
     assert disabled.status_code == 503 and disabled.json()["error"]["code"] == "extraction_unavailable"
     other = setup_owner(service.db)
     foreign = other.save_utterance(UtteranceCreate(original_text="private"))
@@ -733,7 +737,7 @@ def test_answer_rejects_unsafe_turns_and_updates_quantity_only(founder, provider
     other, _ = source(founder)
     assert client.post(other, headers=headers, json=body).status_code == 422
     for unsafe in (result(SALE, SALE), result(dict(intent="expense", stated_total=6)),
-                   result(dict(intent="sale", payment="partial", paid=6)),
+                   result(dict(intent="sale", payment="cash", paid=6, stated_total=10)),
                    result(dict(intent="sale", quantity=6, unit="kg")),
                    result(dict(intent="sale", product_name="Other", quantity=6))):
         provider.extract.return_value = unsafe
@@ -802,6 +806,8 @@ def test_review_stock_and_sale_atomically(founder, initial, payment):
         body = dict(pending_draft_id=key, revision=0, answer=text, stock=dict(version=check["version"]))
         return turn(text, body, status, intent="stock_observation", quantity=number, **extra)
     reply("I had 3 jars", "3", 422)
+    reply("10 jars left after the sale", "10", 422, unit="jars")
+    reply("10 more jars", "10", 422, unit="jars")
     reply("I had jars", "10", 422)
     reply("I had 10 kg", "10", 422, unit="kg")
     reply("I had 10 Cake jars", "10", 422, product_name="Cake", unit="jars")
@@ -853,6 +859,111 @@ def test_stock_review_race_and_cancel_never_post_stock(founder, provider):
     assert len(service.events()) == 1 and service.summary().recorded_inventory.value == 1
 
 
+@pytest.mark.parametrize("initial", [0, 2, 10])
+def test_partial_sale_with_optional_joint_count(founder, provider, initial):
+    from app.schemas.events import ReversalCreate
+    from app.services.ledger import LedgerError
+
+    client, headers, service = founder
+    if initial:
+        post(service, "opening_stock", quantity=initial)
+    provider.extract.return_value = result(dict(JARS, intent="sale", quantity=5, date_reference="today",
+                                                stated_total=650, payment="partial", paid=400))
+    url, _ = source(founder)
+    first = client.post(url, headers=headers, json={}).json()
+    draft, = first["drafts"]
+    key = draft["id"]
+    assert first["original_sales"][key]["balance_due"] == "250.00"
+    path = BASE + "/drafts/" + key + "/confirm"
+    approval = dict(fields=draft["fields"], revision=0, idempotency_key="partial-review")
+    if initial < 5:
+        assert client.post(path, headers=headers, json=approval).status_code == 409
+        provider.extract.return_value = result(dict(intent="stock_observation", quantity=10))
+        body = dict(pending_draft_id=key, revision=0, answer="10 jars",
+                    stock={"version": first["inventory"][key]["version"]})
+        check = client.post(url, headers=headers, json=body).json()["inventory"][key]
+        approval["stock_review_id"] = check["review_id"]
+    else:
+        assert not first["inventory"]
+    assert service.summary().recorded_inventory.value == initial
+    response = client.post(path, headers=headers, json=approval)
+    assert response.status_code == 201, response.text
+    assert client.post(path, headers=headers, json=approval).json() == response.json()
+    events = service.events()
+    sale, = [e for e in events if e.event_type == "credit_sale"]
+    payment, = [e for e in events if e.event_type == "credit_repayment"]
+    assert sale.amount == 650 and sale.received == payment.amount == 400
+    assert payment.related_event_id == sale.id and payment.quantity is None
+    assert payment.occurred_at == sale.occurred_at
+    for event in (sale, payment):
+        with pytest.raises(LedgerError) as error:
+            service.reverse(event.id, ReversalCreate(idempotency_key="reverse-" + str(event.id)))
+        assert error.value.code == "linked_payment"
+    summary = service.summary()
+    assert summary.recorded_inventory.value == 5
+    assert summary.net_cash_movement.value == 400
+    assert summary.outstanding_receivables.value == 250
+    report = client.get(BASE + "/records", headers=headers).json()["confirmed_activity"]
+    assert Decimal(report["credit_sales"]) == 650 and Decimal(report["repayments"]) == 400
+
+
+def test_partial_answer_correction_and_stale_approval(founder, provider):
+    client, headers, service = founder
+    post(service, "production", quantity=10)
+    provider.extract.return_value = result(dict(JARS, intent="sale", quantity=5, stated_total=650))
+    url, _ = source(founder)
+    draft, = client.post(url, headers=headers, json={}).json()["drafts"]
+    path = BASE + "/drafts/" + draft["id"]
+    waiting = client.patch(path, headers=headers, json={"received": None}).json()
+    assert waiting["missing_fields"] == ["received"]
+    assert client.post(path + "/confirm", headers=headers, json=dict(
+        fields=waiting["fields"], idempotency_key="incomplete")).status_code == 409
+    for invalid in ("-1", "650.01"):
+        assert client.patch(path, headers=headers, json={"received": invalid}).status_code == 422
+    answer = dict(pending_draft_id=draft["id"], revision=1, answer="Paid 400 and owes 250")
+    provider.extract.return_value = result(dict(intent="sale", paid=400, outstanding=250))
+    edited, = client.post(url, headers=headers, json=answer).json()["drafts"]
+    assert edited["fields"]["received"] == "400.00"
+    for name in ("quantity", "product_id", "amount", "occurred_at"):
+        assert edited["fields"][name] == draft["fields"][name]
+    corrected = client.patch(path, headers=headers, json={"received": "410.25"}).json()
+    assert corrected["fields"]["received"] == "410.25"
+    stale = dict(fields=corrected["fields"], revision=2, idempotency_key="old-review")
+    assert client.post(path + "/confirm", headers=headers, json=stale).status_code == 409
+    assert client.post(path + "/cancel", headers=headers).status_code == 200
+    assert len(service.events()) == 1 and service.summary().net_cash_movement.value == 0
+
+
+@pytest.mark.parametrize("fail_at", ["credit_sale", "credit_repayment"])
+def test_partial_failure_rolls_back_stock_sale_and_payment(founder, provider, fail_at):
+    from app.services.transactions import LedgerService
+    from app.services.ledger import LedgerError
+
+    client, headers, service = founder
+    provider.extract.return_value = result(dict(JARS, intent="sale", quantity=5, paid=400, stated_total=650))
+    url, _ = source(founder)
+    draft, = client.post(url, headers=headers, json={}).json()["drafts"]
+    provider.extract.return_value = result(dict(intent="stock_observation", quantity=10))
+    body = dict(pending_draft_id=draft["id"], revision=0, answer="10 jars", stock={"version": 0})
+    review = client.post(url, headers=headers, json=body).json()["inventory"][draft["id"]]
+    approval = dict(fields=draft["fields"], revision=0, stock_review_id=review["review_id"],
+                    idempotency_key="atomic-partial")
+    path = BASE + "/drafts/" + draft["id"] + "/confirm"
+    original = LedgerService._post
+
+    def fail(self, row, key, fields, **kwargs):
+        if fields.event_type == fail_at:
+            raise LedgerError(409, "forced_failure", "Synthetic failure")
+        return original(self, row, key, fields, **kwargs)
+
+    with patch.object(LedgerService, "_post", fail):
+        response = client.post(path, headers=headers, json=approval)
+        assert response.status_code == 409 and "forced_failure" in response.text
+    assert not service.events()
+    assert client.post(path, headers=headers, json=approval).status_code == 201
+    assert len(service.events()) == 3
+
+
 
 def test_failed_second_post_rolls_back_adjustment_and_can_retry(founder, provider):
     from app.services.ledger import LedgerError
@@ -887,3 +998,79 @@ def test_failed_second_post_rolls_back_adjustment_and_can_retry(founder, provide
             assert not service.db.scalar(select(model.id).filter_by(business_id=UUID(draft["business_id"])))
     assert client.post(path, headers=headers, json=approval).status_code == 201
     assert service.summary().recorded_inventory.value == 8 and len(service.events()) == 3
+
+
+def test_opening_once_then_production_and_sufficient_sale(founder, provider):
+    client, headers, service = founder
+
+    def propose(intent, quantity):
+        url, _ = source(founder)
+        provider.extract.return_value = result(dict(JARS, intent=intent, quantity=quantity))
+        draft, = client.post(url, headers=headers, json={}).json()["drafts"]
+        return draft
+
+    def confirm(draft):
+        path = BASE + "/drafts/" + draft["id"] + "/confirm"
+        return client.post(path, headers=headers, json={
+            "fields": draft["fields"], "idempotency_key": draft["id"],
+        })
+
+    opening = propose("opening_inventory", 10)
+    duplicate = propose("opening_inventory", 10)
+    assert not service.events()
+    assert opening["fields"]["event_type"] == "opening_stock"
+    assert confirm(opening).status_code == 201
+    assert confirm(opening).status_code == 201
+    assert confirm(duplicate).status_code == 409
+    production = propose("production", 3)
+    assert service.summary().recorded_inventory.value == 10
+    assert confirm(production).status_code == 201
+    provider.extract.return_value = result(SALE)
+    url, _ = source(founder)
+    sale = client.post(url, headers=headers, json={}).json()
+    assert not sale["inventory"]
+    assert confirm(sale["drafts"][0]).status_code == 201
+    assert service.summary().recorded_inventory.value == 1
+    assert sorted(e.event_type for e in service.events()) == ["cash_sale", "opening_stock", "production"]
+
+
+@pytest.mark.parametrize("intent", ["production", "sale"])
+def test_correct_unit_retains_details(founder, provider, intent):
+    client, headers, service = founder
+    url, _ = source(founder)
+    money = dict(stated_total=650, payment="cash") if intent == "sale" else {}
+    provider.extract.return_value = result(dict(JARS, intent=intent, unit="kg", quantity=5, **money))
+    initial = client.post(url, headers=headers, json={}).json()
+    draft, = initial["drafts"]
+    assert draft["fields"]["quantity"] is draft["fields"]["product_id"] is None
+    assert initial["clarifications"][0]["suggested_unit"] == "jar"
+    provider.extract.return_value = result(dict(intent=intent, unit="jars", quantity=2))
+    answer = dict(pending_draft_id=draft["id"], revision=0, answer="2 jars")
+    updated, = client.post(url, headers=headers, json=answer).json()["drafts"]
+    assert updated["id"] == draft["id"]
+    assert Decimal(updated["fields"]["quantity"]) == 2
+    assert updated["fields"]["product_id"] == str(service.get_product().id)
+    for key in ("occurred_at", "amount", "event_type"):
+        assert updated["fields"][key] == draft["fields"][key]
+    assert not service.events()
+
+
+def test_later_production_blocks_historical_joint_confirmation(founder, provider):
+    client, headers, service = founder
+    provider.extract.return_value = result(dict(JARS, date_reference="today", intent="production", quantity=1))
+    url, _ = source(founder)
+    production, = client.post(url, headers=headers, json={}).json()["drafts"]
+    path = BASE + "/drafts/" + production["id"] + "/confirm"
+    assert client.post(path, headers=headers, json=dict(
+        fields=production["fields"], idempotency_key="later-production")).status_code == 201
+    provider.extract.return_value = result(SALE)
+    url, _ = source(founder)
+    draft, = client.post(url, headers=headers, json={}).json()["drafts"]
+    provider.extract.return_value = result(dict(intent="stock_observation", quantity=20))
+    body = dict(pending_draft_id=draft["id"], answer="20 jars", revision=0, stock={"version": 1})
+    proposal = client.post(url, headers=headers, json=body).json()["inventory"][draft["id"]]
+    path = BASE + "/drafts/" + draft["id"] + "/confirm"
+    response = client.post(path, headers=headers, json=dict(
+        fields=draft["fields"], stock_review_id=proposal["review_id"], idempotency_key="historical"))
+    assert response.status_code == 409 and "historical_stock" in response.text
+    assert len(service.events()) == 1 and service.summary().recorded_inventory.value == 1

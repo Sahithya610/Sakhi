@@ -66,6 +66,7 @@ class PendingInfo:
     answer_intent: str | None = None
     missing_fields: tuple[str, ...] = ()
     unit: str | None = None
+    received: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -98,6 +99,7 @@ def malformed():
 
 async def extract(provider: ExtractionProvider | None, context: ExtractionContext) -> ActivityBatch:
     if provider is None:
+        logger.warning("sakhi_conversation_extraction stage=initialization category=provider_unavailable http_status=503")
         raise unavailable()
     try:
         with anyio.fail_after(TIMEOUT_SECONDS):
@@ -200,7 +202,7 @@ REVIEW_QUESTIONS = {
         "occurred_at": "लेनदेन किस तारीख को हुआ?", "product_id": "कौन सा उत्पाद और पंजीकृत इकाई सही है?",
         "quantity": "मात्रा कितनी थी?", "amount": "कुल राशि कितनी थी?",
         "payment": "पूरी रकम मिली, पूरी उधार है या कुछ रकम मिली?",
-        "partial": "आंशिक भुगतान दर्ज नहीं कर सकते। विवरण गलत हो तो रद्द करके फिर से दर्ज करें।",
+        "received": "आपको वास्तव में कितने रुपये मिले?",
         "conflict": "राशियाँ मेल नहीं खातीं। प्रति इकाई कीमत गलत हो तो रद्द करके फिर से दर्ज करें।",
         "correction": "सुधार के लिए कौन सा पंजीकृत उत्पाद और इकाई चुनें?",
     },
@@ -208,7 +210,7 @@ REVIEW_QUESTIONS = {
         "occurred_at": "ವಹಿವಾಟು ಯಾವ ದಿನಾಂಕದಂದು ನಡೆಯಿತು?", "product_id": "ಯಾವ ಉತ್ಪನ್ನ ಮತ್ತು ನೋಂದಾಯಿತ ಘಟಕ ಸರಿಯಾಗಿದೆ?",
         "quantity": "ಪ್ರಮಾಣ ಎಷ್ಟು?", "amount": "ಒಟ್ಟು ಮೊತ್ತ ಎಷ್ಟು?",
         "payment": "ಪೂರ್ಣ ಹಣ ಸಿಕ್ಕಿದೆಯೇ, ಸಂಪೂರ್ಣ ಸಾಲವೇ ಅಥವಾ ಭಾಗಶಃ ಪಾವತಿಯೇ?",
-        "partial": "ಭಾಗಶಃ ಪಾವತಿಯನ್ನು ದಾಖಲಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ. ವಿವರ ತಪ್ಪಿದ್ದರೆ ರದ್ದು ಮಾಡಿ ಮತ್ತೆ ನಮೂದಿಸಿ.",
+        "received": "ನಿಮಗೆ ನಿಜವಾಗಿ ಎಷ್ಟು ಹಣ ಸಿಕ್ಕಿತು?",
         "conflict": "ಮೊತ್ತಗಳು ಹೊಂದಿಕೆಯಾಗುತ್ತಿಲ್ಲ. ಘಟಕದ ಬೆಲೆ ತಪ್ಪಿದ್ದರೆ ರದ್ದು ಮಾಡಿ ಮತ್ತೆ ನಮೂದಿಸಿ.",
         "correction": "ತಿದ್ದುಪಡಿಗೆ ಯಾವ ನೋಂದಾಯಿತ ಉತ್ಪನ್ನ ಮತ್ತು ಘಟಕವನ್ನು ಆಯ್ಕೆ ಮಾಡಬೇಕು?",
     },
@@ -252,9 +254,8 @@ def review(snapshot: Snapshot, drafts: list[DraftResponse], batch: ActivityBatch
         action = "cancel_and_replace" if questions else "edit"
         questions.extend(prompts[key] for key in draft.missing_fields if key in prompts)
         if isinstance(fact, SaleActivity):
-            if sales[draft.id].unsupported_partial:
-                questions.append(prompts.get("partial", "Partial settlement is unsupported. Cancel and replace only if incorrect"))
-                action = "cancel_and_replace"
+            if "received" in draft.missing_fields and "received" not in prompts:
+                questions.append("మీకు నిజంగా ఎంత డబ్బు వచ్చింది?" if language == "te" else "How much did you receive?")
             elif "event_type" in draft.missing_fields:
                 questions.append(prompts.get("payment", "Check whether payment was full cash, full credit or partial"))
                 if not fact.unresolved:
@@ -263,7 +264,7 @@ def review(snapshot: Snapshot, drafts: list[DraftResponse], batch: ActivityBatch
                 questions.append(prompts.get("conflict", "If the unit price is wrong, cancel and replace this draft"))
         if not (questions or draft.missing_fields or draft.contradictions):
             fields = draft.fields
-            if prompts and fields.event_type in {
+            if prompts and fields.received is None and fields.event_type in {
                 "cash_sale", "credit_sale", "expense", "production", "credit_repayment",
                 "opening_stock", "gift", "damage",
             }:
@@ -281,8 +282,10 @@ def review(snapshot: Snapshot, drafts: list[DraftResponse], batch: ActivityBatch
             (p.name for key, p in zip(snapshot.product_ids, snapshot.context.products)
              if key == draft.fields.product_id), None)
         edited = {key for patch in draft.corrections for key in patch.model_fields_set}
-        if (isinstance(fact, ProductMention) and not fact.product_name
+        if (isinstance(fact, ProductMention)
                 and len(snapshot.product_ids) == 1 and "product_id" in draft.missing_fields
+                and (not fact.product_name or normalize_product_name(fact.product_name)
+                     == normalize_product_name(snapshot.context.products[0].name))
                 and "product_id" not in edited):
             product = snapshot.context.products[0]
             item.suggested_product_id = snapshot.product_ids[0]
@@ -308,7 +311,7 @@ def invalid_answer():
     return LedgerError(422, "invalid_answer", "Please clarify this answer before continuing")
 
 
-def answer_update(batch, context, products, prior):
+def answer_update(batch, context, products, prior, original_name=None):
     """Map a single contextual reply to editable fields. Never submit it as a new activity."""
     pending = context.pending
     if len(batch.activities) != 1:
@@ -317,7 +320,7 @@ def answer_update(batch, context, products, prior):
     intent = pending.answer_intent
     if fact.intent not in (intent, "correction") or fact.unresolved:
         raise invalid_answer()
-    if any(getattr(fact, key, None) is not None for key in ("unit_price", "paid", "outstanding")):
+    if getattr(fact, "unit_price", None) is not None:
         raise invalid_answer()
     changes = {}
     if fact.date_reference:
@@ -326,9 +329,27 @@ def answer_update(batch, context, products, prior):
             raise invalid_answer()
         changes["occurred_at"] = when
     if isinstance(fact, SaleActivity):
-        if fact.payment == "partial":
+        if ("received" in pending.missing_fields and fact.paid is None and fact.stated_total is not None
+                and prior.amount is not None):
             raise invalid_answer()
-        if fact.payment in SALES:
+        if fact.paid is not None or fact.payment == "partial" or fact.outstanding is not None:
+            if intent != "sale":
+                raise invalid_answer()
+            total = fact.stated_total if fact.stated_total is not None else prior.amount
+            if fact.outstanding is not None:
+                if fact.paid is None:
+                    raise invalid_answer()
+                if total is None:
+                    total = changes["amount"] = fact.paid + fact.outstanding
+                if fact.paid + fact.outstanding != total:
+                    raise invalid_answer()
+            if ((fact.payment == "cash" and fact.paid != total)
+                    or (fact.payment == "credit" and fact.paid != 0)):
+                raise invalid_answer()
+            if fact.paid is None and prior.received is not None:
+                raise invalid_answer()
+            changes["received"] = fact.paid
+        elif fact.payment in SALES:
             changes["event_type"] = SALES[fact.payment]
     if getattr(fact, "stated_total", None) is not None:
         if intent not in ("sale", "expense", "credit_repayment"):
@@ -341,20 +362,31 @@ def answer_update(batch, context, products, prior):
             changes["quantity"] = fact.quantity
         if fact.product_name or fact.unit:
             mention = fact
+            if not fact.product_name and not prior.product_id and original_name and fact.unit:
+                mention = fact.model_copy(update={"product_name": original_name})
             if fact.product_name and not fact.unit and pending.unit and not prior.product_id:
                 mention = fact.model_copy(update={"unit": pending.unit})
             product_id = resolve_product(mention, products, [])
-            if not product_id and mention is not fact:
+            if not product_id and mention is not fact and fact.product_name:
                 product_id = resolve_product(fact, products, [])
             if product_id:
                 changes["product_id"] = product_id
+            elif (fact.product_name and not fact.unit and not prior.product_id
+                  and prior.quantity is None and fact.quantity is None):
+                # An explicit name can resolve the product alone. The founder
+                # must still supply a fresh quantity in the registered unit.
+                matches = [p for p in products if p.is_active and
+                           normalize_product_name(p.name) == normalize_product_name(fact.product_name)]
+                if len(matches) != 1:
+                    raise invalid_answer()
+                changes["product_id"] = matches[0].id
             elif not fact.product_name and prior.product_id:
                 product = next((p for p in products if p.id == prior.product_id), None)
                 if not product or not compatible_unit(product, product.name, fact.unit):
                     raise invalid_answer()
             else:
                 raise invalid_answer()
-    changes = {k: v for k, v in changes.items() if getattr(prior, k) != v}
+    changes = {k: v for k, v in changes.items() if k == "received" or getattr(prior, k) != v}
     if not changes:
         raise invalid_answer()
     try:
@@ -400,12 +432,11 @@ class ConversationService(LedgerService):
                 origin = row.provenance.get("adapter", {})
                 activity = origin.get("activity", {})
                 if (row.utterance_id != source_id or not activity or activity.get("unresolved")
-                        or row.provenance.get("pending_reconciliation")
-                        or origin.get("calculation", {}).get("unsupported_partial")):
+                        or row.provenance.get("pending_reconciliation")):
                     raise invalid_answer()
                 unit = next((p.unit for p in products if p.id == fields.product_id), None)
                 pending = replace(pending, answer_intent=activity["intent"], unit=unit or activity.get("unit"),
-                                  missing_fields=tuple(draft.missing_fields))
+                                  missing_fields=tuple(draft.missing_fields), received=fields.received)
                 if stock is not None:
                     product = next((p for p in products if p.id == fields.product_id), None)
                     check = shortage(self._events(business.id), draft, product, row.provenance.get("sale_stock"))
@@ -484,7 +515,9 @@ class ConversationService(LedgerService):
                         count = count_answer(batch, answer_context, product, check)
                         propose(row, draft, check, count)
                         return self._existing(snapshot, zone)
-                    update = answer_update(batch, answer_context, products, draft_response(row).fields)
+                    original = row.provenance["adapter"]["activity"]
+                    update = answer_update(batch, answer_context, products, draft_response(row).fields,
+                                           original.get("product_name"))
                     self._apply_correction(business, row, update, estimated=True)
                     return self._existing(snapshot, zone)
             result = submit_activities(self, snapshot.source_id, batch, timezone_name=zone,

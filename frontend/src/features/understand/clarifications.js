@@ -15,6 +15,7 @@ export function validAnswer(field, value) {
     }
     case 'quantity':
       return /^\d{1,15}(\.\d{1,3})?$/.test(value) && /[1-9]/.test(value)
+    case 'received':
     case 'amount':
       return /^\d{1,16}(\.\d{1,2})?$/.test(value)
     case 'event_type':
@@ -26,7 +27,7 @@ export function validAnswer(field, value) {
   }
 }
 
-export const partialNotice = 'Part payments can’t be recorded yet.'
+export const partialNotice = 'Check the payment details before recording this sale.'
 
 const prompts = {
   event_type: 'Did the customer pay in full, pay part, or buy on credit?',
@@ -34,6 +35,7 @@ const prompts = {
   product_id: 'Which product was it?',
   quantity: 'What quantity should I use?',
   amount: 'What was the total amount in rupees?',
+  received: 'How much money did you actually receive?',
 }
 
 export const activities = {
@@ -43,8 +45,9 @@ export const activities = {
 }
 
 export function isPartial(draft, sale) {
-  return sale?.unsupported_partial || sale?.supplied?.payment === 'partial' ||
-    draft.ambiguities?.some(note => /partial settlement is unsupported/i.test(note))
+  return draft.fields?.received == null && !draft.missing_fields?.includes('received') &&
+    (sale?.unsupported_partial || sale?.supplied?.payment === 'partial' ||
+      draft.ambiguities?.some(note => /partial settlement is unsupported/i.test(note)))
 }
 
 export function separateWorkflow(draft) {
@@ -85,15 +88,21 @@ export function nextQuestion(batch, draftId) {
       return question('This needs a separate review. I can’t change it here.')
     }
     if (conflicts.length && !missing.length) {
+      if (draft.fields.received != null) return question('The payment amounts don’t match. Check the total and how much you received.', 'received')
       return question('Some details conflict. This activity still needs review.')
     }
     if (missing.includes('event_type') && (!payment || conflicts.length || type)) {
       return question('I can’t safely determine the activity type. It’s still unresolved.')
     }
-    const order = sale
-      ? ['product_id', 'quantity', 'amount', 'event_type', 'occurred_at'] : Object.keys(prompts)
+    const movement = type === 'opening_stock' || type === 'production'
+    const order = sale || movement
+      ? ['product_id', 'quantity', 'amount', 'event_type', 'received', 'occurred_at'] : Object.keys(prompts)
     const field = order.find(key => missing.includes(key))
     if (!field) return question('This activity still needs clarification before review.')
+    if (field === 'product_id' && help?.suggested_unit && missing.includes('quantity') &&
+        draft.extracted_product_name && help.suggested_product_name) {
+      return question('I track {product} in {unit}. I can’t convert the quantity. How much was it in {unit}?', field)
+    }
     if (sale && field === 'amount' && help?.resolved_product_name && draft.fields.quantity) {
       return question('Got it, {quantity} {product}. What was the total selling price?', field)
     }

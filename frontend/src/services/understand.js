@@ -57,13 +57,13 @@ export function patchDraft(id, changes, { signal } = {}) {
 }
 
 // Pass the complete reviewed draft.fields and reuse the same key for that action.
-export async function confirmDraft(id, fields, idempotencyKey, { signal, stockReviewId } = {}) {
+export async function confirmDraft(id, fields, idempotencyKey, { signal, stockReviewId, revision } = {}) {
   if (typeof idempotencyKey !== 'string' || !/^\S{1,128}$/u.test(idempotencyKey)) {
     throw new TypeError('Provide a stable idempotency key for this confirmation.')
   }
   return request(`${draftPath(id)}/confirm`, {
     method: 'POST',
-    body: { fields, idempotency_key: idempotencyKey, stock_review_id: stockReviewId },
+    body: { fields, idempotency_key: idempotencyKey, stock_review_id: stockReviewId, revision },
     signal,
   })
 }

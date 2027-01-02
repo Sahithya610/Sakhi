@@ -1,5 +1,15 @@
 // English source text maps to Telugu and Hindi, in that order.
 export default {
+  "Edit message": ["సందేశం సవరించండి","संदेश बदलें"],
+  "I want to add stock": ["నేను స్టాక్ జోడించాలి","मुझे स्टॉक जोड़ना है"],
+  "I already had unrecorded stock": ["నా దగ్గర ముందే ఉన్న స్టాక్ నమోదు చేయలేదు","मेरे पास पहले से माल था जो दर्ज नहीं हुआ"],
+  "I made more stock": ["నేను మరింత సరుకు తయారు చేశాను","मैंने और माल बनाया"],
+  "Was this stock you already had but never recorded, or did you make more? Tell me the product, quantity, unit and date.": ["ముందే ఉన్న సరుకు నమోదు చేయలేదా, లేక కొత్తగా తయారు చేశారా? సరుకు పేరు, పరిమాణం, యూనిట్, తేదీ చెప్పండి.","क्या माल पहले से था और दर्ज नहीं हुआ, या आपने और बनाया? नाम, मात्रा, इकाई और तारीख बताएँ।"],
+  "Replace your unsent message?": ["పంపని సందేశాన్ని మార్చాలా?","बिना भेजा संदेश बदलें?"],
+  "Check the previous message before sending another.": ["మరో సందేశం పంపే ముందు గత సందేశాన్ని చూడండి.","नया संदेश भेजने से पहले पिछला संदेश जाँचें।"],
+  "Stock is already recorded. Use Reconcile to check the total, or record new production.": ["స్టాక్ ఇప్పటికే నమోదైంది. మొత్తం సరిచూడండి లేదా కొత్త ఉత్పత్తిని నమోదు చేయండి.","माल पहले से दर्ज है। स्टॉक मिलान में कुल जाँचें या नया उत्पादन दर्ज करें।"],
+  "I track {product} in {unit}. I can’t convert the quantity. How much was it in {unit}?": ["{product} ను {unit} లో నమోదు చేస్తాను. పరిమాణాన్ని మార్చలేను. {unit} లో ఎంత?","{product} का हिसाब {unit} में है। मैं मात्रा बदल नहीं सकती। {unit} में कितना था?"],
+  "Proposed for review: {quantity} {unit}. Only confirmed changes count.": ["సమీక్ష కోసం {quantity} {unit}. నిర్ధారించిన మార్పులే లెక్కలోకి వస్తాయి.","समीक्षा के लिए {quantity} {unit}। केवल पुष्टि किए बदलाव गिने जाएँगे।"],
   "I sold": ["నేను అమ్మినవి","मैंने बेचा"],
   "I gave away": ["నేను బహుమతిగా ఇచ్చినవి","मैंने उपहार में दिया"],
   "I had damage to": ["దెబ్బతిన్న సరుకు","मेरा माल खराब हुआ"],

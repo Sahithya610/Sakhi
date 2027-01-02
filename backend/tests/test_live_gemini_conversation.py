@@ -27,6 +27,7 @@ from app.main import app
 from app.models import EventDraft
 from app.schemas.extraction import ActivityBatch
 from app.services.extraction import normalize_product_name, normalize_unit
+from app.services.genai_runtime import genai_provider_pool
 from app.services.orders import OrderService
 from sakhi_genai.genai.activity_provider import FlatActivityExtractionProvider
 from sakhi_genai.genai.config import Settings as GenAISettings
@@ -52,6 +53,8 @@ CASES: tuple[dict[str, Any], ...] = tuple(
 
 @pytest.fixture
 def live_preflight():
+    if os.environ.get("SAKHI_LIVE_GEMINI_RUNNER") != _RUNNER_TOKEN:
+        pytest.skip("Live Gemini requires the explicit smoke runner")
     genai_settings = GenAISettings.from_env(require_api_key=False)
     if not genai_settings.gemini_api_key:
         pytest.fail("Live smoke preflight failed: Gemini credentials are not configured")
@@ -97,8 +100,11 @@ def live_report_path(live_preflight):
 
 
 @pytest.fixture
-def live_authenticated_business(live_report_path, cfg, writers):
+def live_authenticated_business(live_report_path, cfg, writers, monkeypatch):
     del live_report_path
+    # Only this fixture, after live preflight, enables the real Gemini pool.
+    # The mocked runner in this module still uses the offline defaults.
+    monkeypatch.setattr("app.main.genai_provider_pool", genai_provider_pool)
     with isolated_browser(writers, cfg) as (client, delivery):
         provider = getattr(app.state, "genai_provider", None)
         if not getattr(app.state, "genai_initialized", False):

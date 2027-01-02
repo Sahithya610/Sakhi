@@ -273,7 +273,8 @@ def test_nonready_sales():
     assert conflict.contradictions and conflict.fields.amount is None
     assert origins[1]["activity"]["stated_total"] == "1000.00"
     assert origins[1]["calculation"]["derived_total"] == "1560.00"
-    assert partial.fields.event_type is None and partial.fields.amount is None
+    assert partial.fields.event_type == "credit_sale" and partial.fields.amount == 1560
+    assert partial.fields.received == 100
 
 
 def test_calendar_and_instant_precision():

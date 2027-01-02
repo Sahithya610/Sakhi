@@ -111,11 +111,17 @@ class ReconciliationService(LedgerService):
                 raise LedgerError(422, "late_event", "Explanation occurred after the count")
             if item.reverses_id or item.order_id or item.related_event_id:
                 raise LedgerError(422, "invalid_link", "Linked transactions need separate review")
+            if "received" in draft.payload.get("missing_fields", []):
+                raise LedgerError(422, "incomplete_draft", "Review the amount received first")
             snapshots[str(key)] = item.model_dump(mode="json")
             drafts.append(draft)
             fields.append(item)
         _, remaining = explanation_totals(row.discrepancy, fields)
+        receipt_revisions = {str(draft.id): len(draft.payload["corrections"])
+                             for draft, item in zip(drafts, fields) if item.received is not None}
         if final:
+            if receipt_revisions != row.review_context.get("receipt_revisions", {}):
+                raise LedgerError(409, "changed_proposal", "Review the sale and payment together")
             if remaining:
                 raise LedgerError(409, "unresolved", "Explain the entire stock gap first")
             prior = row.review_context["proposals"]
@@ -126,7 +132,7 @@ class ReconciliationService(LedgerService):
             self._release(row)
             for draft in drafts:
                 draft.provenance = {**draft.provenance, "pending_reconciliation": str(row.id)}
-        row.review_context = {**row.review_context, "proposals": snapshots}
+        row.review_context = {**row.review_context, "proposals": snapshots, "receipt_revisions": receipt_revisions}
         return list(zip(drafts, fields))
 
     def _result(self, row, observation):

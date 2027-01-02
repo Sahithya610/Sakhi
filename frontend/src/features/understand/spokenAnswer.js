@@ -3,10 +3,12 @@ import { activityDates, validAnswer } from './clarifications.js'
 export function canAnswerQuestion(message) {
   const { question, batch, selectedId } = message ?? {}
   const draft = question?.draft
+  const correctingReceipt = question?.field === 'received' && draft?.fields?.received != null &&
+    draft.contradictions?.length && batch?.status === 'clarification_required'
   return Boolean(draft?.id && draft.status === 'pending' &&
-    ((batch?.status === 'clarification_required' && draft.missing_fields?.includes(question.field)) ||
+    (correctingReceipt || (batch?.status === 'clarification_required' && draft.missing_fields?.includes(question.field)) ||
       (question.field === 'stock_count' && batch?.inventory?.[draft.id] === question.inventory)) &&
-    !draft.contradictions?.length && batch.drafts.includes(draft) &&
+    (correctingReceipt || !draft.contradictions?.length) && batch.drafts.includes(draft) &&
     (batch.drafts.length === 1 || selectedId === draft.id))
 }
 
@@ -34,7 +36,7 @@ const units = [
   'jar jars जार जारों ಜಾರ್ ಜಾರ್‌ಗಳು ಜಾರ್ಗಳು జార్ జార్లు జార్లను',
   'bottle bottles बोतल बोतलें ಬಾಟಲಿ ಬಾಟಲಿಗಳು సీసా సీసాలు',
   'packet packets पैकेट ಪ್ಯಾಕೆಟ್ ಪ್ಯಾಕೆಟ್‌ಗಳು', 'piece pieces पीस ಪೀಸ್',
-  'kilogram kilograms kg किलो किलोग्राम ಕಿಲೋ ಕಿಲೋಗ್ರಾಂ',
+  'kilogram kilograms kg किलो किलोग्राम ಕಿಲೋ ಕಿಲೋಗ್ರಾಂ కిలో కిలోలు కిలోగ్రాము కిలోగ్రాములు',
   'gram grams g ग्राम ಗ್ರಾಂ', 'litre litres liter liters लीटर ಲೀಟರ್',
 ].map(group => group.split(' ').map(normalize))
 
@@ -131,6 +133,7 @@ export function spokenValue(question, transcript, products) {
       value = decimal(unit ? text.slice(0, -unit.length - 1) : text)
       break
     }
+    case 'received':
     case 'amount':
       value = decimal(text.replace(/^₹\s*/, '').replace(/ (rupees?|రూపాయలు|रुपये|रुपए|रुपया|ರೂಪಾಯಿ|ರೂಪಾಯಿಗಳು|ರೂ)$/, ''))
       break

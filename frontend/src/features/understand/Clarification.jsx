@@ -53,7 +53,7 @@ export default function Clarification({ question, answer, followUp, correction, 
   }, [selected])
   const [today, yesterday] = activityDates()
   const date = field === 'occurred_at'
-  const amount = field === 'amount'
+  const amount = field === 'amount' || field === 'received'
   const disabled = busy || cooling || correction?.refresh || correction?.partial
   const dates = [
     { value: today, label: 'Today', description: displayDate(today, t.locale), icon: CalendarDays },
@@ -112,7 +112,7 @@ export default function Clarification({ question, answer, followUp, correction, 
         {date && <ClarificationOptions options={dates} selected={selected} onSelect={select} />}
         {date && selected === 'other' && renderInput('Activity date')}
         {field === 'event_type' && <ClarificationOptions options={paymentOptions} selected={selected} onSelect={select} />}
-        {field === 'amount' && renderInput('Total amount (₹)')}
+        {amount && renderInput(field === 'received' ? 'Actual amount received (₹)' : 'Total amount (₹)')}
         {['quantity', 'product_id'].includes(field) && (
           <ProductChoices catalog={catalog} draft={draft} field={field} selected={selected} select={select} renderInput={renderInput} />
         )}

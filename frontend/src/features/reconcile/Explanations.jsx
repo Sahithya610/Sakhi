@@ -11,6 +11,7 @@ import Evidence from './Evidence'
 import Clarification from '../understand/Clarification'
 import { activities, isPartial } from '../understand/clarifications'
 import { formatDecimal } from '../business/format'
+import { settlement } from '../understand/payments'
 import { canReview, direction, problem, question } from './rules'
 
 const icons = { cash_sale: ShoppingBag, credit_sale: HandCoins, production: PackagePlus, gift: Gift, damage: PackageMinus }
@@ -60,7 +61,7 @@ function Composer({ state, check, locale, example }) {
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
         <button type="button" className="stock-mic grid size-12 cursor-pointer place-items-center rounded-full bg-accent"
           aria-label={t("Record a message")} disabled={Boolean(state.source) || mic || Boolean(state.busy)} onClick={() => setMic(true)}><Mic aria-hidden="true" size={21} /></button>
-        <Button type="submit" disabled={mic || !state.text.trim()}>{t(state.source ? 'Retry extraction' : 'Read explanation')}</Button>
+        <Button type="submit" disabled={mic || Boolean(state.busy) || !state.text.trim()}>{t(state.source ? 'Try again' : 'Send message')}</Button>
       </div>
       {mic && (example ? <p role="status">{t("Microphone disabled in this preview.")} <button type="button" onClick={() => setMic(false)}>{t("Close")}</button></p>
         : <div className="mt-4"><VoiceInput locale={locale} onExit={() => setMic(false)}
@@ -70,8 +71,11 @@ function Composer({ state, check, locale, example }) {
               setMic(false)
             }} /></div>)}
       {state.source && !reading && <button type="button" className={link} onClick={() => {
-        if (window.confirm(t('Set this message aside? Any pending drafts will remain on the server.'))) check.input({ source: null, text: '', error: '' })
-      }}>{t("Set message aside")}</button>}
+        if (window.confirm(t('Set this message aside? Any pending drafts will remain on the server.'))) {
+          check.editFailedMessage()
+          input.current.focus()
+        }
+      }}>{t("Edit message")}</button>}
     </form>
   </section>
 }
@@ -93,6 +97,7 @@ export function Explanation({ item, state, check, final = false }) {
   const t = useTranslation()
   const { draft, batch } = item
   const { fields, id } = draft
+  const payment = settlement(fields)
   const editing = state.editor === id
   const setEditing = value => check.input({ editor: value ? id : null })
   const { review, product } = state
@@ -113,7 +118,7 @@ export function Explanation({ item, state, check, final = false }) {
     <div className="flex items-center gap-3">
       <Icon aria-hidden="true" className={`size-11 shrink-0 rounded-full p-2.5 ${linked ? 'bg-support' : 'bg-accent'}`} />
       <div>
-        <h3 className="text-lg">{t(fields.event_type === 'cash_sale' ? 'Cash sale · paid in full' : activities[fields.event_type] || 'Activity to check')}</h3>
+        <h3 className="text-lg">{t(payment?.partial ? 'Partially paid' : fields.event_type === 'cash_sale' ? 'Cash sale · paid in full' : activities[fields.event_type] || 'Activity to check')}</h3>
         <p className="text-sm">{t(linked ? 'Linked' : 'Not linked')} · {t(fields.occurred_at ?? 'Date needed')}</p>
       </div>
     </div>
@@ -122,6 +127,7 @@ export function Explanation({ item, state, check, final = false }) {
     {draft.potential_duplicates?.map((note, i) => <p key={i} className="rounded-xl bg-highlight p-2">{t("Possible duplicate ·")} {note}</p>)}
     {draft.ambiguities?.map((note, i) => <p key={i}>{t("Original uncertainty ·")} {note}</p>)}
     {draft.contradictions?.map((note, i) => <p key={i} className="text-action">{note}</p>)}
+    {payment?.partial && <p>{t('Cash received')} {formatDecimal(fields.received, true)} · {t('Still owed (₹)')} {payment.due}</p>}
     <Evidence draft={draft} original={item.original} sale={sale} />
     {issue && <p className="font-semibold text-action">{t(issue)}</p>}
     {!final && <>

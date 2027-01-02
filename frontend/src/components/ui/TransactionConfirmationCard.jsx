@@ -3,11 +3,12 @@ import { memo } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { reviewRows } from '../../features/understand/review'
 import { activities } from '../../features/understand/clarifications'
+import { settlement } from '../../features/understand/payments'
 
 function TransactionConfirmationCard({ event, products }) {
   const t = useTranslation()
   const reduced = useReducedMotion()
-  const title = t(activities[event.event_type]) + ' ' + t('recorded')
+  const title = t(settlement(event)?.partial ? 'Partially paid' : activities[event.event_type]) + ' ' + t('recorded')
   const rows = reviewRows(event, products)
 
   return (

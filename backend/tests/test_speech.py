@@ -16,7 +16,8 @@ from app.core.config import Settings
 from app.main import app
 from app.schemas.speech import SpeechRequest
 from app.services.auth import AuthService
-from app.services.speech import ENDPOINT, InterruptedSpeech, SpeechPool, SpeechStream
+from app.services.speech import ENDPOINT, InterruptedSpeech, SpeechPool, SpeechStream, speech_pool
+from app.services.transcription import transcription_pool
 from tests.test_auth_postgres import BASE, isolated_browser
 
 URL = BASE + "/speech/tts"
@@ -67,6 +68,9 @@ def browser(cfg, stream, status=200, media="audio/mpeg"):
     token = secrets.token_urlsafe(32)
     identity = SimpleNamespace(user_id=uuid4())
     with (patch.object(httpx.AsyncHTTPTransport, "handle_async_request", provider),
+          # Exercise both real adapters only inside the mocked transport.
+          patch("app.main.speech_pool", speech_pool),
+          patch("app.main.transcription_pool", transcription_pool),
           patch.object(AuthService, "identity", return_value=identity),
           isolated_browser(fake_database, cfg) as (client, box)):
         headers = {"Cookie": "__Host-sakhi=" + token,
