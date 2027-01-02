@@ -34,11 +34,14 @@ export function createUtterance(originalText, language, { signal } = {}) {
   })
 }
 
-export function understandUtterance(utteranceId, { pendingDraftId, answer, revision, stock, signal } = {}) {
+export function understandUtterance(utteranceId, { pendingDraftId, answer, revision, stock, signal, previousQueries } = {}) {
   // Return the whole batch for every status. Drafts and proposals can coexist.
+  const context = previousQueries?.length ? { previous_queries: previousQueries } : {}
+  // Match Understand's existing byte limit, including multibyte product names.
+  const fits = new TextEncoder().encode(JSON.stringify(context)).length <= 1024
   return request(`/utterances/${encodeURIComponent(utteranceId)}/understand`, {
     method: 'POST',
-    body: pendingDraftId == null ? {} : { pending_draft_id: pendingDraftId, answer, revision, stock },
+    body: pendingDraftId == null ? (fits ? context : {}) : { pending_draft_id: pendingDraftId, answer, revision, stock },
     signal,
   })
 }

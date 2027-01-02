@@ -1,3 +1,4 @@
+import { jointSummary } from './readBack'
 import { useTranslation } from '../../i18n/language'
 import TransactionReviewCard from '../../components/ui/TransactionReviewCard'
 import { reviewPolicy, selectedDraft } from './review'
@@ -28,9 +29,8 @@ export default function DraftReview({ messages, catalog, session, phase, review,
           {warning}
           {policy.inventory?.review_id && !correction?.error && (
             <section className="space-y-2 rounded-2xl bg-support/60 p-4">
-              <h3 className="font-bold">{t(policy.inventory.kind === 'opening_stock' ? 'Opening stock' : 'Inventory adjustment')}</h3>
-              <p>{t('Recorded {recorded} + unrecorded {increase} = {counted} {unit} before the sale.', policy.inventory)}</p>
-              <p className="font-bold">{t('After the sale, {remaining} {unit} will remain.', policy.inventory)}</p>
+              <h3 className="font-bold">{t('Stock I already had')}</h3>
+              <p>{jointSummary(t.locale, policy.inventory, draft.fields)}</p>
             </section>
           )}
           {policy.needsProduct && <p role="status" className="text-sm">

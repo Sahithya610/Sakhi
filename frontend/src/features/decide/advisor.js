@@ -54,7 +54,9 @@ export function createAdvisor(business, api = decideApi) {
     }
   }
 
+  let checkedRevision
   function select(result, accepted, original, previous) {
+    checkedRevision = business.revision?.()
     update({ result, accepted, original, previous, page: 'result', acknowledged: false,
       stale: !accepted && comparable(result) !== comparable(original),
       profile: result.inputs.profile, revision: state.revision + 1, refreshFailed: false })
@@ -157,6 +159,13 @@ export function createAdvisor(business, api = decideApi) {
       }
     },
     start() {
+      if (state.result && !state.intent && checkedRevision !== business.revision?.() &&
+          ['result', 'accept', 'accepted', 'receipt'].includes(state.page)) {
+        return run('Refreshing this order', async signal => {
+          update({ refreshFailed: true, acknowledged: false })
+          await reassess(signal)
+        })
+      }
       if (state.product) return
       return run('Checking your product', async signal => {
         const { product } = await business.setup()

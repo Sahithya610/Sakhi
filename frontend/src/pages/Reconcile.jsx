@@ -71,9 +71,12 @@ function Success({ state, check, navigate, demo, balances }) {
     <div className="flex flex-wrap justify-center gap-3">
       {!demo && <>
         <Button onClick={() => navigate('My Business')}>{t("View My Business")}</Button>
-        <Button variant="secondary" onClick={() => navigate('Home')}>{t("Back to Home")}</Button>
+        <Button variant="secondary" onClick={() => navigate('Stock')}>{t("Stock")}</Button>
       </>}
-      <Button variant="secondary" onClick={check.another}>{t("Start another stock check")}</Button>
+      <Button variant="secondary" onClick={() => {
+        check.another()
+        if (!demo) navigate('Stock', 'count')
+      }}>{t("Start another stock check")}</Button>
     </div>
   </>
 }
@@ -111,7 +114,7 @@ export default function Reconcile({ check, business, locale, navigate, example }
 
   return <div ref={top} tabIndex={-1} className="stock-check mx-auto grid max-w-3xl grid-cols-1 gap-4 outline-none [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center justify-between gap-x-4">
-      <p className="font-heading text-2xl font-extrabold">{t("Reconcile")}</p>
+      <p className="font-heading text-2xl font-extrabold">{t("Correct stock")}</p>
       {step < 4 && <button disabled={Boolean(busy)} onClick={review ? check.refresh : () => {
         business.invalidate()
         balances.retry()
@@ -120,6 +123,8 @@ export default function Reconcile({ check, business, locale, navigate, example }
         {t("Refresh")} {t(review ? 'check' : 'stock')}
       </button>}
     </div>
+    {!example && <button className="min-h-12 justify-self-start font-bold text-action" disabled={Boolean(busy)}
+      onClick={() => navigate('Stock')}>← {t('Stock')}</button>}
     <Steps step={step} />
     {busy && <p role="status" className="fixed top-3 left-1/2 z-20 -translate-x-1/2 rounded-xl bg-ink px-5 py-3 text-center text-sm font-bold text-white shadow-panel">{t(busy)}…</p>}
     {state.error && <p ref={alert} role="alert" className="rounded-2xl bg-highlight p-4">{t(state.error)}</p>}
@@ -128,7 +133,7 @@ export default function Reconcile({ check, business, locale, navigate, example }
       <div className="grid grid-cols-1 gap-5">
         {step === 1 && <Count state={state} check={check} balances={balances} />}
         {step === 2 && <>
-          <h1 className="text-2xl">{t("Explain the difference")}</h1>
+          <h1 className="text-2xl">{t("Correct stock")}</h1>
           <Difference state={state} />
           {recover ? <Button onClick={check.refresh}>{t("Check latest status")}</Button> : stale ?
             <p>{t("Stock changed. Cancel this check and start again.")}</p> :
@@ -137,8 +142,11 @@ export default function Reconcile({ check, business, locale, navigate, example }
         {step === 3 && <Review state={state} check={check} />}
         {step === 4 && <Success state={state} check={check} navigate={navigate} demo={Boolean(example)} balances={balances} />}
         {review?.confirmation_status === 'pending' && !recover && <button className="min-h-12 font-bold text-action underline"
-          onClick={() => {
-            if (window.confirm(t('Cancel this stock check? Linked drafts will be released and stay pending.'))) check.cancel()
+          onClick={async () => {
+            if (window.confirm(t('Cancel this check? Your stock will stay the same.'))) {
+              await check.cancel()
+              if (!example && !check.snapshot().review) navigate('Stock')
+            }
           }}>{t("Cancel stock check")}</button>}
       </div>
     </fieldset>

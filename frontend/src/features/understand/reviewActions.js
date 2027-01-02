@@ -67,7 +67,7 @@ export function reviewFailure(error, action) {
     return { error: 'The payment amounts don’t match. Check the total and how much you received.' }
   }
   if (error.code === 'opening_exists') {
-    return { error: 'Stock is already recorded. Use Reconcile to check the total, or record new production.' }
+    return { error: 'Stock is already recorded. Use Correct stock to check the total.' }
   }
   if (action.kind === 'confirm' && error.status === 409 && error.code === 'insufficient_stock') {
     // The ledger rejected this write. Keep the review editable and require

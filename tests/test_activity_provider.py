@@ -98,6 +98,7 @@ def response(activities, language="en-IN"):
     required_by_intent = {
         "sale": ("product_name", "unit", "quantity", "unit_price", "stated_total",
                  "payment", "paid", "outstanding"),
+        "stock_received": ("product_name", "unit", "quantity"),
         "opening_inventory": ("product_name", "unit", "quantity"),
         "production": ("product_name", "unit", "quantity"),
         "gift": ("product_name", "unit", "quantity"),
@@ -171,6 +172,7 @@ async def test_real_backend_schema_and_both_packages_coexist():
 
 @async_test
 @pytest.mark.parametrize("intent,fields", [
+    ("stock_received", {"product_name": "Pickle", "unit": "jar", "quantity": "3"}),
     ("opening_inventory", {"product_name": "Pickle", "unit": "jar", "quantity": "3"}),
     ("production", {"product_name": "Pickle", "unit": "jar", "quantity": "3"}),
     ("gift", {"product_name": "Pickle", "unit": "jar", "quantity": "3"}),

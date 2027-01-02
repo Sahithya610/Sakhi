@@ -1,6 +1,6 @@
 ﻿from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from app.api.access import Access, authorized
 from app.services.reconciliation import ReconciliationService
@@ -10,7 +10,7 @@ from app.schemas.events import EventResponse
 from app.schemas.operations import (
     AdvanceCreate, CostProfilePut, CostProfileResponse, OrderAccept, OrderCheck,
     OrderFeasibility, OrderResponse, ReconciliationConfirm, ReconciliationCreate,
-    ReconciliationExplanations, ReconciliationResponse,
+    ReconciliationExplanations, ReconciliationResponse, StockConfirmation, StockReport,
 )
 
 router = APIRouter(tags=["Stock and orders"], responses=RESPONSES)
@@ -19,6 +19,16 @@ router = APIRouter(tags=["Stock and orders"], responses=RESPONSES)
 def reviews(service):
     ledger = authorized(service)
     return ReconciliationService(ledger.db, ledger.owner_id)
+
+
+@router.get("/records/stock", response_model=StockReport)
+def stock_records(service: Access, offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)):
+    return reviews(service).stock_report(offset, limit)
+
+
+@router.post("/stock/confirm", response_model=EventResponse, status_code=201)
+def confirm_stock(service: Access, body: StockConfirmation):
+    return authorized(service).confirm_stock(body)
 
 
 @router.post("/reconciliations", response_model=ReconciliationResponse, status_code=201)

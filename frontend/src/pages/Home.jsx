@@ -13,11 +13,9 @@ function FeatureArt({ name }) {
         <path d="M25 47L15 58L16 41C-7 5 60-6 62 24Q64 49 25 47Z"/>
         <path d="M22 25v4m7-10v15m7-21v26m7-20v15m7-10v4"/>
       </>}
-      {name === 'Reconcile' && <>
-        <path d="M10 12L45 6L51 53L44 50L38 56L31 52L24 59L17 55Z"/>
-        <path d="M20 23L36 20M22 31L33 29M48 20L81 25L75 65L41 60Z"/>
-        <circle cx="65" cy="43" r="15" fill="var(--color-highlight)"/>
-        <path d="M58 43L63 48L73 37"/>
+      {name === 'Stock' && <>
+        <path fill="var(--color-highlight)" d="M14 19L49 5L85 19V52L49 67L14 52Z"/>
+        <path d="M14 19L49 33L85 19M49 33V67M31 12L67 26V40L74 37V23L39 9"/>
       </>}
       {name === 'Decide' && <>
         <circle cx="58" cy="28" r="21" fill="var(--color-primary)" stroke="none"/>

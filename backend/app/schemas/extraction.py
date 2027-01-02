@@ -1,8 +1,8 @@
 """Internal untrusted activity data. The caller supplies all identity and clock context."""
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 from uuid import UUID
 
-from pydantic import AfterValidator, Field, StrictBool
+from pydantic import AfterValidator, Field, StrictBool, model_validator
 
 from app.schemas.common import Contract, Money, Name, Note, Quantity, Stock
 from app.schemas.events import DraftResponse
@@ -30,7 +30,7 @@ class ProductMention(Evidence):
 
 
 class MovementActivity(ProductMention):
-    intent: Literal["opening_inventory", "production", "gift", "damage"]
+    intent: Literal["opening_inventory", "stock_received", "production", "gift", "damage"]
     quantity: Quantity | None = None
 
 
@@ -43,14 +43,31 @@ class MoneyActivity(Evidence):
     stated_total: Money | None = None
 
 
+QueryIntent = Literal[
+    "balance_query", "cash_query", "inventory_query", "records",
+    "receivables_query", "sales_query", "cash_sales_query", "credit_sales_query",
+    "partial_sales_query", "expenses_query", "production_query", "repayments_query",
+    "advances_query", "orders_query", "net_cash_query", "collections_query", "period_query",
+]
+QUERY_INTENTS = get_args(QueryIntent)
+
+
 class OperationProposal(ProductMention):
     intent: Literal["stock_observation", "order_check", "order_acceptance", "order_reassessment",
-                    "advance", "balance_query", "cash_query", "inventory_query", "records",
+                    "advance", QueryIntent,
                     "correction", "draft_cancellation", "reversal"]
     quantity: Stock | None = None
     unit_price: Money | None = None
     stated_total: Money | None = None
     reference: Annotated[Note, AfterValidator(mention_only)] | None = None
+
+    @model_validator(mode="after")
+    def no_query_values(self):
+        if self.intent in QUERY_INTENTS and any(
+            v is not None for v in (self.quantity, self.unit_price, self.stated_total)
+        ):
+            raise ValueError("Queries cannot supply calculated values")
+        return self
 
 
 Activity = Annotated[

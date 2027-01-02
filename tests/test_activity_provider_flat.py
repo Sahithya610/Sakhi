@@ -127,10 +127,13 @@ def test_flat_sdk_schema_has_one_uniform_activity_shape_and_all_intents():
     assert set(flat["required"]) == fields
     assert set(flat["properties"]) == fields
     expected_intents = {
-        "opening_inventory", "production", "gift", "damage", "sale", "expense",
+        "opening_inventory", "stock_received", "production", "gift", "damage", "sale", "expense",
         "credit_repayment", "stock_observation", "order_check", "order_acceptance",
         "order_reassessment", "advance", "balance_query", "cash_query", "inventory_query",
         "records", "correction", "draft_cancellation", "reversal",
+        "receivables_query", "sales_query", "cash_sales_query", "credit_sales_query",
+        "partial_sales_query", "expenses_query", "production_query", "repayments_query",
+        "advances_query", "orders_query", "net_cash_query", "collections_query", "period_query",
     }
     assert set(flat["properties"]["intent"]["enum"]) == expected_intents
     for name in fields - {"intent", "evidence"}:
@@ -139,10 +142,13 @@ def test_flat_sdk_schema_has_one_uniform_activity_shape_and_all_intents():
 
 
 @pytest.mark.parametrize("intent", [
-    "opening_inventory", "production", "gift", "damage", "sale", "expense",
+    "opening_inventory", "stock_received", "production", "gift", "damage", "sale", "expense",
     "credit_repayment", "stock_observation", "order_check", "order_acceptance",
     "order_reassessment", "advance", "balance_query", "cash_query", "inventory_query",
     "records", "correction", "draft_cancellation", "reversal",
+    "receivables_query", "sales_query", "cash_sales_query", "credit_sales_query",
+    "partial_sales_query", "expenses_query", "production_query", "repayments_query",
+    "advances_query", "orders_query", "net_cash_query", "collections_query", "period_query",
 ])
 def test_every_flat_intent_maps_to_the_same_backend_intent(intent):
     source = "I am reviewing this activity."
@@ -151,7 +157,7 @@ def test_every_flat_intent_maps_to_the_same_backend_intent(intent):
     assert result.activities[0].intent == intent
     expected_variant = (
         "SaleActivity" if intent == "sale" else
-        "MovementActivity" if intent in {"opening_inventory", "production", "gift", "damage"}
+        "MovementActivity" if intent in {"opening_inventory", "stock_received", "production", "gift", "damage"}
         else "MoneyActivity" if intent in {"expense", "credit_repayment"}
         else "OperationProposal"
     )
@@ -349,6 +355,29 @@ def test_flat_unsupported_turn_stays_unsupported():
         provider, _ = build_provider(flat_response([], disposition=disposition))
         with pytest.raises(ProviderUnsupportedTurn):
             run(provider.extract(Context("Tell me a joke.", "en-IN")))
+
+
+@pytest.mark.parametrize("language,text,intent,when", [
+    ("te-IN", "Na daggara entha stock undi?", "inventory_query", None),
+    ("te-IN", "ఈరోజు ఎంత అమ్మాను?", "sales_query", "ఈరోజు"),
+    ("hi-IN", "कितना उधार बाकी है?", "receivables_query", None),
+    ("kn-IN", "ಇವತ್ತು ಎಷ್ಟು ಮಾರಾಟ ಮಾಡಿದೆ?", "sales_query", "ಇವತ್ತು"),
+    ("en-IN", "What about yesterday?", "period_query", "yesterday"),
+])
+def test_query_evidence(language, text, intent, when):
+    row = activity(intent, text, date_reference=when)
+    provider, _ = build_provider(flat_response([row], language))
+    item, = run(provider.extract(Context(text, language))).activities
+    assert (item.intent, item.evidence, item.date_reference) == (intent, text, when)
+
+
+@pytest.mark.parametrize("invalid", [{"stated_total": "999.00"}, {"date_reference": "yesterday"},
+                                     {"business_id": "abc"}, {"value": "500.00"}])
+def test_query_rejects_invented_results_or_dates(invalid):
+    text = "How much did I sell today?"
+    provider, _ = build_provider(flat_response([activity("sales_query", text, **invalid)]))
+    with pytest.raises(ValidationError):
+        run(provider.extract(Context(text, "en-IN")))
 
 
 def test_flat_mapping_rejects_populated_fields_backend_cannot_represent():

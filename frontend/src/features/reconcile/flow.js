@@ -4,6 +4,7 @@ import { validAnswer } from '../understand/clarifications.js'
 import { canReview, problem, validCount } from './rules.js'
 
 const errors = {
+  pending_check: 'Resume the existing stock check.',
   invalid_receipt: 'The payment amounts don’t match. Check the total and how much you received.',
   ambiguous_activity_time: 'A date alone cannot show whether an activity came before this count. Use its exact time or count on another day.',
   stale_reconciliation: 'Stock has changed. Cancel this check and take a new count.',
@@ -62,7 +63,15 @@ export function createCheck(business, api = reconcileApi) {
       const draft = await api.getDraft(id, { signal })
       if (draft.id !== id || draft.business_id !== review.observation.business_id) throw changed()
       const item = existing.find(entry => entry.draft.id === id)
-      return item ? updated(item, draft) : { draft }
+      if (item?.batch) return updated(item, draft)
+      // A linked draft already exists, so Understand returns the persisted
+      // extraction with its original sale evidence, without a new message.
+      if (!draft.utterance_id || !review.draft_ids.includes(id)) return { draft }
+      const batch = await api.understandUtterance(draft.utterance_id, { signal })
+      const saved = batch.drafts.find(row => row.id === id)
+      if (batch.utterance_id !== draft.utterance_id || !saved ||
+          saved.business_id !== draft.business_id || !sameFields(saved.fields, draft.fields)) throw changed()
+      return { draft, batch }
     }))
     signal.throwIfAborted()
     const different = !sameIds(previous.draft_ids, review.draft_ids) ||
@@ -138,7 +147,7 @@ export function createCheck(business, api = reconcileApi) {
     return !active && !state.recover && !state.stale && state.step === 2 && state.review?.confirmation_status === 'pending'
   }
 
-  return {
+  const check = {
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
     snapshot: () => state,
     clear() {
@@ -162,11 +171,22 @@ export function createCheck(business, api = reconcileApi) {
         update({ product })
       })
     },
-    observe() {
+    resume(review, product) {
+      if (active || state.intent || state.review?.confirmation_status === 'pending' ||
+          review.confirmation_status !== 'pending' || review.observation.product_id !== product.id) return
+      confirmation = undefined
+      state = initial()
+      update({ review, product, step: 2, recover: true })
+      return run('Refreshing check', sync)
+    },
+    observe(requireNew = false, countedAfterVersion) {
       if (active || state.review || !validCount(state.count) || !state.product) return
-      const intent = state.intent ?? { idempotency_key: crypto.randomUUID(), observation: {
-        product_id: state.product.id, quantity: state.count, observed_at: new Date().toISOString(),
-      } }
+      const intent = state.intent ?? {
+        ...(countedAfterVersion != null && { counted_after_version: countedAfterVersion }),
+        ...(requireNew === true && { require_new_check: true }),
+        idempotency_key: crypto.randomUUID(),
+        observation: { product_id: state.product.id, quantity: state.count, observed_at: new Date().toISOString() },
+      }
       update({ intent })
       return run('Checking stock', async signal => {
         const review = await api.observe(intent, signal)
@@ -225,6 +245,11 @@ export function createCheck(business, api = reconcileApi) {
           if (selected.every(i => !problem(i, state.review))) await replace(selected, signal)
         }
       })
+    },
+    async saveAndReview() {
+      if (!editable()) return
+      await check.save()
+      if (!state.error && canReview(state)) await check.review()
     },
     save() {
       if (!editable() || state.editor || !state.items.length || state.items.some(i => problem(i, state.review))) return
@@ -285,4 +310,5 @@ export function createCheck(business, api = reconcileApi) {
       update({ product })
     },
   }
+  return check
 }

@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 import logging
+from types import SimpleNamespace
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -12,9 +13,14 @@ from sqlalchemy import select
 
 from app.core.temporal import zone_for
 from app.models import EventDraft, Product, User, Utterance
-from app.schemas.common import Contract, Note
+from app.schemas.common import Contract, Note, Quantity
+from app.schemas.business import StockTotal
+from app.schemas.operations import StockConfirmation
+from app.services.stock_commands import stock_command
+from app.services.reconciliation import stock_snapshot
 from app.schemas.events import DraftResponse, DraftUpdate
-from app.schemas.extraction import ActivityBatch, OperationProposal, ProductMention, SaleActivity
+from app.schemas.extraction import QUERY_INTENTS, ActivityBatch, OperationProposal, ProductMention, SaleActivity
+from app.services.business_queries import QueryAnswer, QueryContext, answer_queries
 from app.services.auth import AuthService
 from app.services.drafts import draft_response
 from app.services.extraction import (
@@ -150,6 +156,8 @@ async def extract(provider: ExtractionProvider | None, context: ExtractionContex
 
 
 class UnderstandRequest(Contract):
+    quick_stock: bool = Field(default=False, strict=True)
+    previous_queries: list[QueryContext] = Field(default_factory=list, max_length=12)
     pending_draft_id: UUID | None = None
     answer: Note | None = None
     stock: StockReference | None = None
@@ -157,6 +165,10 @@ class UnderstandRequest(Contract):
 
     @model_validator(mode="after")
     def validate_answer(self):
+        if self.quick_stock and self.pending_draft_id is not None:
+            raise ValueError("Stock commands require a standalone message")
+        if self.previous_queries and self.pending_draft_id is not None:
+            raise ValueError("Query context cannot accompany a draft answer")
         if self.answer is not None or self.revision is not None or self.stock is not None:
             if self.pending_draft_id is None or self.answer is None or self.revision is None:
                 raise ValueError("An answer requires a pending draft and its revision")
@@ -174,12 +186,25 @@ class ReviewHelp(Contract):
     action: Literal["edit", "cancel_and_replace", "review_payment"]
 
 
+class StockResult(Contract):
+    event_id: UUID
+    product: str
+    unit: str
+    quantity: Quantity
+    recorded: StockTotal
+    reversed: bool
+
+
 class Understanding(Contract):
+    stock_result: StockResult | None = None
+    answers: list[QueryAnswer] = Field(default_factory=list)
+    query_context: list[QueryContext] = Field(default_factory=list)
     utterance_id: UUID
     status: Literal["review_required", "clarification_required", "operations_proposed", "closed"]
     language: str
     drafts: list[DraftResponse]
     read_backs: dict[UUID, str] = Field(default_factory=dict)
+    count_product_id: UUID | None = None
     inventory: dict[UUID, StockReview] = Field(default_factory=dict)
     original_sales: dict[UUID, SaleCalculation]
     clarifications: list[ReviewHelp]
@@ -302,7 +327,17 @@ def review(snapshot: Snapshot, drafts: list[DraftResponse], batch: ActivityBatch
         status = "review_required"
     else:
         status = "operations_proposed" if proposals else "closed"
+    count_product_id = None
+    if len(proposals) == 1 and not drafts:
+        count = proposals[0]
+        if (count.intent == "stock_observation" and count.quantity is not None and not count.unresolved
+                and not count.date_reference and not count.reference and count.stated_total is None
+                and count.unit_price is None):
+            products = [SimpleNamespace(id=key, name=p.name, unit=p.unit, is_active=True)
+                        for key, p in zip(snapshot.product_ids, snapshot.context.products)]
+            count_product_id = resolve_product(count, products, [])
     return Understanding(utterance_id=snapshot.source_id, status=status, read_backs=read_backs,
+                         count_product_id=count_product_id,
                          language=batch.language if batch else snapshot.context.preferred_language,
                          drafts=drafts, original_sales=sales, clarifications=help_items, proposals=proposals)
 
@@ -447,14 +482,50 @@ class ConversationService(LedgerService):
                                     zone, tuple(ProductInfo(p.name, p.unit) for p in products), pending)
         return Snapshot(business.id, source.id, tuple(p.id for p in products), pending_id, revision, context, stock)
 
-    def capture(self, source_id, pending_id, zone, revision=None, stock=None) -> Snapshot | Understanding:
+    def _reauthorize(self, auth, token):
+        session = auth._session(token, lock=True)
+        user = self.db.get(User, self.owner_id, with_for_update=True)
+        if session.user_id != self.owner_id or not auth.eligible(user) or session.expires_at <= datetime.now(UTC):
+            raise LedgerError(401, "unauthorized", "Authentication required")
+
+        return session
+
+    def capture(self, source_id, pending_id, zone, revision=None, stock=None, *, quick_auth=None) -> Snapshot | Understanding:
         with self.db.begin():
+            if quick_auth:
+                self._reauthorize(*quick_auth)
             snapshot = self.snapshot(source_id, pending_id, zone, lock=True, answering=revision is not None, stock=stock)
             if revision is not None:
                 if snapshot.revision != revision:
                     raise LedgerError(409, "context_changed", "Review the changed context and retry")
                 return snapshot
-            return self._existing(snapshot, zone)
+            result = self._existing(snapshot, zone)
+            if quick_auth and pending_id is None and isinstance(result, Snapshot) and len(snapshot.product_ids) == 1:
+                return self._stock_turn(snapshot, zone)
+            return result
+
+    def _stock_turn(self, snapshot, zone):
+        ctx = snapshot.context
+        product, = ctx.products
+        product_id, = snapshot.product_ids
+        command = stock_command(ctx.original_text, ctx.preferred_language, product)
+        if not command or (datetime.now(UTC) - ctx.reference_time).total_seconds() > 300:
+            return snapshot
+        if command.kind == "opening_stock":
+            _, version = stock_snapshot(self._events(snapshot.business_id), product_id, None)
+        if command.kind in ("query", "count") or (command.kind == "opening_stock" and version):
+            query = command.kind == "query"
+            proposal = OperationProposal(intent="inventory_query" if query else "stock_observation",
+                                         quantity=command.quantity, product_name=product.name, unit=product.unit)
+            batch = ActivityBatch(language=ctx.preferred_language, activities=[proposal])
+            result = review(snapshot, [], batch, zone)
+            if query:
+                result.answers, result.query_context = answer_queries(self, ctx, result.proposals)
+            return result
+        body = StockConfirmation(product_id=product_id, kind=command.kind, quantity=command.quantity,
+                                 confirmed=True, idempotency_key=f"stock-command:{snapshot.source_id}")
+        self._confirm_stock(self._business(lock=True), body, snapshot.source_id)
+        return self._existing(snapshot, zone)
 
     def _existing(self, snapshot, zone):
         source_id = snapshot.source_id
@@ -469,6 +540,14 @@ class ConversationService(LedgerService):
         result = review(snapshot, [draft_response(row) for row in rows], batch,
                         metadata.get("extraction_timezone", zone))
         history = None
+        if metadata.get("source") == "stock_entry" and rows[0].status == "confirmed":
+            history = self._events(snapshot.business_id)
+            event = next(e for e in history if e.draft_id == rows[0].id)
+            product = self._owned(Product, snapshot.business_id, event.product_id)
+            result.stock_result = StockResult(
+                event_id=event.id, quantity=event.quantity, product=product.name, unit=product.unit,
+                recorded=stock_snapshot(history, product.id, None)[0],
+                reversed=any(e.reverses_id == event.id for e in history))
         for row, draft in zip(rows, result.drafts):
             if (draft.status != "pending" or draft.fields.event_type not in SALES.values()
                     or row.provenance.get("pending_reconciliation")
@@ -482,18 +561,18 @@ class ConversationService(LedgerService):
             if check:
                 result.inventory[draft.id] = check
                 result.read_backs.pop(draft.id, None)
+        if any(p.intent in QUERY_INTENTS for p in result.proposals):
+            context = replace(snapshot.context, timezone=metadata.get("extraction_timezone", zone))
+            result.answers, _ = answer_queries(self, context, result.proposals)
         return result
 
     def persist(self, snapshot: Snapshot, batch: ActivityBatch, auth: AuthService, token: str,
-                answer_context=None):
+                answer_context=None, previous_queries=()):
         zone = snapshot.context.timezone
 
         def reauthorize():
             # Same transaction as submit_extraction. Match account deletion lock order.
-            session = auth._session(token, lock=True)
-            user = self.db.get(User, self.owner_id, with_for_update=True)
-            if session.user_id != self.owner_id or not auth.eligible(user):
-                raise LedgerError(401, "unauthorized", "Authentication required")
+            session = self._reauthorize(auth, token)
             if self.snapshot(snapshot.source_id, snapshot.pending_id, zone, lock=True,
                              answering=answer_context is not None, stock=snapshot.stock) != snapshot:
                 raise LedgerError(409, "context_changed", "Review the changed context and retry")
@@ -520,6 +599,14 @@ class ConversationService(LedgerService):
                                            original.get("product_name"))
                     self._apply_correction(business, row, update, estimated=True)
                     return self._existing(snapshot, zone)
+            if (all(isinstance(a, OperationProposal) for a in batch.activities)
+                    and any(a.intent in QUERY_INTENTS for a in batch.activities)):
+                with self.db.begin():
+                    reauthorize()
+                    response = review(snapshot, [], batch, zone)
+                    response.answers, response.query_context = answer_queries(
+                        self, snapshot.context, response.proposals, previous_queries)
+                    return response
             result = submit_activities(self, snapshot.source_id, batch, timezone_name=zone,
                                        reauthorize=reauthorize)
         except LedgerError as exc:
@@ -533,7 +620,10 @@ class ConversationService(LedgerService):
                            "category=invalid_backend_payload validation_fields=%s http_status=502",
                            _safe_validation_fields(exc))
             raise malformed() from None
-        if any(d.fields.event_type in SALES.values() for d in result.drafts):
+        if (any(d.fields.event_type in SALES.values() for d in result.drafts)
+                or any(p.intent in QUERY_INTENTS for p in result.proposals)):
             with self.db.begin():
+                if any(p.intent in QUERY_INTENTS for p in result.proposals):
+                    reauthorize()
                 return self._existing(snapshot, zone)
         return review(snapshot, result.drafts, batch, zone)

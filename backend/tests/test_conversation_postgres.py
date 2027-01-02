@@ -661,6 +661,87 @@ def test_revoked_during_extraction(founder, provider, writers, cfg, browser, act
         assert db.scalar(select(EventDraft.id).filter_by(utterance_id=UUID(item["id"]))) is None
 
 
+def ask(founder, provider, *items, previous=None):
+    client, headers, _ = founder
+    provider.extract.return_value = result(*items)
+    url, _ = source(founder)
+    body = {"previous_queries": previous} if previous else {}
+    response = client.post(url, headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_query_current_combined_isolated_and_read_only(founder, provider, writers):
+    from app.schemas.business import OpeningCashConfirm
+
+    client, headers, service = founder
+    with writers() as db:
+        other = setup_owner(db)
+        post(other, "expense", amount=900)
+        foreign = other.save_utterance(UtteranceCreate(original_text="Cash?"))
+        path = f"{BASE}/utterances/{foreign.id}/understand"
+        assert client.post(path, headers=headers, json={}).status_code == 404
+    queries = [{"intent": key} for key in ("cash_query", "inventory_query", "receivables_query")]
+    reply = ask(founder, provider, *queries)
+    assert reply["drafts"] == [] and service.events() == []
+    cash, stock, due = reply["answers"]
+    assert cash["state"] == "unknown" and cash["value"] is None
+    assert (stock["product_name"], stock["unit"], stock["value"]) == ("Pickle", "jar", "0")
+    assert due["value"] == "0.00" and due["state"] == "confirmed"
+    with writers() as db:
+        assert db.scalar(select(EventDraft.id).filter_by(utterance_id=UUID(reply["utterance_id"]))) is None
+    service.initialize_cash(OpeningCashConfirm(opening_cash=0))
+    cash, = ask(founder, provider, queries[0])["answers"]
+    assert cash["value"] == "0.00" and cash["state"] == "confirmed"
+    assert ask(founder, provider, dict(intent="inventory_query", product_name="Cake"))[
+        "answers"][0]["state"] == "clarify_product"
+
+
+def test_query_period_followup_mixed_and_reversal(founder, provider):
+    from app.schemas.events import ReversalCreate
+
+    _, _, service = founder
+    post(service, "production", quantity=5)
+    post(service, "cash_sale", quantity=2, amount="70.25")
+    expense = post(service, "expense", amount=12)
+    service.reverse(expense.id, ReversalCreate(idempotency_key="reverse-expense",
+                                             occurred_at="2026-12-24T12:00:00Z"))
+    first = ask(founder, provider, *(dict(intent=i, date_reference="2026-12-23")
+                                     for i in ("sales_query", "expenses_query", "production_query")))
+    assert [a["value"] for a in first["answers"]] == ["70.25", "12.00", "5"]
+    later = ask(founder, provider, dict(intent="period_query", date_reference="2026-12-24"),
+                previous=first["query_context"])
+    assert [a["value"] for a in later["answers"]] == ["0.00", "-12.00", "0"]
+    assert [a["metric"] for a in first["answers"]] == [a["metric"] for a in later["answers"]]
+    assert ask(founder, provider, dict(intent="sales_query", date_reference="kal"))[
+        "answers"][0]["state"] == "clarify_period"
+    before = service.events()
+    mixed = ask(founder, provider, dict(intent="expense", stated_total=90, date_reference="today"),
+                dict(intent="expenses_query", date_reference="all time"))
+    draft, = mixed["drafts"]
+    assert draft["status"] == "pending" and mixed["answers"][0]["value"] == "0.00"
+    assert service.events() == before
+
+
+def test_query_orders_and_advance_are_separate_from_revenue(founder, provider):
+    from app.schemas.business import OpeningCashConfirm
+    from tests.test_orders_postgres import acceptance, profile, receipt, terms
+
+    _, _, service = founder
+    service.initialize_cash(OpeningCashConfirm(opening_cash=5000))
+    post(service, "production", quantity=50)
+    service.put_profile(profile(service))
+    order = service.check(terms(service))
+    service.accept(order.order_id, acceptance())
+    service.advance(order.order_id, receipt(200))
+    reply = ask(founder, provider, {"intent": "orders_query"},
+                dict(intent="advances_query", date_reference="all time"),
+                dict(intent="sales_query", date_reference="all time"))
+    values = {a["metric"]: a["value"] for a in reply["answers"]}
+    assert values["accepted_orders"] == "1" and values["advances_query"] == "200.00"
+    assert values["sales_query"] == "0.00"
+
+
 def test_failure_then_proposal_only_retry(founder, provider):
     client, headers, service = founder
     url, _ = source(founder)
@@ -905,6 +986,12 @@ def test_partial_sale_with_optional_joint_count(founder, provider, initial):
     assert summary.outstanding_receivables.value == 250
     report = client.get(BASE + "/records", headers=headers).json()["confirmed_activity"]
     assert Decimal(report["credit_sales"]) == 650 and Decimal(report["repayments"]) == 400
+    queries = [dict(intent=i, date_reference="all time") for i in (
+        "sales_query", "cash_sales_query", "credit_sales_query", "partial_sales_query",
+        "repayments_query", "collections_query")]
+    reply = ask(founder, provider, *queries, {"intent": "receivables_query"}, {"intent": "inventory_query"})
+    assert [a["value"] for a in reply["answers"]] == [
+        "650.00", "0.00", "650.00", "650.00", "400.00", "400.00", "250.00", "5"]
 
 
 def test_partial_answer_correction_and_stale_approval(founder, provider):

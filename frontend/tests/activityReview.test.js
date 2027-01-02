@@ -66,7 +66,7 @@ test('overview displays ordered rows, statuses, warnings and separate proposals'
   assert.match(html, /You may have recorded this already/)
   assert.match(html, /Needs information/)
   assert.match(html, /Review activities/)
-  assert.match(html, /Reconcile.*Decide/s)
+  assert.match(html, /Correct stock.*Decide/s)
   assert.doesNotMatch(html, /Continue/)
   session.selectActivity('a')
   assert.match(render(), /Activity 2 of 3.*Continue/s)

@@ -5,8 +5,9 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 
 from app.core.temporal import DEFAULT_ZONE, device_zone, upper_bound, zone_for
-from app.models import BusinessEvent, EventDraft, Reconciliation
-from app.schemas.common import time_context
+from app.models import BusinessEvent, EventDraft, Order, Reconciliation, StockObservation
+from app.schemas.common import ImmediateAction, time_context
+from app.schemas.operations import StockConfirmation
 from app.schemas.business import BusinessSummary
 from app.schemas.events import DraftConfirm, DraftFields, EventFields, EventResponse, ReversalCreate
 from app.services.business import transactional
@@ -126,6 +127,12 @@ class LedgerService(DraftService):
         return event
 
     def _post(self, draft, key, fields, *, reconciliation_id=None):
+        if fields.event_type == "stock_received":
+            origin = draft.provenance.get("adapter", {}).get("activity", {})
+            if (draft.provenance.get("source") != "stock_entry" and origin.get("intent") != "stock_received"
+                    or any(value is not None for value in (fields.amount, fields.received, fields.related_event_id,
+                                                           fields.order_id, fields.reverses_id))):
+                raise LedgerError(422, "stock_workflow", "Use the reviewed stock entry")
         check_posting(draft, fields)
         business_id = draft.business_id
         self._references(business_id, fields)
@@ -225,6 +232,41 @@ class LedgerService(DraftService):
         return self._post(draft, body.idempotency_key, fields)
 
     @transactional
+    def confirm_stock(self, body: StockConfirmation):
+        return self._confirm_stock(self._business(lock=True), body)
+
+    def _confirm_stock(self, business, body: StockConfirmation, utterance_id=None):
+        action = ImmediateAction(idempotency_key=body.idempotency_key)
+        fields = EventFields(event_type=body.kind, product_id=body.product_id,
+                             quantity=body.quantity, occurred_at=self._action_time(business.id, action))
+        prior = self._retry(business.id, body.idempotency_key, fields,
+                            source_name="stock_entry", automatic=True,
+                            action=str(utterance_id) if utterance_id else None)
+        if prior:
+            return prior
+        draft = self._insert(EventDraft(
+            business_id=business.id,
+            payload={"fields": fields.model_dump(mode="json"), "corrections": [], "missing_fields": []},
+            utterance_id=utterance_id,
+            provenance={"source": "stock_entry", "activity_context": action_context(action),
+                        "action": str(utterance_id) if utterance_id else None, "review": {}},
+        ))
+        return self._post(draft, body.idempotency_key, fields)
+
+    def _check_stock_dependencies(self, original):
+        # A later replenishment could mask a shortage at an intervening sale.
+        scope = dict(business_id=original.business_id, product_id=original.product_id)
+        outflow = select(BusinessEvent.id).filter_by(**scope).where(
+            BusinessEvent.created_at >= original.created_at,
+            BusinessEvent.event_type.in_(("cash_sale", "credit_sale", "gift", "damage", "stock_adjustment")))
+        count = select(StockObservation.id).filter_by(**scope).join(
+            Reconciliation, Reconciliation.observation_id == StockObservation.id
+        ).where(StockObservation.created_at >= original.created_at, Reconciliation.status != "cancelled")
+        order = select(Order.id).filter_by(**scope, status="accepted")
+        if any(self.db.scalar(query.limit(1)) for query in (outflow, count, order)):
+            raise LedgerError(409, "stock_dependency", "Check later stock activity or accepted orders before undoing")
+
+    @transactional
     def reverse(self, event_id: UUID, body: ReversalCreate):
         business = self._business(lock=True)
         fields = EventFields(event_type="reversal", occurred_at=self._action_time(business.id, body),
@@ -232,7 +274,14 @@ class LedgerService(DraftService):
         prior = self._retry(business.id, body.idempotency_key, fields, automatic=body.occurred_at is None)
         if prior:
             return prior
-        self._owned(BusinessEvent, business.id, event_id, lock=True)
+        original = self._owned(BusinessEvent, business.id, event_id, lock=True)
+        source = self._owned(EventDraft, business.id, original.draft_id)
+        increase = (original.event_type in {"stock_received", "production", "opening_stock"}
+                    and source.provenance.get("source") == "stock_entry")
+        if body.stock_only and not increase:
+            raise LedgerError(409, "not_stock_entry", "Only a stock addition can be undone here")
+        if increase:
+            self._check_stock_dependencies(original)
         draft = self._insert(EventDraft(
             business_id=business.id,
             payload={"fields": fields.model_dump(mode="json"), "corrections": [],

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as settle } from 'node:timers/promises'
 import { createConversation } from '../src/features/understand/conversation.js'
+import { queryOnly, queryText } from '../src/features/understand/queryAnswers.js'
 import { translate } from '../src/i18n/translate.js'
 import { nextQuestion } from '../src/features/understand/clarifications.js'
 import { questionText } from '../src/features/understand/questionText.js'
@@ -187,6 +188,65 @@ test('expiry passes through the shared authentication lifecycle', async t => {
   session.submit('test', 'en-IN')
   await settle()
   assert.deepEqual(issues, [401])
+  assert.deepEqual(states.at(-1).messages, [])
+})
+
+const salesReply = {
+  ...batch, status: 'operations_proposed', drafts: [], clarifications: [], original_sales: {},
+  proposals: [{ intent: 'sales_query' }], query_context: [{ intent: 'sales_query' }],
+  answers: [{ metric: 'sales_query', state: 'confirmed', period: 'range', unit: 'INR',
+    value: '650.00', start_date: '2026-12-24', end_date: '2026-12-24' }],
+}
+
+test('spoken query resumes after playback and retries with only the prior metric', async t => {
+  const { session, calls, last } = setup(t, receipt, salesReply, { id: 'two' },
+    new Response(null, { status: 503 }), { ...salesReply, utterance_id: 'two',
+      proposals: [{ intent: 'period_query' }], answers: [{ ...salesReply.answers[0], value: '0.00',
+        start_date: '2026-12-23', end_date: '2026-12-23' }] })
+  const turns = createTurns()
+  turns.begin()
+  session.submit('How much did I sell today?', 'en-IN', false, true)
+  await settle()
+  assert.ok(queryOnly(last().batch))
+  assert.equal(pausesVoice(last()), false)
+  assert.equal(queryText(last().batch, 'en-IN'), '2026-12-24\nTotal sales were ₹650.00.')
+  const next = completedId => turns.next({ message: last(), blocked: pausesVoice(last()),
+    visible: true, mode: 'ready', playback: { status: 'idle', completedId } })
+  assert.equal(next(), 'speak')
+  assert.equal(next(last().id), 'listen')
+  session.submit('What about yesterday?', 'en-IN')
+  await settle()
+  assert.equal(last().batch, undefined)
+  session.retry()
+  await settle()
+  assert.equal(calls.length, 5)
+  assert.equal(calls[3].path, calls[4].path)
+  assert.deepEqual(JSON.parse(calls[4].body), { previous_queries: salesReply.query_context })
+  assert.match(queryText(last().batch, 'en-IN'), /2026-12-23\nTotal sales were ₹0\.00/)
+})
+
+test('switching accounts drops an in-flight business answer', async t => {
+  const late = Promise.withResolvers()
+  const { session, states } = setup(t, receipt, late.promise)
+  session.submit('Sales today?', 'en-IN')
+  await settle()
+  setApiSession('another-founder')
+  late.resolve(salesReply)
+  await settle()
+  assert.deepEqual(states.at(-1).messages, [])
+})
+
+test('reset clears answers and ignores a late query even when fetch ignores abort', async t => {
+  const late = Promise.withResolvers()
+  const { session, last, states } = setup(t, receipt, salesReply, receipt, late.promise)
+  session.submit('Sales today?', 'en-IN')
+  await settle()
+  assert.ok(queryOnly(last().batch))
+  session.submit('Yesterday?', 'en-IN')
+  await settle()
+  session.reset()
+  late.resolve(salesReply)
+  await settle()
   assert.deepEqual(states.at(-1).messages, [])
 })
 

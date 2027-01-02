@@ -10,7 +10,7 @@ import { useRead } from './useRead'
 import BusinessPrint from './BusinessPrint'
 
 const icons = {
-  stock_adjustment: Package, opening_stock: Package, production: PackagePlus, cash_sale: ArrowDownLeft,
+  stock_received: PackagePlus, stock_adjustment: Package, opening_stock: Package, production: PackagePlus, cash_sale: ArrowDownLeft,
   credit_sale: HandCoins, expense: ArrowUpRight, credit_repayment: Wallet,
   gift: Gift, damage: PackageMinus, advance: ArrowDownLeft,
   order_acceptance: ClipboardCheck, reversal: Undo2,

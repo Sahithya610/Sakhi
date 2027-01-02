@@ -8,6 +8,7 @@ import { dateLabel, formatDecimal } from '../src/features/business/format.js'
 import { responseLanguage } from '../src/services/sarvam.js'
 import { languages } from '../src/i18n/locales.js'
 import kannada from '../src/i18n/kannada.js'
+import { queryText } from '../src/features/understand/queryAnswers.js'
 
 test('Kannada covers the source catalogue and preserves user values and API identifiers', () => {
   assert.deepEqual(languages.map(item => item.locale), ['en-IN', 'te-IN', 'hi-IN', 'kn-IN'])
@@ -89,6 +90,21 @@ test('rendered screens use the selected language without translating business or
           createElement(View, { locale, ...props })))
       }
       const t = key => translate(locale, key)
+      const answers = [
+        { metric: 'cash_query', period: 'current', state: 'unknown' },
+        { metric: 'inventory_query', period: 'current', state: 'confirmed',
+          product_name: 'Mango Pickle', unit: 'kg', value: '1.125' },
+        { metric: 'sales_query', period: 'range', state: 'confirmed', value: '650.00',
+          start_date: '2026-12-01', end_date: '2026-12-15' },
+      ]
+      const text = queryText({ drafts: [], answers }, locale)
+      const answerCard = await render('components/ui/MessageBubble', { role: 'assistant', answer: true,
+        id: 1, text, speech: { playback: { status: 'idle' } } })
+      for (const item of ['Mango Pickle', '1.125', 'kg', '₹650.00', '2026-12-01',
+        '2026-12-15', t('Listen to Sakhi'), t('Current figures')]) assert.ok(answerCard.includes(item))
+      assert.equal(answerCard.includes('Available cash is unknown'), locale === 'en-IN')
+      assert.ok(!answerCard.includes(t('Confirm')))
+      assert.ok(queryText({ drafts: [{}], answers }, locale).includes(t('These figures exclude pending changes.')))
       const header = await render('components/layout/Header')
       assert.ok(header.includes('ಕನ್ನಡ') && header.includes(t('Preferred language')))
       const chooser = await render('pages/ChooseLanguage')

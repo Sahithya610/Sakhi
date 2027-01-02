@@ -3,6 +3,7 @@ import { languageReady, loadLanguage, readLanguage, saveLanguage, translate } fr
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { lazyPage } from './components/layout/lazyPage'
 import { createBusinessData } from './features/business/data'
+import { createStockEntry } from './features/stock/entry'
 import { createCheck } from './features/reconcile/flow'
 import { createAuthFlow, startSessionCheck, watchExpiry } from './features/auth/authFlow'
 import { resolveDestination } from './features/auth/navigation'
@@ -16,6 +17,7 @@ const OnboardingPreview = import.meta.env.DEV ? lazyPage(() => import('./pages/O
 const MobileAuth = lazyPage(() => import('./pages/MobileAuth'), true)
 const PasswordAuth = lazyPage(() => import('./pages/PasswordAuth'), true)
 const MyBusiness = lazyPage(() => import('./pages/MyBusiness'))
+const Stock = lazyPage(() => import('./pages/Stock'))
 const Reconcile = lazyPage(() => import('./pages/Reconcile'))
 const Understand = lazyPage(() => import('./pages/Understand'))
 const Decide = lazyPage(() => import('./pages/Decide'))
@@ -91,6 +93,9 @@ function Application({ locale, setLocale, preview, exitPreview }) {
   const advisor = useMemo(() => business && createAdvisor(business), [business])
   useEffect(() => advisor?.clear, [advisor])
 
+  const stock = useMemo(() => business && createStockEntry(business), [business])
+  useEffect(() => stock?.clear, [stock])
+
   const account = session.identity && {
     name: session.identity.display_name || t('My account'),
     pending: session.pending,
@@ -112,7 +117,7 @@ function Application({ locale, setLocale, preview, exitPreview }) {
   ) : null
 
   function navigate(page, entry) {
-    if (check?.snapshot().busy || advisor?.snapshot().busy) return
+    if (stock?.snapshot().busy || check?.snapshot().busy || advisor?.snapshot().busy) return
     setView({ page, entry })
     window.scrollTo(0, 0)
     main.current?.focus({ preventScroll: true })
@@ -168,9 +173,11 @@ function Application({ locale, setLocale, preview, exitPreview }) {
       {checking ? <span role="status" className="sr-only">{t("Checking your session…")}</span> : feedback}
       {page === 'Home' && <Home navigate={navigate} business={session.identity?.onboarding_required ? null : business} />}
       {page === 'My Business' && <MyBusiness business={business} />}
-      {page === 'Reconcile' && <Reconcile check={check} business={business} locale={locale} navigate={navigate} />}
+      {page === 'Stock' && entry !== 'review' && <Stock countRequest={entry} business={business} stock={stock} check={check} locale={locale} navigate={navigate} />}
+      {page === 'Stock' && entry === 'review' && <Reconcile check={check} business={business} locale={locale} navigate={navigate} />}
       {page === 'Decide' && <Decide advisor={advisor} business={business} locale={locale} />}
       {page === 'Understand' && <Understand business={business} entry={entry} locale={locale} onHome={() => navigate('Home')}
+        onCount={request => navigate('Stock', request)}
         onOrder={proposal => {
           if (check?.snapshot().busy || advisor.snapshot().busy) return
           advisor.propose(proposal)

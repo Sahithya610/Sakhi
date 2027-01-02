@@ -19,7 +19,7 @@ export default function BusinessEffects({ fields, products, reveal }) {
   const t = useTranslation()
   const { amount, quantity, event_type: type } = fields
   const payment = settlement(fields)
-  const increase = ['opening_stock', 'production'].includes(type)
+  const increase = ['stock_received', 'opening_stock', 'production'].includes(type)
   const decrease = ['gift', 'damage', 'cash_sale', 'credit_sale'].includes(type)
   const unit = products.find(item => item.id === fields.product_id)?.unit
 

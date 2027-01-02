@@ -1,4 +1,5 @@
 ﻿from datetime import UTC, datetime
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -13,6 +14,20 @@ from app.schemas.common import (
     TimeContext,
     SignedQuantity, Stock,
 )
+
+
+class StockConfirmation(Action):
+    product_id: UUID
+    kind: Literal["opening_stock", "stock_received", "production", "gift", "damage"]
+    quantity: Quantity
+    confirmed: StrictBool
+
+    @field_validator("confirmed")
+    @classmethod
+    def require_confirmation(cls, value):
+        if not value:
+            raise ValueError("Review and confirm the stock movement")
+        return value
 
 
 class StockObservationCreate(Contract):
@@ -33,6 +48,9 @@ class StockObservationResponse(StockObservationCreate, Entity):
 
 
 class ReconciliationCreate(Contract):
+    # The founder explicitly places today's date-only entries before this count.
+    counted_after_version: int | None = Field(default=None, ge=0, strict=True)
+    require_new_check: StrictBool = False
     observation: StockObservationCreate
     draft_ids: list[UUID] = Field(default_factory=list)
     explanation: Note | None = None
@@ -59,6 +77,34 @@ class ReconciliationResponse(Entity):
     confirmed_at: Instant | None
     confirmation_status: Literal["pending", "confirmed", "cancelled"]
     event_ids: list[UUID]
+
+
+class StockMovement(Contract):
+    id: UUID
+    occurred_at: ActivityTime
+    kind: str
+    change: StockTotal
+    partial: bool
+    reverses_id: UUID | None
+    reversed: bool
+    reconciliation_id: UUID | None
+
+
+class StockReport(Contract):
+    product_id: UUID
+    name: str
+    unit: str
+    timezone: str
+    today: date
+    recorded: Reading[StockTotal]
+    produced: StockTotal
+    sold: StockTotal
+    needs_order_check: bool
+    latest_count: StockObservationResponse | None
+    pending: list[ReconciliationResponse]
+    total: int
+    offset: int
+    history: list[StockMovement]
 
 
 class CostProfilePut(Contract):

@@ -45,7 +45,7 @@ export function guidance({ result, accepted, stale, refreshFailed, product }, t)
     step = t(refreshFailed ? 'These readings may be out of date. Reassess before continuing.'
       : 'The original decision has changed. Review the details and make a fresh pending order check before accepting.')
   } else if (codes.includes('unresolved_stock') || result.inputs.unresolved_stock) {
-    step = t('Check your stock in Reconcile first.')
+    step = t('Choose Correct stock in Stock first.')
   } else if (status === 'infeasible') {
     step = t('Discuss a different delivery plan with the customer.')
     if (!accepted) action = 'revise'

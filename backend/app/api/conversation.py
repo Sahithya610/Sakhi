@@ -61,7 +61,9 @@ async def understand(id: UUID, body: UnderstandRequest, request: Request, databa
 
     def capture():
         with database() as db:
-            return ConversationService(db, owner).capture(id, body.pending_draft_id, zone, body.revision, body.stock)
+            quick_auth = (AuthService(db, *active), token) if body.quick_stock else None
+            return ConversationService(db, owner).capture(
+                id, body.pending_draft_id, zone, body.revision, body.stock, quick_auth=quick_auth)
 
     snapshot = await to_thread.run_sync(capture)
     if isinstance(snapshot, Understanding):
@@ -75,6 +77,7 @@ async def understand(id: UUID, body: UnderstandRequest, request: Request, databa
         with database() as db:
             return ConversationService(db, owner).persist(
                 snapshot, batch, AuthService(db, *active), token, answer_context=answer_context,
+                previous_queries=body.previous_queries,
             )
 
     return await to_thread.run_sync(persist)

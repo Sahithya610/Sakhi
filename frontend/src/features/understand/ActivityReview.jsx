@@ -9,7 +9,7 @@ import Clarification from './Clarification'
 const accents = ['bg-accent', 'bg-support', 'bg-highlight']
 const navButton = 'inline-flex min-h-12 items-center gap-1 rounded-xl px-2 font-bold text-action enabled:cursor-pointer enabled:hover:bg-accent disabled:opacity-40'
 
-export function Proposals({ proposals, onOrder }) {
+export function Proposals({ proposals, onOrder, onCount, countProductId }) {
   const t = useTranslation()
   if (!proposals.length) return null
   return (
@@ -19,6 +19,10 @@ export function Proposals({ proposals, onOrder }) {
         {proposals.map((proposal, index) => (
           <li key={index}>
             {t(proposalLabels[proposal.intent] ?? 'Separate request')}
+            {onCount && proposal.intent === 'stock_observation' && <button className={navButton}
+              onClick={() => onCount({ productId: countProductId, quantity: countProductId ? proposal.quantity : null })}>
+              {t('Check my stock')} {countProductId && proposal.quantity} <ArrowRight size={16} aria-hidden="true" />
+            </button>}
             {onOrder && proposal.intent === 'order_check' && <button className={navButton}
               onClick={() => onOrder(proposal)}>{t("Review order in Decide")} <ArrowRight size={16} aria-hidden="true" /></button>}
             {['advance', 'order_acceptance', 'order_reassessment'].includes(proposal.intent) &&

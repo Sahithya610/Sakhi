@@ -49,14 +49,14 @@ def test_mock_batch_review_retry_cancel_and_confirm(founder):
             "state": "estimated", "confidence": 0.7, "evidence": "5 jars"},
             "product_id": {"state": "unknown"}},
         "missing_fields": ["product_id"], "ambiguities": ["Which jar?"],
-        "contradictions": ["Check the count"], "potential_duplicates": ["Similar input"],
-    }, {"fields": {}, "provenance": {}}])
+        "potential_duplicates": ["Similar input"],
+    }, {"fields": {}, "provenance": {}, "contradictions": ["Check the count"]}])
     first, second = service.submit_extraction(utterance.id, result)
     assert first.fields.product_id is None and first.extracted_product_name == "Unrecognized jar"
     assert first.provenance["product_id"].state == "unknown"
     assert first.provenance["quantity"].state == "estimated"
     assert set(first.missing_fields) == {"product_id", "occurred_at"}
-    assert first.ambiguities and first.contradictions and first.potential_duplicates
+    assert first.ambiguities and second.contradictions and first.potential_duplicates
     first_url = f"{BASE}/drafts/{first.id}"
     correction = {"product_id": str(product.id), "quantity": "4",
                   "occurred_at": datetime.now(UTC).isoformat()}
@@ -64,6 +64,12 @@ def test_mock_batch_review_retry_cancel_and_confirm(founder):
     assert edited["provenance"]["quantity"]["state"] == "confirmed"
     assert service.events() == [] and service.summary().recorded_inventory.value == 0
     cancel = f"{BASE}/drafts/{second.id}/cancel"
+    # An unresolved contradiction cannot be cleared by a generic field patch.
+    blocked = client.patch(f"{BASE}/drafts/{second.id}", headers=headers,
+                           json={**correction, "event_type": "production"}).json()
+    denied = client.post(f"{BASE}/drafts/{second.id}/confirm", headers=headers,
+                         json={"fields": blocked["fields"], "idempotency_key": "blocked"})
+    assert denied.status_code == 409 and denied.json()["error"]["code"] == "financial_review"
     assert client.post(cancel).status_code == 403
     assert client.post(cancel, headers=headers).json()["status"] == "rejected"
     assert client.post(cancel, headers=headers).json()["status"] == "rejected"

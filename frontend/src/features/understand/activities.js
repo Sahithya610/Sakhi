@@ -7,7 +7,7 @@ const otherTypes = {
 }
 
 export const proposalLabels = {
-  stock_observation: 'Stock check · Reconcile',
+  stock_observation: 'Correct stock',
   order_check: 'Order check · Decide',
   order_reassessment: 'Order reassessment · Decide',
   order_acceptance: 'Order acceptance', advance: 'Customer advance',

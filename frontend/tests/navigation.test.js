@@ -18,7 +18,8 @@ for (const destination of [
   { page: 'Understand', entry: 'voice' },
   { page: 'Understand', entry: 'text' },
   { page: 'Understand' },
-  { page: 'Reconcile' },
+  { page: 'Stock' },
+  { page: 'Stock', entry: 'review' },
   { page: 'Decide' },
   { page: 'My Business' },
 ]) {
