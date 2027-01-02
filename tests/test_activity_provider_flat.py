@@ -127,7 +127,7 @@ def test_flat_sdk_schema_has_one_uniform_activity_shape_and_all_intents():
     assert set(flat["required"]) == fields
     assert set(flat["properties"]) == fields
     expected_intents = {
-        "opening_inventory", "production", "gift", "damage", "sale", "expense",
+        "opening_inventory", "stock_received", "production", "gift", "damage", "sale", "expense",
         "credit_repayment", "stock_observation", "order_check", "order_acceptance",
         "order_reassessment", "advance", "balance_query", "cash_query", "inventory_query",
         "records", "correction", "draft_cancellation", "reversal",
@@ -142,7 +142,7 @@ def test_flat_sdk_schema_has_one_uniform_activity_shape_and_all_intents():
 
 
 @pytest.mark.parametrize("intent", [
-    "opening_inventory", "production", "gift", "damage", "sale", "expense",
+    "opening_inventory", "stock_received", "production", "gift", "damage", "sale", "expense",
     "credit_repayment", "stock_observation", "order_check", "order_acceptance",
     "order_reassessment", "advance", "balance_query", "cash_query", "inventory_query",
     "records", "correction", "draft_cancellation", "reversal",
@@ -157,7 +157,7 @@ def test_every_flat_intent_maps_to_the_same_backend_intent(intent):
     assert result.activities[0].intent == intent
     expected_variant = (
         "SaleActivity" if intent == "sale" else
-        "MovementActivity" if intent in {"opening_inventory", "production", "gift", "damage"}
+        "MovementActivity" if intent in {"opening_inventory", "stock_received", "production", "gift", "damage"}
         else "MoneyActivity" if intent in {"expense", "credit_repayment"}
         else "OperationProposal"
     )

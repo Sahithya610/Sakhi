@@ -40,7 +40,7 @@ const prompts = {
 
 export const activities = {
   cash_sale: 'Sale', credit_sale: 'Udhaar sale', expense: 'Expense',
-  production: 'Production', opening_stock: 'Opening stock', damage: 'Damage',
+  production: 'Production', stock_received: 'Stock received', opening_stock: 'Stock I already had', damage: 'Damage',
   gift: 'Gift', credit_repayment: 'Udhaar repayment',
 }
 
@@ -69,7 +69,7 @@ export function nextQuestion(batch, draftId) {
     const inventory = batch.inventory?.[draft.id]
     if (inventory && !inventory.review_id && !help && !missing.length && !conflicts.length) {
       return { draft, inventory, field: 'stock_count',
-        text: 'I have {recorded} {unit} of {product} recorded. Did you have unrecorded stock? How many were there in total just before this sale?' }
+        text: 'I have {recorded} {unit} of {product} recorded. Did you have more before this sale? How many in total?' }
     }
     if (!help && !missing.length && !conflicts.length && !isPartial(draft, sale) && !separateWorkflow(draft)) continue
 
@@ -94,7 +94,7 @@ export function nextQuestion(batch, draftId) {
     if (missing.includes('event_type') && (!payment || conflicts.length || type)) {
       return question('I can’t safely determine the activity type. It’s still unresolved.')
     }
-    const movement = type === 'opening_stock' || type === 'production'
+    const movement = type === 'stock_received' || type === 'opening_stock' || type === 'production'
     const order = sale || movement
       ? ['product_id', 'quantity', 'amount', 'event_type', 'received', 'occurred_at'] : Object.keys(prompts)
     const field = order.find(key => missing.includes(key))

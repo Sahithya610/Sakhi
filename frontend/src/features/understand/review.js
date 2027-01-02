@@ -1,7 +1,7 @@
 import { activities, isPartial, separateWorkflow, validAnswer } from './clarifications.js'
 import { settlement } from './payments.js'
 
-const stock = ['opening_stock', 'production', 'cash_sale', 'credit_sale', 'gift', 'damage']
+const stock = ['stock_received', 'opening_stock', 'production', 'cash_sale', 'credit_sale', 'gift', 'damage']
 const money = ['cash_sale', 'credit_sale', 'expense', 'credit_repayment']
 const sales = { cash_sale: 'Cash sale · paid in full', credit_sale: 'Credit sale · Udhaar' }
 

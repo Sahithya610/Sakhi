@@ -5,6 +5,7 @@ import Button from '../../components/ui/Button'
 import { lazyPage } from '../../components/layout/lazyPage'
 import { mergeSaved, readSetup, submitSetup } from './setup'
 
+const ReadyStock = lazyPage(() => import('./ReadyStock'), true)
 const Onboarding = lazyPage(() => import('../../pages/Onboarding'), true)
 const cashProgress = 'Saving your opening cash...'
 
@@ -87,7 +88,7 @@ export default function SetupGate({ identity, account, verifySetup, page, childr
       if (signal.aborted) return
       setRecords(saved)
       setDraft(null)
-      setMode('success')
+      setMode(records.product ? 'success' : 'stock')
     } catch (error) {
       if (signal.aborted) return
       if (error.status === 401) {
@@ -127,7 +128,7 @@ export default function SetupGate({ identity, account, verifySetup, page, childr
     ))
   }
 
-  if (records && mode !== 'success') {
+  if (records && mode !== 'success' && mode !== 'stock') {
     return <Onboarding key={attempt} {...screen} account={{ ...account, onLogout: signOut }}
       records={records} draft={draft} busy={Boolean(progress || account.pending)}
       progress={progress} message={message} recovery={mode === 'recovery'} onSubmit={submit} />
@@ -137,7 +138,8 @@ export default function SetupGate({ identity, account, verifySetup, page, childr
     <div className="mx-auto flex min-h-svh max-w-6xl flex-col px-4 pb-10 sm:px-8">
       <Header compact account={account} locale={screen.locale} onLocaleChange={screen.onLocaleChange} />
       <main className="mx-auto my-auto max-w-md text-center">
-        {mode === 'success' ? (
+        {mode === 'stock' ? <ReadyStock product={records.product} business={business}
+          finish={() => setMode('ready')} /> : mode === 'success' ? (
           <div role="status" className="rounded-panel bg-support p-8">
             <h1 className="text-3xl">{t("Your business is ready!")}</h1>
           </div>
@@ -147,7 +149,7 @@ export default function SetupGate({ identity, account, verifySetup, page, childr
             <Button onClick={() => { setMessage(''); setMode('loading') }}>{t("Try again")}</Button>
           </>
         ) : <p role="status">{t("Checking your business details…")}</p>}
-        {mode !== 'success' && <button onClick={screen.onHome} className="mx-auto mt-4 block min-h-12 cursor-pointer font-bold text-action">{t("Back to Home")}</button>}
+        {mode !== 'success' && mode !== 'stock' && <button onClick={screen.onHome} className="mx-auto mt-4 block min-h-12 cursor-pointer font-bold text-action">{t("Back to Home")}</button>}
       </main>
     </div>
   )

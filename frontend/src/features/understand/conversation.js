@@ -9,7 +9,7 @@ import { translate } from '../../i18n/translate.js'
 import { prepareQueries } from './queryAnswers.js'
 
 export const stockStarter = 'I want to add stock'
-export const stockChoices = ['I already had unrecorded stock', 'I made more stock']
+export const stockChoices = ['I already had unrecorded stock', 'I made more stock', 'I received stock']
 
 const replies = {
   clarification_required: 'I need a little more information. This activity hasn’t been recorded.',
@@ -443,7 +443,7 @@ export function createConversation(publish, { reconciliation = false, business }
         value => value.toLowerCase() === phrase)) {
         update({ phase: 'received', messages: [...state.messages, user, {
           id: user.id + 1, role: 'assistant', stockChoice: true,
-          text: 'Was this stock you already had but never recorded, or did you make more? Tell me the product, quantity, unit and date.',
+          text: 'Did you already have these products, make them or receive them?',
         }] })
         return true
       }

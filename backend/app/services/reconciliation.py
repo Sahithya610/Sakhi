@@ -18,7 +18,7 @@ from app.services.ledger import LedgerError, inventory_effect, movements
 from app.services.transactions import LedgerService, confirmed
 
 SALES = {"cash_sale", "credit_sale"}
-ALLOWED = SALES | {"gift", "damage", "production"}
+ALLOWED = SALES | {"gift", "damage", "production", "stock_received"}
 
 
 def explanation_totals(discrepancy: Decimal, fields: list[DraftFields]):
@@ -54,15 +54,25 @@ def before_count(when, zone, observed_at):
     return when < count_date
 
 
-def stock_snapshot(events, product_id, observed_at):
+def stock_snapshot(events, product_id, observed_at, *, counted_after_version=None):
     """Count stock movements as an append-only version, including offsetting changes."""
     count = 0
     expected = Decimal(0)
     for event, product, delta in movements(events):
         zone = event.activity_context.timezone if event.activity_context else DEFAULT_ZONE
-        if product == product_id and delta.inventory and before_count(event.occurred_at, zone, observed_at):
+        if product != product_id or not delta.inventory:
+            continue
+        when = event.occurred_at
+        attested = (counted_after_version is not None and observed_at is not None
+                    and not isinstance(when, datetime)
+                    and when == observed_at.astimezone(zone_for(zone)).date()
+                    and when == datetime.now(zone_for(zone)).date()
+                    and event.created_at <= observed_at)
+        if attested or before_count(when, zone, observed_at):
             count += 1
             expected += delta.inventory
+    if counted_after_version is not None and count != counted_after_version:
+        raise LedgerError(409, "stale_reconciliation", "Refresh stock before counting")
     return expected, count
 
 
@@ -76,6 +86,13 @@ class ReconciliationService(LedgerService):
                        Reconciliation.status != "cancelled")
                 .order_by(StockObservation.observed_at.desc(), StockObservation.id.desc()))
 
+    @staticmethod
+    def _resumable(counts):
+        # Legacy observations still inform the latest count, but cannot be
+        # opened by _load. The owner must be able to take a fresh count.
+        return counts.where(Reconciliation.status == "pending",
+                            Reconciliation.review_context["proposals"].is_not(None))
+
     @transactional
     def stock_report(self, offset, limit):
         business = self._business(lock=True)
@@ -86,6 +103,7 @@ class ReconciliationService(LedgerService):
         originals = {event.id: event for event in events}
         reversed_ids = {event.reverses_id for event in events if event.reverses_id}
         rows = []
+        needs_order_check = False
         recorded = produced = sold = Decimal(0)
         with localcontext() as ctx:
             ctx.prec = 50
@@ -97,6 +115,9 @@ class ReconciliationService(LedgerService):
                 when = event.occurred_at
                 timed = isinstance(when, datetime)
                 day = when.astimezone(zone).date() if timed else when
+                if not timed and when == datetime.now(zone_for(
+                        event.activity_context.timezone if event.activity_context else DEFAULT_ZONE)).date():
+                    needs_order_check = True
                 if day == today:
                     if source.event_type == "production":
                         produced += delta.inventory
@@ -110,10 +131,11 @@ class ReconciliationService(LedgerService):
         rows.sort(key=lambda row: row[0], reverse=True)
         counts = self._counts(business.id, product.id)
         latest = self.db.execute(counts.limit(1)).first()
-        pending = self.db.execute(counts.where(Reconciliation.status == "pending"))
+        pending = self.db.execute(self._resumable(counts))
         return StockReport(
             product_id=product.id, name=product.name, unit=product.unit, timezone=zone.key, today=today,
             recorded=confirmed(recorded), produced=produced, sold=sold,
+            needs_order_check=needs_order_check,
             latest_count=StockObservationResponse.model_validate(latest[1], from_attributes=True) if latest else None,
             pending=[self._result(row, count) for row, count in pending],
             total=len(rows), offset=offset, history=[item for _, item in rows[offset:offset + limit]])
@@ -220,6 +242,8 @@ class ReconciliationService(LedgerService):
         # Scope creation keys separately from confirmation keys. The common
         # business lock makes the lookup and both inserts a single operation.
         creation = body.model_dump(mode="json", exclude={"require_new_check"})
+        if body.counted_after_version is None:
+            creation.pop("counted_after_version")
         creation["draft_ids"].sort()
         creation["observation"]["quantity"] = format(data.quantity, ".3f")
         creation["observation"]["observed_at"] = data.observed_at.astimezone(UTC).isoformat()
@@ -238,10 +262,12 @@ class ReconciliationService(LedgerService):
         product = self._owned(Product, business.id, data.product_id)
         if not product.is_active:
             raise LedgerError(409, "inactive_product", "Count the active product")
-        if body.require_new_check and self.db.execute(self._counts(business.id, product.id).where(
-                Reconciliation.status == "pending").limit(1)).first():
-            raise LedgerError(409, "pending_check", "Resume the existing stock check")
-        expected, version = stock_snapshot(self._events(business.id), product.id, data.observed_at)
+        if body.require_new_check:
+            pending = self._resumable(self._counts(business.id, product.id))
+            if self.db.execute(pending.limit(1)).first():
+                raise LedgerError(409, "pending_check", "Resume the existing stock check")
+        expected, version = stock_snapshot(self._events(business.id), product.id, data.observed_at,
+                                           counted_after_version=body.counted_after_version)
         gap = data.quantity - expected
         if max(abs(gap), abs(expected)) >= Decimal("1e15"):
             raise LedgerError(422, "stock_range", "Stock exceeds reconciliation precision")

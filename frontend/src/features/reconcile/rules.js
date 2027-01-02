@@ -35,7 +35,7 @@ export function problem(item, review) {
   if (f.product_id && f.product_id !== observation.product_id) return 'This product does not match the count.'
   const type = f.event_type
   const allowed = direction(review.discrepancy.value) === 'missing'
-    ? ['cash_sale', 'credit_sale', 'gift', 'damage'] : ['production']
+    ? ['cash_sale', 'credit_sale', 'gift', 'damage'] : ['production', 'stock_received']
   if (type && !allowed.includes(type)) return 'This activity cannot explain this stock difference.'
   const ask = question(item)
   if (ask) return ask.text

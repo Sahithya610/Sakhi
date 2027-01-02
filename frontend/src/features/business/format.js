@@ -35,6 +35,7 @@ export function describe(event, products, t = text => text) {
   }
   const effects = {
     stock_adjustment: ['Inventory adjustment', '+' + stock],
+    stock_received: ['Stock received', '+' + stock],
     opening_stock: ['Opening stock', '+' + stock],
     production: ['Made more stock', '+' + stock],
     cash_sale: ['Sold for cash', cash, '−' + stock],

@@ -10,7 +10,7 @@ import { ReviewForm } from '../../components/ui/TransactionReviewCard'
 import Evidence from './Evidence'
 import Clarification from '../understand/Clarification'
 import { activities, isPartial } from '../understand/clarifications'
-import { formatDecimal } from '../business/format'
+import { dateLabel, formatDecimal } from '../business/format'
 import { settlement } from '../understand/payments'
 import { canReview, direction, problem, question } from './rules'
 
@@ -32,9 +32,9 @@ function Composer({ state, check, locale, example }) {
   const input = useRef(null)
   const [mic, setMic] = useState(false)
   const shortage = direction(state.review.discrepancy.value) === 'missing'
-  const choices = shortage ? ['I sold ', 'I gave away ', 'I had damage to '] : ['I produced ']
+  const choices = shortage ? ['I sold ', 'I gave away ', 'I had damage to '] : ['I produced ', 'I received stock ']
   const prompt = shortage ? 'What happened to the missing stock? Tell me in your own words.'
-    : 'Did you make more stock? Tell me what you produced.'
+    : 'Did you make or receive more products?'
   const reading = state.busy === 'Reading your explanation'
   return <section className="grid grid-cols-1 gap-3">
     <div className="grid min-h-20 items-start">
@@ -46,7 +46,7 @@ function Composer({ state, check, locale, example }) {
         {reading ? <Reply key="pending" text="" /> : <Reply key={prompt} text={t(prompt)} />}
       </div>
     </div>
-    <p className="text-sm">{t("Include the product, quantity and date. For sales, include the total and whether it was fully paid or all on Udhaar.")}</p>
+    <p className="text-sm">{t("Tell me what changed and when.")}</p>
     {!state.source && <div className="flex flex-wrap gap-2">
       {[...choices, ...(example && shortage ? [example] : [])].map(choice =>
         <button key={choice} className="min-h-12 cursor-pointer rounded-full border border-ink/20 bg-white px-4 text-sm font-semibold hover:bg-accent"
@@ -119,13 +119,12 @@ export function Explanation({ item, state, check, final = false }) {
       <Icon aria-hidden="true" className={`size-11 shrink-0 rounded-full p-2.5 ${linked ? 'bg-support' : 'bg-accent'}`} />
       <div>
         <h3 className="text-lg">{t(payment?.partial ? 'Partially paid' : fields.event_type === 'cash_sale' ? 'Cash sale · paid in full' : activities[fields.event_type] || 'Activity to check')}</h3>
-        <p className="text-sm">{t(linked ? 'Linked' : 'Not linked')} · {t(fields.occurred_at ?? 'Date needed')}</p>
+        <p className="text-sm">{fields.occurred_at ? dateLabel(fields.occurred_at, 'Asia/Kolkata', t.locale) : t('Date needed')}</p>
       </div>
     </div>
     <p className="font-bold">{formatDecimal(fields.quantity)} {fields.product_id === product.id ? unit + ' · ' + product.name : t('· Check product')}
       {(fields.event_type?.endsWith('_sale') || fields.amount != null) && ' · ' + formatDecimal(fields.amount, true)}</p>
     {draft.potential_duplicates?.map((note, i) => <p key={i} className="rounded-xl bg-highlight p-2">{t("Possible duplicate ·")} {note}</p>)}
-    {draft.ambiguities?.map((note, i) => <p key={i}>{t("Original uncertainty ·")} {note}</p>)}
     {draft.contradictions?.map((note, i) => <p key={i} className="text-action">{note}</p>)}
     {payment?.partial && <p>{t('Cash received')} {formatDecimal(fields.received, true)} · {t('Still owed (₹)')} {payment.due}</p>}
     <Evidence draft={draft} original={item.original} sale={sale} />
@@ -152,15 +151,16 @@ export default function Explanations({ state, check, locale, example }) {
   const match = direction(review.discrepancy.value) === 'matching'
   const unsaved = state.dirty || items.some(i => !review.draft_ids.includes(i.draft.id))
   return <>
-    {!match && <Composer state={state} check={check} locale={locale} example={example} />}
+    {!match && (!ready || state.text || state.source) && <Composer state={state} check={check} locale={locale} example={example} />}
     {items.map(item => <Explanation key={item.draft.id} item={item} state={state} check={check} />)}
     {removed.length > 0 && <details>
       <summary className="cursor-pointer py-3 font-semibold">{t("Removed from selection · drafts kept")}</summary>
       {removed.map(item => <button key={item.draft.id} className={link} onClick={() => check.restore(item)}>
         {t("Add back ·")} {t(activities[item.draft.fields.event_type] || 'Activity')} {item.draft.fields.quantity}</button>)}
     </details>}
-    {match && <p>{t("No adjustment events are needed. You can confirm the matching count.")}</p>}
-    {unsaved && <Button disabled={Boolean(state.editor) || !items.length || items.some(i => problem(i, review))} onClick={check.save}>{t("Save explanations")}</Button>}
-    <Button disabled={!ready} onClick={check.review}>{t("Review corrections")}</Button>
+    {match && <p>{t('Your count matches. No stock will change.')}</p>}
+    {unsaved ? <Button disabled={Boolean(state.editor || state.source) || !items.length || items.some(i => problem(i, review))}
+      onClick={check.saveAndReview}>{t('Check my explanation')}</Button>
+      : <Button disabled={!ready} onClick={check.review}>{t(match ? 'Review' : 'Review corrections')}</Button>}
   </>
 }

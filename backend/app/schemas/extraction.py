@@ -30,7 +30,7 @@ class ProductMention(Evidence):
 
 
 class MovementActivity(ProductMention):
-    intent: Literal["opening_inventory", "production", "gift", "damage"]
+    intent: Literal["opening_inventory", "stock_received", "production", "gift", "damage"]
     quantity: Quantity | None = None
 
 

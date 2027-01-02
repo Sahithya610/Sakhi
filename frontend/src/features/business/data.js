@@ -28,6 +28,7 @@ function resource(load) {
 
 export function createBusinessData(identity) {
   if (!identity) return null
+  let revision = 0
   const setup = resource(signal => readSetup(identity.user_id, signal))
   const summary = resource(async signal => {
     const { product } = await setup.read()
@@ -41,7 +42,8 @@ export function createBusinessData(identity) {
     setup: setup.read,
     readRecords,
     summary: summary.read,
-    invalidate: summary.clear,
+    revision: () => revision,
+    invalidate() { revision++; summary.clear() },
     clear() {
       summary.clear()
       setup.clear()

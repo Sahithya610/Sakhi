@@ -38,6 +38,8 @@ CASES = [
     ("POST", "/orders/{id}/accept", ACTION, 200),
     ("POST", "/orders/{id}/advance", {**ACTION, "amount": "2.50"}, 201),
     ("GET", "/records", None, 200),
+    ("POST", "/stock/confirm", {"idempotency_key": "stock", "product_id": ID,
+                                "kind": "stock_received", "quantity": "2", "confirmed": True}, 201),
     ("GET", "/records/stock", None, 200),
     ("POST", "/speech/tts", {"text": "Hello", "language_code": "en-IN"}, 200),
     ("POST", "/speech/stt", None, 200),

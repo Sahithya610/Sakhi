@@ -50,7 +50,7 @@ export function Count({ state, check, balances }) {
       </span>
     </section>
     {product && <form className="grid grid-cols-1 gap-4 rounded-panel border border-ink/10 bg-white p-5 shadow-panel sm:p-7"
-      onSubmit={event => { event.preventDefault(); check.observe() }}>
+      onSubmit={event => { event.preventDefault(); check.observe(true) }}>
       <h2 className="text-xl">{product.name}</h2>
       {!reading ? <Feedback request={balances} label={t("recorded stock")} /> : <>
         <Comparison recorded={reading.value} actual={valid ? count : ''} unit={product.unit} />

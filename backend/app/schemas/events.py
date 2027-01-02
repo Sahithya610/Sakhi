@@ -22,7 +22,7 @@ FieldName = Literal[
 
 
 class DraftFields(Contract):
-    event_type: EventType | Literal["stock_adjustment"] | None = None
+    event_type: EventType | Literal["stock_adjustment", "stock_received"] | None = None
     occurred_at: ActivityTime | None = None
     product_id: UUID | None = None
     quantity: Quantity | None = None
@@ -97,12 +97,12 @@ class DraftResponse(DraftIssues, Entity):
 
 
 class EventFields(DraftFields):
-    event_type: EventType
+    event_type: EventType | Literal["stock_received"]
     occurred_at: ActivityTime
 
     @model_validator(mode="after")
     def require_event_fields(self) -> Self:
-        movement = {"stock_adjustment", "production", "opening_stock", "cash_sale", "credit_sale", "gift", "damage"}
+        movement = {"stock_adjustment", "stock_received", "production", "opening_stock", "cash_sale", "credit_sale", "gift", "damage"}
         monetary = {"cash_sale", "credit_sale", "expense", "credit_repayment", "advance"}
         if self.event_type in movement and (self.product_id is None or self.quantity is None):
             raise ValueError("Movement requires product and quantity")
@@ -122,11 +122,11 @@ class DraftConfirm(Action):
 
 
 class ReversalCreate(ImmediateAction):
-    pass
+    stock_only: bool = Field(default=False, strict=True)
 
 
 class EventResponse(EventFields, Entity):
-    event_type: EventType | Literal["stock_adjustment"]
+    event_type: EventType | Literal["stock_adjustment", "stock_received"]
     activity_context: TimeContext | None = None
     business_id: UUID
     draft_id: UUID

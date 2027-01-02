@@ -35,7 +35,7 @@ const days = [
 const units = [
   'jar jars जार जारों ಜಾರ್ ಜಾರ್‌ಗಳು ಜಾರ್ಗಳು జార్ జార్లు జార్లను',
   'bottle bottles बोतल बोतलें ಬಾಟಲಿ ಬಾಟಲಿಗಳು సీసా సీసాలు',
-  'packet packets पैकेट ಪ್ಯಾಕೆಟ್ ಪ್ಯಾಕೆಟ್‌ಗಳು', 'piece pieces पीस ಪೀಸ್',
+  'packet packets पैकेट ಪ್ಯಾಕೆಟ್ ಪ್ಯಾಕೆಟ್‌ಗಳು', 'piece pieces पीस ಪೀಸ್ పీసులు',
   'kilogram kilograms kg किलो किलोग्राम ಕಿಲೋ ಕಿಲೋಗ್ರಾಂ కిలో కిలోలు కిలోగ్రాము కిలోగ్రాములు',
   'gram grams g ग्राम ಗ್ರಾಂ', 'litre litres liter liters लीटर ಲೀಟರ್',
 ].map(group => group.split(' ').map(normalize))
@@ -54,6 +54,7 @@ function digits(text) {
 
 const regionalNumbers = new Map()
 for (const words of [
+  'సున్నా ఒకటి రెండు మూడు నాలుగు ఐదు ఆరు ఏడు ఎనిమిది తొమ్మిది పది పదకొండు పన్నెండు పదమూడు పద్నాలుగు పదిహేను పదహారు పదిహేడు పద్దెనిమిది పంతొమ్మిది ఇరవై',
   'शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस',
   'ಸೊನ್ನೆ ಒಂದು ಎರಡು ಮೂರು ನಾಲ್ಕು ಐದು ಆರು ಏಳು ಎಂಟು ಒಂಬತ್ತು ಹತ್ತು ಹನ್ನೊಂದು ಹನ್ನೆರಡು ಹದಿಮೂರು ಹದಿನಾಲ್ಕು ಹದಿನೈದು ಹದಿನಾರು ಹದಿನೇಳು ಹದಿನೆಂಟು ಹತ್ತೊಂಬತ್ತು ಇಪ್ಪತ್ತು',
 ]) {
@@ -96,6 +97,20 @@ function decimal(text) {
   const unit = words.length === 1 ? 0 : small.indexOf(words[1])
   if (ten < 0 || words.length > 2 || (words.length === 2 && (unit < 1 || unit > 9))) return null
   return String(hundreds + (ten + 2) * 10 + unit)
+}
+
+export function spokenCount(transcript, product) {
+  const text = normalize(transcript).replace(/[.!।]$/, '').trim()
+  const name = normalize(product.name)
+  const suffixes = unitNames(product).slice()
+  if (suffixes.includes('piece')) {
+    suffixes.push(name)
+    if (/^[a-z]+$/.test(name)) suffixes.push(name + 's')
+    const saree = 'saree sarees sari saris చీర చీరలు cheera cheeralu साड़ी साड़ियाँ साड़ियां साडी saadi saadiyan ಸೀರೆ ಸೀರೆಗಳು seere seeregalu'.split(' ').map(normalize)
+    if (saree.includes(name)) suffixes.push(...saree)
+  }
+  const suffix = suffixes.find(word => text.endsWith(' ' + word))
+  return decimal(suffix ? text.slice(0, -suffix.length - 1) : text)
 }
 
 // A bare assent or a choice between alternatives must never modify a draft.

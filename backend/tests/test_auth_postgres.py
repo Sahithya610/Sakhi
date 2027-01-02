@@ -30,7 +30,7 @@ numbers = count()
 
 
 def phone():
-    return OtpRequest(phone_number=f"98765432{next(numbers):02d}")
+    return OtpRequest(phone_number=f"98{next(numbers):08d}")
 
 
 @pytest.fixture

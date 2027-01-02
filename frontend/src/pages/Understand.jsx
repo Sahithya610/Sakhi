@@ -81,7 +81,7 @@ function VoiceCard({ onSpeak }) {
   )
 }
 
-export default function Understand({ entry, locale, onHome, business, onOrder }) {
+export default function Understand({ entry, locale, onHome, business, onOrder, onCount }) {
   const t = useTranslation()
   const speech = useSpeech(locale)
   const input = useRef(null)
@@ -306,7 +306,8 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
                   {speech && <SpeakerControl id={'query-' + message.id} text={queryText(message.batch, locale)} speech={speech} />}
                 </aside>
               )}
-              {message.batch?.drafts.length <= 1 && <Proposals proposals={message.batch.proposals} onOrder={!locked && !typing && onOrder} />}
+              {message.batch?.drafts.length <= 1 && <Proposals proposals={message.batch.proposals}
+                countProductId={message.batch.count_product_id} onCount={message === last && !unfinished && !typing && !locked && onCount} onOrder={!locked && !typing && onOrder} />}
               {message === last && message.stockChoice && !voiceMode &&
                 <ClarificationOptions options={stockChoices} onSelect={chooseStarter} />}
               {message.failed && (
@@ -355,7 +356,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
             </div>
           )}
         </div>
-      ) : !voiceMode && <section>
+      ) : !voiceMode && entry !== 'sale' && <section>
         <h2 className="mb-3 text-xl tracking-tight">{t("Not sure where to start?")}</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           {starters.map(({ phrase, icon: Icon, color }) => (
@@ -374,6 +375,9 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
         </div>
       </section>}
 
+      {entry === 'sale' && !messages.length && <p className="mb-3 rounded-panel bg-support p-4 font-semibold">
+        {t('What did you sell, how many, for how much and when? How did they pay?')}
+      </p>}
       {voiceMode ? (
         <div ref={panel}>
           <VoiceInput locale={locale} compact={active} onExit={handleVoice}
@@ -394,7 +398,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
         <div className="flex items-end rounded-panel border border-ink/20 bg-white p-2 pl-4 has-[textarea:focus]:border-action has-[textarea:focus]:ring-1 has-[textarea:focus]:ring-action sm:gap-2 sm:pl-5">
           <textarea
             ref={input}
-            autoFocus={entry === 'text'}
+            autoFocus={entry === 'text' || entry === 'sale'}
             aria-label={t("Message to SAKHI")}
             aria-describedby="draft-status"
             aria-invalid={tooLong}

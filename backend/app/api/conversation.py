@@ -61,7 +61,9 @@ async def understand(id: UUID, body: UnderstandRequest, request: Request, databa
 
     def capture():
         with database() as db:
-            return ConversationService(db, owner).capture(id, body.pending_draft_id, zone, body.revision, body.stock)
+            quick_auth = (AuthService(db, *active), token) if body.quick_stock else None
+            return ConversationService(db, owner).capture(
+                id, body.pending_draft_id, zone, body.revision, body.stock, quick_auth=quick_auth)
 
     snapshot = await to_thread.run_sync(capture)
     if isinstance(snapshot, Understanding):

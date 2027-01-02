@@ -16,6 +16,20 @@ from app.schemas.common import (
 )
 
 
+class StockConfirmation(Action):
+    product_id: UUID
+    kind: Literal["opening_stock", "stock_received", "production", "gift", "damage"]
+    quantity: Quantity
+    confirmed: StrictBool
+
+    @field_validator("confirmed")
+    @classmethod
+    def require_confirmation(cls, value):
+        if not value:
+            raise ValueError("Review and confirm the stock movement")
+        return value
+
+
 class StockObservationCreate(Contract):
     product_id: UUID
     quantity: Stock
@@ -34,6 +48,8 @@ class StockObservationResponse(StockObservationCreate, Entity):
 
 
 class ReconciliationCreate(Contract):
+    # The founder explicitly places today's date-only entries before this count.
+    counted_after_version: int | None = Field(default=None, ge=0, strict=True)
     require_new_check: StrictBool = False
     observation: StockObservationCreate
     draft_ids: list[UUID] = Field(default_factory=list)
@@ -83,6 +99,7 @@ class StockReport(Contract):
     recorded: Reading[StockTotal]
     produced: StockTotal
     sold: StockTotal
+    needs_order_check: bool
     latest_count: StockObservationResponse | None
     pending: list[ReconciliationResponse]
     total: int

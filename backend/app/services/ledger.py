@@ -25,7 +25,7 @@ class Movement:
 
 
 def inventory_effect(kind: str, quantity: Decimal) -> Decimal:
-    if kind in {"opening_stock", "production", "stock_adjustment"}:
+    if kind in {"stock_received", "opening_stock", "production", "stock_adjustment"}:
         return quantity
     if kind in {"cash_sale", "credit_sale", "gift", "damage"}:
         return quantity.copy_negate()
@@ -35,7 +35,7 @@ def inventory_effect(kind: str, quantity: Decimal) -> Decimal:
 def effect(event: EventFields, original: EventResponse | None = None) -> Movement:
     q, amount = event.quantity, event.amount
     match event.event_type:
-        case "opening_stock" | "production" | "stock_adjustment":
+        case "stock_received" | "opening_stock" | "production" | "stock_adjustment":
             return Movement(inventory=inventory_effect(event.event_type, q))
         case "cash_sale":
             return Movement(inventory=inventory_effect(event.event_type, q), cash=amount)

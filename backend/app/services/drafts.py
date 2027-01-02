@@ -16,7 +16,7 @@ from app.services.ledger import LedgerError
 
 def missing(fields: DraftFields) -> list[str]:
     required = ["event_type", "occurred_at"]
-    if fields.event_type in {"production", "opening_stock", "cash_sale", "credit_sale", "gift", "damage"}:
+    if fields.event_type in {"production", "opening_stock", "stock_received", "cash_sale", "credit_sale", "gift", "damage"}:
         required.extend(["product_id", "quantity"])
     if fields.event_type in {"cash_sale", "credit_sale", "expense", "credit_repayment", "advance"}:
         required.append("amount")
@@ -177,6 +177,8 @@ class DraftService(BusinessService):
         prior = DraftFields.model_validate(row.payload["fields"])
         fields = DraftFields.model_validate({**row.payload["fields"], **patch})
         self._references(business.id, fields)
+        if prior.event_type == "stock_received" and not set(patch) <= {"quantity", "product_id", "occurred_at"}:
+            raise LedgerError(422, "stock_workflow", "Review the stock receipt separately")
         if fields.event_type == "stock_adjustment":
             raise LedgerError(422, "invalid_adjustment", "Use a reviewed stock count")
         origin = row.provenance.get("adapter", {})

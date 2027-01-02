@@ -10,7 +10,7 @@ from app.schemas.events import EventResponse
 from app.schemas.operations import (
     AdvanceCreate, CostProfilePut, CostProfileResponse, OrderAccept, OrderCheck,
     OrderFeasibility, OrderResponse, ReconciliationConfirm, ReconciliationCreate,
-    ReconciliationExplanations, ReconciliationResponse, StockReport,
+    ReconciliationExplanations, ReconciliationResponse, StockConfirmation, StockReport,
 )
 
 router = APIRouter(tags=["Stock and orders"], responses=RESPONSES)
@@ -24,6 +24,11 @@ def reviews(service):
 @router.get("/records/stock", response_model=StockReport)
 def stock_records(service: Access, offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)):
     return reviews(service).stock_report(offset, limit)
+
+
+@router.post("/stock/confirm", response_model=EventResponse, status_code=201)
+def confirm_stock(service: Access, body: StockConfirmation):
+    return authorized(service).confirm_stock(body)
 
 
 @router.post("/reconciliations", response_model=ReconciliationResponse, status_code=201)

@@ -123,7 +123,8 @@ def test_missing_payment_stays_unknown_and_does_not_become_cash():
     draft = prepared.drafts[0]
     assert draft.fields.event_type is None
     assert draft.fields.amount == 200
-    assert any("cash or full credit" in issue for issue in draft.ambiguities)
+    assert draft.fields.received is None
+    assert any("paid in full, paid part or bought on credit" in issue for issue in draft.ambiguities)
 
 
 def test_ordered_production_and_expense_prepare_as_two_drafts_without_lossy_mapping():
