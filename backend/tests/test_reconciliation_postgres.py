@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 
 from app.api.access import ledger_service, trusted_owner
 from app.main import app, settings
-from app.schemas.events import DraftUpdate
+from app.schemas.business import UtteranceCreate
+from app.schemas.events import DraftUpdate, EventFields
 from app.schemas.operations import ReconciliationConfirm, ReconciliationCreate
 from app.services.ledger import LedgerError
 from app.services.reconciliation import ReconciliationService
@@ -157,6 +158,30 @@ def test_owner_scope_and_cancellation(review):
     review.confirm(key, body)
 
 
+@pytest.mark.parametrize("kind", ["production", "stock_received", "damage", "gift", "cash_sale", "credit_sale"])
+def test_guided_review_replays_one_pending_draft_until_confirmation(review, kind):
+    post(review, "opening_stock", quantity=10)
+    row = review.observe(count(review, 12 if kind in ("production", "stock_received") else 8))
+    source = review.save_utterance(UtteranceCreate(original_text="Stock explanation", language="hi-IN"))
+    fields = EventFields(event_type=kind, product_id=row.observation.product_id, quantity=2,
+                         occurred_at=WHEN, amount=100 if kind.endswith("_sale") else None,
+                         received=40 if kind == "credit_sale" else None)
+    before = review.events()
+    draft = review.guided_explanation(row.id, source.id, fields)
+    assert draft.status == "pending" and draft.utterance_id == source.id
+    assert review.guided_explanation(row.id, source.id, fields).id == draft.id
+    with pytest.raises(LedgerError) as conflict:
+        review.guided_explanation(row.id, source.id, fields.model_copy(update={"quantity": Decimal(1)}))
+    assert conflict.value.code == "extraction_conflict"
+    review.propose(row.id, [draft.id])
+    assert review.events() == before
+    body = request_for([draft.id])
+    result = review.confirm_review(row.id, body)
+    assert result.confirmation_status == "confirmed"
+    assert review.confirm_review(row.id, body).event_ids == result.event_ids
+    assert len(review.events()) == len(before) + (2 if kind == "credit_sale" else 1)
+
+
 def test_overshoot_duplicates_and_stale(review):
     post(review, "production", quantity=3)
     row = review.observe(count(review, 2))
@@ -167,10 +192,14 @@ def test_overshoot_duplicates_and_stale(review):
         review.propose(row.id, [key, key])
     post(review, "production", quantity=1)
     post(review, "damage", quantity=1)
+    assert review.get_review(row.id).stale
+    history = review.events()
     with pytest.raises(LedgerError) as error:
         review.confirm_review(row.id, request_for([key]))
     assert error.value.code == "stale_reconciliation"
     assert review.get_draft(key).status == "pending"
+    assert review.cancel(row.id).observation == row.observation
+    assert review.events() == history
 
 
 def test_protected_api(review):

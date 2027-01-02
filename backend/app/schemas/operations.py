@@ -67,6 +67,7 @@ class ReconciliationConfirm(Action):
 
 
 class ReconciliationResponse(Entity):
+    stale: bool = False
     observation: StockObservationResponse
     expected_stock: Reading[SignedQuantity]
     discrepancy: Reading[SignedQuantity]

@@ -131,21 +131,43 @@ def test_stock_commands_and_undo(shop):
         assert post(path, body, 200) == result
         return result
 
+    def approve(result, expected):
+        draft, = result["drafts"]
+        assert result["stock_result"] is None and draft["status"] == "pending"
+        assert draft["fields"]["event_type"] == expected
+        path = "/drafts/" + draft["id"]
+        if "occurred_at" in draft["missing_fields"]:
+            updated = client.patch(BASE + path, headers=headers, json={"occurred_at": datetime.now(UTC).isoformat()})
+            assert updated.status_code == 200
+            draft = updated.json()
+        body = dict(fields=draft["fields"], idempotency_key=draft["id"])
+        event = post(path + "/confirm", body)
+        assert post(path + "/confirm", body)["id"] == event["id"]
+        return post("/utterances/" + result["utterance_id"] + "/understand", {"quick_stock": True}, 200)
+
     def undo(result, status=201):
         key = result["stock_result"]["event_id"]
         return post("/events/" + key + "/reverse", {"stock_only": True, "idempotency_key": "undo-" + key}, status)
 
-    assert Decimal(talk("I already have 20 sarees.")["stock_result"]["recorded"]) == 20
+    opening = talk("I already have 20 sarees.")
+    assert not service.events()
+    assert Decimal(approve(opening, "opening_stock")["stock_result"]["recorded"]) == 20
     order = service.check(terms(service))
     add = talk("Add 5 sarees.")
+    assert service.summary().recorded_inventory.value == 20
+    add = approve(add, "stock_received")
     assert Decimal(add["stock_result"]["recorded"]) == 25
     made = talk("I made 10 sarees today.")
+    assert service.summary().recorded_inventory.value == 25
+    made = approve(made, "production")
     assert Decimal(made["stock_result"]["recorded"]) == 35
     assert undo(made)["id"] == undo(made)["id"]
     replay = post("/utterances/" + made["utterance_id"] + "/understand", {"quick_stock": True}, 200)
     assert replay["stock_result"]["reversed"] and Decimal(replay["stock_result"]["recorded"]) == 25
-    for text in ("I already have 15 sarees.", "I have 15 in total"):
-        assert talk(text)["count_product_id"] == product
+    ambiguous = talk("I already have 15 sarees.")
+    assert ambiguous["stock_intent"]["kind"] == "ambiguous" and not ambiguous["drafts"]
+    assert talk("I have 15 in total")["count_product_id"] == product
+    assert talk("I had 15 sarees yesterday")["stock_intent"]["kind"] == "historical"
     assert talk("How many sarees are left?")["answers"]
     _, batch = ask("I sold 5 sarees for 2500 rupees cash today", "sale", quantity="5",
                    product_name="sarees", stated_total="2500", payment="cash", date_reference="today")
@@ -157,3 +179,90 @@ def test_stock_commands_and_undo(shop):
     assert Decimal(report["recorded"]["value"]) == 20 and report["total"] == 5
     assert service.summary().available_cash.value == 2500
     assert service.reassess(order.order_id).available_stock.value == 20
+
+
+@pytest.mark.parametrize("kind", ["production", "stock_received"])
+def test_additional_stock_is_one_reviewed_movement(shop, kind):
+    client, headers, product, service, post, ask = shop
+    post("/stock/confirm", dict(product_id=product, kind="opening_stock", quantity="2",
+                                confirmed=True, idempotency_key="start"))
+    source = post("/utterances", {"original_text": "I already have 8 pieces", "language": "en-IN"})
+    path = "/utterances/" + source["id"] + "/understand"
+    proposal = post(path, {"quick_stock": True}, 200)
+    intent = proposal["stock_intent"]
+    assert intent["kind"] == "ambiguous" and intent["version"] == 1
+    assert Decimal(intent["recorded"]) == 2 and not proposal["drafts"]
+    body = {"quick_stock": True, "stock_choice": {"kind": kind, "product_id": product, "quantity": "8"}}
+    post(path, {"quick_stock": True, "stock_choice": dict(body["stock_choice"], quantity="9")}, 409)
+    result = post(path, body, 200)
+    assert result == post(path, body, 200)
+    draft, = result["drafts"]
+    assert draft["fields"]["event_type"] == kind and draft["fields"]["occurred_at"] is None
+    assert service.summary().recorded_inventory.value == 2
+    update = BASE + "/drafts/" + draft["id"]
+    fields = client.patch(update, headers=headers, json={"occurred_at": datetime.now(UTC).isoformat()}).json()["fields"]
+    approval = dict(fields=fields, idempotency_key="approve")
+    url = "/drafts/" + draft["id"] + "/confirm"
+    assert post(url, approval)["id"] == post(url, approval)["id"]
+    assert service.summary().recorded_inventory.value == 10
+    assert Decimal(client.get(BASE + "/records/stock").json()["recorded"]["value"]) == 10
+    assert len(service.events()) == 2
+
+
+def test_zero_after_history_never_reopens_initial_stock(shop):
+    client, headers, product, service, post, ask = shop
+    for kind in ("opening_stock", "damage"):
+        post("/stock/confirm", dict(product_id=product, kind=kind, quantity="2",
+                                    confirmed=True, idempotency_key=kind))
+    text = "I already have 8 sarees"
+    for body, expected_calls in [({}, 1), ({"quick_stock": True}, 0)]:
+        # Use a fresh utterance for each path so replay cannot mask a routing failure.
+        source = post("/utterances", {"original_text": text, "language": "en-IN"})
+        # "pieces" is registered, but only the product count was spoken.
+        provider, models = flat_provider_for_activity(
+            text, intent="opening_inventory", product_name="sarees", unit=None, quantity="8")
+        with app_provider(provider):
+            result = post("/utterances/" + source["id"] + "/understand", body, 200)
+        assert len(models.calls) == expected_calls
+        assert result["status"] == "clarification_required" and not result["drafts"]
+        intent = result["stock_intent"]
+        assert intent["kind"] == "ambiguous" and intent["version"] == 2
+        assert intent["product_id"] == product and intent["unit"] == "pieces"
+        assert Decimal(intent["quantity"]) == 8 and Decimal(intent["recorded"]) == 0
+    assert len(service.events()) == 2
+    assert service.summary().recorded_inventory.value == 0
+
+
+def test_quick_total_is_only_a_proposal_and_new_movements_invalidate_the_review(shop):
+    client, headers, product, service, post, ask = shop
+    post("/stock/confirm", dict(product_id=product, kind="opening_stock", quantity="2",
+                                confirmed=True, idempotency_key="start"))
+    source = post("/utterances", {"original_text": "I have 8 pieces in total", "language": "en-IN"})
+    path = "/utterances/" + source["id"] + "/understand"
+    post(path, {"quick_stock": True, "confirmed": True}, 422)
+    intent = post(path, {"quick_stock": True}, 200)["stock_intent"]
+    assert intent["kind"] == "count" and Decimal(intent["quantity"]) == 8
+    assert intent["product_id"] == product and Decimal(intent["recorded"]) == 2
+    assert client.get(BASE + "/records/stock").json()["pending"] == []
+    observation = dict(product_id=product, quantity=intent["quantity"], observed_at=datetime.now(UTC).isoformat())
+    review = post("/reconciliations", dict(require_new_check=True, observation=observation, idempotency_key="count"))
+    assert Decimal(review["discrepancy"]["value"]) == 6 and not review["stale"]
+    assert not review["draft_ids"] and len(service.events()) == 1
+    post("/stock/confirm", dict(product_id=product, kind="production", quantity="1",
+                                confirmed=True, idempotency_key="new"))
+    url = "/reconciliations/" + review["id"]
+    assert client.get(BASE + url).json()["stale"]
+    post(url + "/confirm", dict(draft_ids=[], idempotency_key="no"), 409)
+    cancelled = post(url + "/cancel", {}, 200)
+    assert cancelled["confirmation_status"] == "cancelled"
+
+    def normalized_observation(value):
+        observation = value.copy()
+        for field in ("observed_at", "created_at"):
+            timestamp = datetime.fromisoformat(observation[field])
+            assert timestamp.utcoffset() is not None, field
+            observation[field] = timestamp.astimezone(UTC)
+        return observation
+
+    assert normalized_observation(cancelled["observation"]) == normalized_observation(review["observation"])
+    assert service.summary().recorded_inventory.value == 3

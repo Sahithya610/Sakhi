@@ -13,10 +13,9 @@ from sqlalchemy import select
 
 from app.core.temporal import zone_for
 from app.models import EventDraft, Product, User, Utterance
-from app.schemas.common import Contract, Note, Quantity
+from app.schemas.common import Contract, Note, Quantity, Stock
 from app.schemas.business import StockTotal
-from app.schemas.operations import StockConfirmation
-from app.services.stock_commands import stock_command
+from app.services.stock_commands import past_count_language, stock_command
 from app.services.reconciliation import stock_snapshot
 from app.schemas.events import DraftResponse, DraftUpdate
 from app.schemas.extraction import QUERY_INTENTS, ActivityBatch, OperationProposal, ProductMention, SaleActivity
@@ -155,8 +154,25 @@ async def extract(provider: ExtractionProvider | None, context: ExtractionContex
         raise malformed() from None
 
 
+class StockChoice(Contract):
+    product_id: UUID
+    quantity: Quantity
+    kind: Literal["production", "stock_received"]
+
+
+class StockIntent(Contract):
+    kind: Literal["ambiguous", "more", "count", "historical"]
+    product_id: UUID
+    product: str
+    unit: str
+    quantity: Stock | None
+    recorded: StockTotal
+    version: int
+
+
 class UnderstandRequest(Contract):
     quick_stock: bool = Field(default=False, strict=True)
+    stock_choice: StockChoice | None = None
     previous_queries: list[QueryContext] = Field(default_factory=list, max_length=12)
     pending_draft_id: UUID | None = None
     answer: Note | None = None
@@ -165,6 +181,8 @@ class UnderstandRequest(Contract):
 
     @model_validator(mode="after")
     def validate_answer(self):
+        if self.stock_choice and not self.quick_stock:
+            raise ValueError("Stock clarification requires stock review")
         if self.quick_stock and self.pending_draft_id is not None:
             raise ValueError("Stock commands require a standalone message")
         if self.previous_queries and self.pending_draft_id is not None:
@@ -196,6 +214,7 @@ class StockResult(Contract):
 
 
 class Understanding(Contract):
+    stock_intent: StockIntent | None = None
     stock_result: StockResult | None = None
     answers: list[QueryAnswer] = Field(default_factory=list)
     query_context: list[QueryContext] = Field(default_factory=list)
@@ -490,7 +509,8 @@ class ConversationService(LedgerService):
 
         return session
 
-    def capture(self, source_id, pending_id, zone, revision=None, stock=None, *, quick_auth=None) -> Snapshot | Understanding:
+    def capture(self, source_id, pending_id, zone, revision=None, stock=None, *, quick_auth=None,
+                stock_choice=None) -> Snapshot | Understanding:
         with self.db.begin():
             if quick_auth:
                 self._reauthorize(*quick_auth)
@@ -500,32 +520,72 @@ class ConversationService(LedgerService):
                     raise LedgerError(409, "context_changed", "Review the changed context and retry")
                 return snapshot
             result = self._existing(snapshot, zone)
-            if quick_auth and pending_id is None and isinstance(result, Snapshot) and len(snapshot.product_ids) == 1:
+            if stock_choice and (not quick_auth or snapshot.product_ids != (stock_choice.product_id,)):
+                raise LedgerError(409, "context_changed", "Review the active product")
+            if quick_auth and pending_id is None and len(snapshot.product_ids) == 1:
+                if not isinstance(result, Snapshot):
+                    return result
+                if stock_choice:
+                    ctx = snapshot.context
+                    command = stock_command(ctx.original_text, ctx.preferred_language, ctx.products[0])
+                    if command and (command.kind not in ("opening_stock", "more", stock_choice.kind)
+                                    or command.quantity not in (None, stock_choice.quantity)):
+                        raise LedgerError(409, "context_changed", "Review the original stock statement")
+                    return self._movement(snapshot, zone, stock_choice.kind, stock_choice.quantity)
                 return self._stock_turn(snapshot, zone)
             return result
+
+    def _inventory(self, snapshot):
+        return stock_snapshot(self._events(snapshot.business_id, confirmed_only=True),
+                              snapshot.product_ids[0], None)
+
+    def _stock_prompt(self, snapshot, kind, quantity, inventory, result=None):
+        product, = snapshot.context.products
+        recorded, version = inventory
+        if result is None:
+            result = review(snapshot, [], None, snapshot.context.timezone)
+        result.status = "clarification_required" if kind != "count" else "operations_proposed"
+        result.stock_intent = StockIntent(kind=kind, product_id=snapshot.product_ids[0],
+                                          product=product.name, unit=product.unit, quantity=quantity,
+                                          recorded=recorded, version=version)
+        if kind == "count":
+            result.count_product_id = snapshot.product_ids[0]
+        return result
+
+    def _movement(self, snapshot, zone, kind, quantity, today=False):
+        ctx = snapshot.context
+        product, = ctx.products
+        fact = dict(intent="opening_inventory" if kind == "opening_stock" else kind,
+                    product_name=product.name, unit=product.unit, quantity=quantity)
+        if today:
+            fact["date_reference"] = ctx.reference_time.astimezone(zone_for(zone)).date().isoformat()
+        batch = ActivityBatch(language=ctx.preferred_language, activities=[fact])
+        draft, = self._submit_extraction(snapshot.source_id, batch, zone)
+        row = self._pending(snapshot.business_id, draft.id)
+        row.provenance = {**row.provenance, "stock_command": True}
+        return self._existing(snapshot, zone)
 
     def _stock_turn(self, snapshot, zone):
         ctx = snapshot.context
         product, = ctx.products
-        product_id, = snapshot.product_ids
         command = stock_command(ctx.original_text, ctx.preferred_language, product)
-        if not command or (datetime.now(UTC) - ctx.reference_time).total_seconds() > 300:
+        if not command:
             return snapshot
-        if command.kind == "opening_stock":
-            _, version = stock_snapshot(self._events(snapshot.business_id), product_id, None)
-        if command.kind in ("query", "count") or (command.kind == "opening_stock" and version):
-            query = command.kind == "query"
-            proposal = OperationProposal(intent="inventory_query" if query else "stock_observation",
-                                         quantity=command.quantity, product_name=product.name, unit=product.unit)
+        if command.kind == "query":
+            proposal = OperationProposal(intent="inventory_query", product_name=product.name, unit=product.unit)
             batch = ActivityBatch(language=ctx.preferred_language, activities=[proposal])
             result = review(snapshot, [], batch, zone)
-            if query:
-                result.answers, result.query_context = answer_queries(self, ctx, result.proposals)
+            result.answers, result.query_context = answer_queries(self, ctx, result.proposals)
             return result
-        body = StockConfirmation(product_id=product_id, kind=command.kind, quantity=command.quantity,
-                                 confirmed=True, idempotency_key=f"stock-command:{snapshot.source_id}")
-        self._confirm_stock(self._business(lock=True), body, snapshot.source_id)
-        return self._existing(snapshot, zone)
+        inventory = self._inventory(snapshot)
+        kind = command.kind
+        if kind in ("count", "opening_stock") and (datetime.now(UTC) - ctx.reference_time).total_seconds() > 300:
+            kind = "historical"
+        if kind == "opening_stock" and inventory[1]:
+            kind = "ambiguous"
+        if kind in ("count", "historical", "ambiguous", "more"):
+            return self._stock_prompt(snapshot, kind, command.quantity, inventory)
+        return self._movement(snapshot, zone, kind, command.quantity, command.today)
 
     def _existing(self, snapshot, zone):
         source_id = snapshot.source_id
@@ -540,7 +600,28 @@ class ConversationService(LedgerService):
         result = review(snapshot, [draft_response(row) for row in rows], batch,
                         metadata.get("extraction_timezone", zone))
         history = None
-        if metadata.get("source") == "stock_entry" and rows[0].status == "confirmed":
+        openings = [draft for draft in result.drafts if draft.status == "pending"
+                    and draft.fields.event_type == "opening_stock"]
+        if openings and len(snapshot.product_ids) == 1:
+            inventory = self._inventory(snapshot)
+            if inventory[1] and len(rows) == 1 and not result.proposals:
+                fields = openings[0].fields
+                historical = (past_count_language(snapshot.context.original_text)
+                              or (fields.occurred_at and fields.occurred_at != datetime.now(zone_for(zone)).date())
+                              or (datetime.now(UTC) - snapshot.context.reference_time).total_seconds() > 300)
+                quantity = fields.quantity if fields.product_id == snapshot.product_ids[0] else None
+                return self._stock_prompt(snapshot, "historical" if historical else "ambiguous",
+                                          quantity, inventory, result)
+            if inventory[1]:
+                # Keep sibling sales and their review context intact in mixed batches.
+                for draft in openings:
+                    result.read_backs.pop(draft.id, None)
+                    result.clarifications = [help for help in result.clarifications if help.draft_id != draft.id]
+                    result.clarifications.append(ReviewHelp(draft_id=draft.id, action="cancel_and_replace",
+                        questions=["Stock is already recorded. Describe the stock separately."]))
+                result.status = "clarification_required"
+        if (rows[0].status == "confirmed" and (metadata.get("source") == "stock_entry" or metadata.get("stock_command"))
+                and result.drafts[0].fields.event_type in ("opening_stock", "production", "stock_received")):
             history = self._events(snapshot.business_id)
             event = next(e for e in history if e.draft_id == rows[0].id)
             product = self._owned(Product, snapshot.business_id, event.product_id)
@@ -565,6 +646,36 @@ class ConversationService(LedgerService):
             context = replace(snapshot.context, timezone=metadata.get("extraction_timezone", zone))
             result.answers, _ = answer_queries(self, context, result.proposals)
         return result
+
+    def _review_stock_batch(self, snapshot, batch):
+        """Resolve a provider's opening/count suggestion under the same lock as draft creation."""
+        ctx = snapshot.context
+        zone = ctx.timezone
+        existing = self._existing(snapshot, zone)
+        if isinstance(existing, Understanding):
+            return existing
+        inventory = self._inventory(snapshot)
+        fact, = batch.activities
+        product, = ctx.products
+        when = resolve_time(fact.date_reference, ctx.reference_time, zone)
+        past_count = past_count_language(ctx.original_text)
+        # A dated opening balance can legitimately precede today. Keep its
+        # original date, never turn it into a physical count taken now.
+        if fact.intent == "opening_inventory" and not inventory[1] and not past_count:
+            self._submit_extraction(snapshot.source_id, batch, zone)
+            return self._existing(snapshot, zone)
+        if (past_count or (fact.date_reference and when != datetime.now(zone_for(zone)).date())
+                or (datetime.now(UTC) - ctx.reference_time).total_seconds() > 300):
+            return self._stock_prompt(snapshot, "historical", fact.quantity, inventory)
+        model = SimpleNamespace(id=snapshot.product_ids[0], name=product.name, unit=product.unit, is_active=True)
+        linked = (resolve_product(fact, [model], []) if fact.product_name else
+                  not fact.unit or normalize_unit(fact.unit) == normalize_unit(product.unit))
+        if (not linked or fact.unresolved or getattr(fact, "reference", None)
+                or getattr(fact, "unit_price", None) is not None or getattr(fact, "stated_total", None) is not None):
+            return self._stock_prompt(snapshot, "ambiguous", None, inventory)
+        if fact.intent == "opening_inventory":
+            return self._stock_prompt(snapshot, "ambiguous", fact.quantity, inventory)
+        return self._stock_prompt(snapshot, "count", fact.quantity, inventory, review(snapshot, [], batch, zone))
 
     def persist(self, snapshot: Snapshot, batch: ActivityBatch, auth: AuthService, token: str,
                 answer_context=None, previous_queries=()):
@@ -607,6 +718,11 @@ class ConversationService(LedgerService):
                     response.answers, response.query_context = answer_queries(
                         self, snapshot.context, response.proposals, previous_queries)
                     return response
+            if (len(snapshot.product_ids) == 1 and len(batch.activities) == 1 and
+                    batch.activities[0].intent in ("opening_inventory", "stock_observation")):
+                with self.db.begin():
+                    reauthorize()
+                    return self._review_stock_batch(snapshot, batch)
             result = submit_activities(self, snapshot.source_id, batch, timezone_name=zone,
                                        reauthorize=reauthorize)
         except LedgerError as exc:
@@ -620,7 +736,7 @@ class ConversationService(LedgerService):
                            "category=invalid_backend_payload validation_fields=%s http_status=502",
                            _safe_validation_fields(exc))
             raise malformed() from None
-        if (any(d.fields.event_type in SALES.values() for d in result.drafts)
+        if (any(d.fields.event_type in SALES.values() or d.fields.event_type == "opening_stock" for d in result.drafts)
                 or any(p.intent in QUERY_INTENTS for p in result.proposals)):
             with self.db.begin():
                 if any(p.intent in QUERY_INTENTS for p in result.proposals):

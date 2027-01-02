@@ -47,6 +47,7 @@ QueryIntent = Literal[
     "balance_query", "cash_query", "inventory_query", "records",
     "receivables_query", "sales_query", "cash_sales_query", "credit_sales_query",
     "partial_sales_query", "expenses_query", "production_query", "repayments_query",
+    "received_at_sale_query", "partial_receipts_query",
     "advances_query", "orders_query", "net_cash_query", "collections_query", "period_query",
 ]
 QUERY_INTENTS = get_args(QueryIntent)

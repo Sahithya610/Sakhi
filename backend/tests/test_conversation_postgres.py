@@ -991,7 +991,106 @@ def test_partial_sale_with_optional_joint_count(founder, provider, initial):
         "repayments_query", "collections_query")]
     reply = ask(founder, provider, *queries, {"intent": "receivables_query"}, {"intent": "inventory_query"})
     assert [a["value"] for a in reply["answers"]] == [
-        "650.00", "0.00", "650.00", "650.00", "400.00", "400.00", "250.00", "5"]
+        "650.00", "0.00", "650.00", "650.00", "0.00", "400.00", "250.00", "5"]
+    diary = client.get(BASE + "/records?view=diary").json()
+    assert diary["total_events"] == len(events) - 1
+    assert [e["id"] for e in diary["immediate_receipts"]] == [str(payment.id)]
+    assert not any(e["event_type"] == "credit_repayment" for e in diary["events"])
+    assert diary["sale_receipts"] == {
+        "total_sales": "650.00", "received_at_sale": "400.00",
+        "immediate_partial_payments": "400.00", "later_repayments": "0.00",
+    }
+    today = ask(founder, provider, dict(intent="repayments_query", date_reference="today"))
+    assert today["answers"][0]["value"] == "0.00"
+
+
+def test_diary_pairs_before_paging_and_preserves_later_collections(founder, provider):
+    from app.schemas.events import DraftConfirm, ReversalCreate
+    from tests.test_ledger_postgres import drafts
+
+    client, headers, service = founder
+    opening, = drafts(service)
+    fields = dict(event_type="opening_stock", product_id=service.get_product().id,
+                  quantity=20, occurred_at="2026-12-21")
+    service.correct(opening.id, DraftUpdate(**fields))
+    service.confirm(opening.id, DraftConfirm(idempotency_key="diary-opening", fields=fields))
+    day = "2026-12-22"
+
+    def sale(key):
+        proposal = dict(JARS, intent="sale", quantity=5, stated_total=2500, payment="partial",
+                        paid=1500, date_reference=day)
+        draft, = ask(founder, provider, proposal)["drafts"]
+        response = client.post(BASE + "/drafts/" + draft["id"] + "/confirm", headers=headers,
+                               json=dict(fields=draft["fields"], revision=0, idempotency_key=key))
+        assert response.status_code == 201, response.text
+        return UUID(response.json()["id"])
+
+    def diary(**params):
+        response = client.get(BASE + "/records", params={"view": "diary", **params})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    first = sale("diary-sale-one")
+    later = post(service, "credit_repayment", amount=400, related_event_id=first)
+    original = diary(start_date=day, end_date=day)
+    assert original["total_events"] == 1
+    event, = original["events"]
+    assert Decimal(event["amount"]) - Decimal(event["received"]) == 1000
+    assert original["current"]["outstanding_receivables"]["value"] == "600.00"
+    assert original["confirmed_activity"]["net_cash_movement"] == "1500.00"
+    assert original["sale_receipts"]["later_repayments"] == "0.00"
+    reply = ask(founder, provider, *[dict(intent=intent, date_reference="all time") for intent in (
+        "sales_query", "received_at_sale_query", "partial_receipts_query", "repayments_query",
+        "collections_query", "net_cash_query")])
+    assert [a["value"] for a in reply["answers"]] == [
+        "2500.00", "1500.00", "1500.00", "400.00", "1900.00", "1900.00"]
+
+    second = sale("diary-sale-two")
+    unrelated = post(service, "credit_repayment", amount=1500)
+    raw = client.get(BASE + "/records").json()
+    assert raw["total_events"] == 7
+    assert raw["confirmed_activity"]["repayments"] == "4900.00"
+    offset = next(i for i, e in enumerate(raw["events"]) if e["id"] == raw["immediate_receipts"][0]["id"])
+    isolated = client.get(BASE + "/records", params={"offset": offset, "limit": 1}).json()
+    assert isolated["events"] == isolated["immediate_receipts"] == [raw["events"][offset]]
+    pages = [diary(limit=1, offset=i) for i in range(5)]
+    assert all(p["total_events"] == 5 and len(p["events"]) == 1 for p in pages)
+    pairs = {p["events"][0]["id"]: p["immediate_receipts"][0] for p in pages if p["immediate_receipts"]}
+    assert set(pairs) == {str(first), str(second)}
+    assert len({r["id"] for r in pairs.values()}) == 2
+    assert all(r["related_event_id"] == key and r["amount"] == "1500.00" for key, r in pairs.items())
+    following = diary(start_date="2026-12-23")
+    assert {e["id"] for e in following["events"] if e["event_type"] == "credit_repayment"} == {
+        str(later.id), str(unrelated.id)}
+    assert following["sale_receipts"]["later_repayments"] == "1900.00"
+    assert following["sale_receipts"]["received_at_sale"] == "0.00"
+    assert service.summary().recorded_inventory.value == 10
+    # At this instant it is still the sale date in UTC, but the next day in Kolkata.
+    class DashboardClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromisoformat("2026-12-22T19:00:00+00:00").astimezone(tz)
+
+    with patch("app.services.reconciliation.datetime", DashboardClock):
+        for zone, today, sold in (("UTC", day, 10), ("Asia/Kolkata", "2026-12-23", 0)):
+            response = client.get(BASE + "/records/stock", headers={"X-Timezone": zone})
+            assert response.status_code == 200, response.text
+            stock = response.json()
+            assert stock["timezone"] == zone and stock["today"] == today
+            assert Decimal(stock["sold"]) == sold
+            assert Decimal(stock["recorded"]["value"]) == 10
+            history = stock["history"]
+            assert stock["total"] == len(history) == 3  # Opening stock and two sales.
+            sales = [row for row in history if row["kind"] == "credit_sale"]
+            assert {row["id"] for row in sales} == {str(first), str(second)}
+            assert all(row["partial"] and Decimal(row["change"]) == -5 for row in sales)
+            assert sum(Decimal(row["change"]) for row in sales) == -10
+            assert {row["id"] for row in history}.isdisjoint(r["id"] for r in pairs.values())
+    service.reverse(unrelated.id, ReversalCreate(idempotency_key="reverse-diary-repayment"))
+    corrected = diary()
+    assert corrected["sale_receipts"]["later_repayments"] == "400.00"
+    assert corrected["confirmed_activity"]["net_cash_movement"] == "3400.00"
+    assert corrected["current"]["outstanding_receivables"]["value"] == "1600.00"
 
 
 def test_partial_answer_correction_and_stale_approval(founder, provider):

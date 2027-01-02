@@ -133,6 +133,7 @@ def test_flat_sdk_schema_has_one_uniform_activity_shape_and_all_intents():
         "records", "correction", "draft_cancellation", "reversal",
         "receivables_query", "sales_query", "cash_sales_query", "credit_sales_query",
         "partial_sales_query", "expenses_query", "production_query", "repayments_query",
+        "received_at_sale_query", "partial_receipts_query",
         "advances_query", "orders_query", "net_cash_query", "collections_query", "period_query",
     }
     assert set(flat["properties"]["intent"]["enum"]) == expected_intents
@@ -148,6 +149,7 @@ def test_flat_sdk_schema_has_one_uniform_activity_shape_and_all_intents():
     "records", "correction", "draft_cancellation", "reversal",
     "receivables_query", "sales_query", "cash_sales_query", "credit_sales_query",
     "partial_sales_query", "expenses_query", "production_query", "repayments_query",
+    "received_at_sale_query", "partial_receipts_query",
     "advances_query", "orders_query", "net_cash_query", "collections_query", "period_query",
 ])
 def test_every_flat_intent_maps_to_the_same_backend_intent(intent):
@@ -363,6 +365,8 @@ def test_flat_unsupported_turn_stays_unsupported():
     ("hi-IN", "कितना उधार बाकी है?", "receivables_query", None),
     ("kn-IN", "ಇವತ್ತು ಎಷ್ಟು ಮಾರಾಟ ಮಾಡಿದೆ?", "sales_query", "ಇವತ್ತು"),
     ("en-IN", "What about yesterday?", "period_query", "yesterday"),
+    ("en-IN", "How much did I receive at the time of sale today?", "received_at_sale_query", "today"),
+    ("en-IN", "How much was paid upfront on partial sales yesterday?", "partial_receipts_query", "yesterday"),
 ])
 def test_query_evidence(language, text, intent, when):
     row = activity(intent, text, date_reference=when)

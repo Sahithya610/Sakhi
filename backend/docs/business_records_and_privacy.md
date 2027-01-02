@@ -27,6 +27,11 @@ Example HTTP 200 for a business with one confirmed production entry and no confi
     "expenses": "0.00", "advances": "0.00", "net_cash_movement": "0.00",
     "orders_accepted": 0
   },
+  "sale_receipts": {
+    "total_sales": "0.00", "received_at_sale": "0.00",
+    "immediate_partial_payments": "0.00", "later_repayments": "0.00"
+  },
+  "immediate_receipts": [],
   "current": {
     "available_cash": {"state": "unknown", "value": null},
     "outstanding_receivables": {"state": "confirmed", "value": "0.00"},
@@ -52,6 +57,12 @@ Example HTTP 200 for a business with one confirmed production entry and no confi
   "drafts": []
 }
 ```
+
+### Diary and ledger views
+
+The default ledger view pages individual confirmed events. Use `view=diary` to count and page business activities. A partial sale and its verified immediate receipt occupy one diary row. The `immediate_receipts` array identifies verified receipts for either side of a pair on the page. Join each receipt to its sale by `related_event_id`. Keep other repayments separate, even if they reference that sale.
+
+The period's `sale_receipts.received_at_sale` already includes `immediate_partial_payments`. Use `later_repayments` for collections of existing debt. The ledger category `confirmed_activity.repayments` includes both kinds of linked and unlinked receipts on credit sales. Current receivables cover all sales, including entries outside the selected period.
 
 ### Canonical Sakhi golden scenario
 

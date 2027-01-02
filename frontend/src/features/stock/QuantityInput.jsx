@@ -7,7 +7,7 @@ import { useTranslation } from '../../i18n/language'
 import { spokenCount } from '../understand/spokenAnswer'
 import { validCount } from '../reconcile/rules'
 
-export default function QuantityInput({ label, product, value, onChange, disabled }) {
+export default function QuantityInput({ label, product, value, onChange, disabled, parseNumber }) {
   const t = useTranslation()
   const speech = useSpeech(t.locale)
   const [previous, savePrevious] = useState(null)
@@ -28,8 +28,8 @@ export default function QuantityInput({ label, product, value, onChange, disable
     </div>}
     {listening && <VoiceInput locale={t.locale} onExit={() => { onChange(previous); setError(false); savePrevious(null) }} submitLabel="Use this number"
       onUse={text => {
-        const number = spokenCount(text, product)
-        if (!validCount(number)) { setError(true); return false }
+        const number = parseNumber ? parseNumber(text) : spokenCount(text, product)
+        if (parseNumber ? number == null : !validCount(number)) { setError(true); return false }
         setError(false)
         onChange(number)
         savePrevious(null)

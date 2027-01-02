@@ -6,7 +6,7 @@ from app.api.access import Access, authorized
 from app.services.reconciliation import ReconciliationService
 from app.api.common import RESPONSES
 from app.services.orders import OrderService
-from app.schemas.events import EventResponse
+from app.schemas.events import DraftResponse, EventFields, EventResponse
 from app.schemas.operations import (
     AdvanceCreate, CostProfilePut, CostProfileResponse, OrderAccept, OrderCheck,
     OrderFeasibility, OrderResponse, ReconciliationConfirm, ReconciliationCreate,
@@ -39,6 +39,11 @@ def reconcile(service: Access, body: ReconciliationCreate):
 @router.get("/reconciliations/{id}", response_model=ReconciliationResponse)
 def get_reconciliation(service: Access, id: UUID):
     return reviews(service).get_review(id)
+
+
+@router.put("/reconciliations/{id}/drafts/{utterance_id}", response_model=DraftResponse)
+def guided_explanation(service: Access, id: UUID, utterance_id: UUID, body: EventFields):
+    return reviews(service).guided_explanation(id, utterance_id, body)
 
 
 @router.put("/reconciliations/{id}/explanations", response_model=ReconciliationResponse)

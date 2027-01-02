@@ -121,11 +121,14 @@ Save “What about yesterday?” as a new utterance. Its Understand request can 
 | orders_query | Current pending checks and accepted, fulfilled and cancelled counts. With dates, net orders accepted during that period |
 | sales_query, cash_sales_query | Total revenue or fully paid sales |
 | credit_sales_query, partial_sales_query | Credit revenue including partial sales, or just the partial subset at sale time |
-| expenses_query, advances_query, repayments_query | Actual recorded expenses, customer advances, or credit repayments including immediate partial receipts |
-| collections_query, net_cash_query | Fully paid sales plus repayments, or net ledger cash movement including advances and expenses |
+| received_at_sale_query, partial_receipts_query | Fully paid sales plus immediate partial receipts, or only immediate partial receipts |
+| expenses_query, advances_query, repayments_query | Actual recorded expenses, customer advances, or subsequent Udhaar collections |
+| collections_query, net_cash_query | Receipts at sale plus later collections, or net ledger cash movement including advances and expenses |
 | records | Overview of revenue, expenses and net cash movement. Defaults to today |
 
-The backend uses the same confirmed movements as My Business. Reversals subtract on their own dates. The ₹650 example adds ₹650 once to revenue, ₹400 to repayments and cash movement, and ₹250 to receivables. Advances, repayments and projected costs never increase revenue. Without confirmed opening cash the current cash answer has state `unknown` and null value. A confirmed zero is explicit. Physical counts alone do not change recorded stock.
+The backend uses the same confirmed movements as My Business. Reversals subtract on their own dates. The ₹650 example adds ₹650 once to revenue, ₹400 to receipts at sale and cash movement, ₹0 to later collections, and ₹250 to receivables. Advances, repayments and projected costs never increase revenue. Without confirmed opening cash the current cash answer has state `unknown` and null value. A confirmed zero is explicit. Physical counts alone do not change recorded stock.
+
+`GET /records` retains ledger rows and the gross ledger category `confirmed_activity.repayments`, which includes immediate partial receipts. Use `sale_receipts` for the founder-facing period breakdown. With `view=diary`, offsets, limits and `total_events` count activities. The sale represents the linked pair and `immediate_receipts` contains the child events for sales on that page. Current balances always span the entire business history.
 
 Periods are local calendar days based on the saved utterance timestamp and validated X-Timezone. Today and yesterday cover one date. This week starts Monday and this month starts on day one, both through today. Last week and last month cover the prior complete period. Use inclusive YYYY-MM-DD endpoints, for example “from 2026-12-01 to 2026-12-15”, or English month names with day and year. All-time activity requires explicit wording such as “all time”. Unspecified activity periods, ambiguous dates like “kal”, invalid ranges and future dates require clarification. Current balances have no historical snapshot. Order counts describe statuses across the business. Product filters apply only to stock and production.
 

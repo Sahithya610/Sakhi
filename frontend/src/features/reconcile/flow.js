@@ -1,7 +1,8 @@
 import { reconcileApi } from '../../services/reconcile.js'
 import { sameFields } from '../understand/review.js'
 import { validAnswer } from '../understand/clarifications.js'
-import { canReview, problem, validCount } from './rules.js'
+import { canReview, choicesFor, countDay, exceedsGap, guideField, problem, starterKind, validCount } from './rules.js'
+import { settlement } from '../understand/payments.js'
 
 const errors = {
   pending_check: 'Resume the existing stock check.',
@@ -18,7 +19,7 @@ const errors = {
   key_conflict: 'This request conflicts with an earlier check. Refresh and review before continuing.',
 }
 const initial = () => ({ step: 1, items: [], removed: [], count: '', text: '', busy: '', error: '', editor: null,
-  replacement: null })
+  replacement: null, guide: null, answerText: '' })
 const idsOf = items => items.map(item => item.draft.id)
 const sameIds = (a, b) => a.length === b.length && a.every(id => b.includes(id))
 const changed = () => Object.assign(new Error(), { code: 'changed_proposal' })
@@ -53,9 +54,14 @@ export function createCheck(business, api = reconcileApi) {
       return
     }
     if (review.confirmation_status === 'cancelled') {
+      business.invalidate()
       update({ ...initial(), review: null, intent: null, source: null, stale: false, recover: false,
         dirty: false, notice: 'Check cancelled. Reservations released.' })
       return
+    }
+    if (review.stale || state.stale) {
+      update({ review, step: 2, stale: true, recover: false, editor: null, notice: '' })
+      return true
     }
     const existing = [...state.items, ...state.removed]
     const ids = [...new Set([...review.draft_ids, ...idsOf(state.items)])]
@@ -92,6 +98,10 @@ export function createCheck(business, api = reconcileApi) {
     } catch (error) {
       if (signal.aborted || [401, 403].includes(error.status) || error.code === 'stale_session') return
       const extract = label === 'Reading your explanation'
+      if (error.code === 'stale_reconciliation' && state.review) {
+        update({ step: 2, stale: true, recover: false, error: '' })
+        return
+      }
       const uncertain = !error.status || error.status >= 500
       if (state.intent && !uncertain) update({ intent: null })
       const message = errors[error.code] || (extract
@@ -101,9 +111,12 @@ export function createCheck(business, api = reconcileApi) {
         : state.intent ? 'The count may have been saved. Retry this same count to check.'
           : error.status === 422 ? 'Check the quantities, times and activity details before trying again.'
             : 'I couldn’t verify this request. Check your connection and review the latest details.')
-      update({ error: message })
+      const retry = error.status === 429 ? 'Please wait before trying again.'
+        : !error.status ? 'Check your connection and retry this message.'
+          : error.status >= 500 ? 'The service is unavailable. Retry this message in a moment.' : message
+      update({ error: extract && state.source ? retry : message })
       if (state.review?.confirmation_status === 'pending' && !extract) {
-        update({ step: 2, recover: true, stale: state.stale || error.code === 'stale_reconciliation',
+        update({ step: 2, recover: true,
           dirty: state.dirty || error.code === 'changed_proposal' })
         try {
           await sync(signal)
@@ -192,31 +205,70 @@ export function createCheck(business, api = reconcileApi) {
         const review = await api.observe(intent, signal)
         signal.throwIfAborted()
         if (!review.id || review.observation.product_id !== state.product.id) throw changed()
-        update({ review, step: 2, intent: null })
+        update({ review, step: 2, intent: null, stale: Boolean(review.stale) })
         if (review.draft_ids.length || review.confirmation_status !== 'pending') await sync(signal)
       })
     },
+    guide(kind, text) {
+      if (!editable() || state.source || state.guide) return
+      if (!choicesFor(state.review).includes(kind)) return update({ error: errors.wrong_direction })
+      update({ guide: { kind, text }, answerText: '', error: '', notice: '' })
+    },
+    answerGuide(field, value, locale) {
+      const { guide, review } = state
+      if (!editable() || !guide || state.source || field !== guideField(guide, review) || field === 'ready') return
+      const next = { ...guide, [field]: value }
+      if (field === 'time') {
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return
+        next.occurred_at = guide.occurred_at + 'T' + value + ':00+05:30'
+        if (Date.parse(next.occurred_at) > Date.parse(review.observation.observed_at)) {
+          return update({ error: errors.late_event })
+        }
+      } else if (!(field === 'event_type' && value === 'partial') && !validAnswer(field, value)) return
+      if (field === 'quantity' && exceedsGap(value, review)) return update({ error: errors.overshoot })
+      if (field === 'occurred_at' && value > countDay(review)) return update({ error: errors.late_event })
+      if (field === 'received' && !settlement(next)?.partial) return update({ error: errors.invalid_receipt })
+      update({ guide: next, answerText: '', error: '' })
+      if (guideField(next, review) === 'ready') return check.extract(locale)
+    },
     extract(locale) {
-      if (!editable() || (!state.source && !state.text.trim())) return
+      const { guide, product, review } = state
+      if (!editable() || (!guide && !state.source && !state.text.trim())) return
+      if (guide && guideField(guide, review) !== 'ready') return
+      const kind = !guide && !state.source && starterKind(state.text)
+      if (kind) return check.guide(kind, state.text)
       return run('Reading your explanation', async signal => {
         // An unchanged edit is a retry, including after switching languages.
-        if (!state.source && state.replacement?.text.trim() === state.text.trim()) {
+        if (!guide && !state.source && state.replacement?.text.trim() === state.text.trim()) {
           update({ source: state.replacement.source })
         }
         if (!state.source) {
-          const source = await api.createUtterance(state.text, locale, { signal })
+          const source = await api.createUtterance(guide?.text ?? state.text, locale, { signal })
           signal.throwIfAborted()
           if (!source.id) throw new Error()
           update({ source })
         }
-        const batch = await api.understandUtterance(state.source.id, { signal })
+        let batch
+        if (guide) {
+          const { quantity, amount, received, occurred_at, event_type, kind } = guide
+          const fields = { product_id: product.id, quantity, occurred_at, amount, received,
+            event_type: event_type === 'partial' ? 'credit_sale' : event_type ?? kind }
+          const draft = await api.guidedDraft(review.id, state.source.id, fields, signal)
+          signal.throwIfAborted()
+          batch = { utterance_id: state.source.id, drafts: [draft], original_sales: {}, clarifications: [], proposals: [] }
+        } else {
+          batch = await api.understandUtterance(state.source.id, { signal })
+        }
         signal.throwIfAborted()
         if (batch.utterance_id !== state.source.id || !Array.isArray(batch.drafts)) throw new Error()
-        const known = idsOf([...state.items, ...state.removed])
-        const added = batch.drafts.filter(d => d.id && d.status === 'pending' &&
-          d.utterance_id === batch.utterance_id && !known.includes(d.id))
-          .map(draft => ({ draft, original: draft, batch, source: state.source }))
-        update({ items: [...state.items, ...added], text: '', source: null, replacement: null,
+        const known = new Set(idsOf([...state.items, ...state.removed]))
+        const added = []
+        for (const draft of batch.drafts) {
+          if (!draft.id || draft.status !== 'pending' || draft.utterance_id !== batch.utterance_id || known.has(draft.id)) continue
+          known.add(draft.id)
+          added.push({ draft, original: draft, batch, source: state.source })
+        }
+        update({ items: [...state.items, ...added], text: '', source: null, replacement: null, guide: null,
           notice: !added.length ? 'No new pending stock activities found. Try describing one activity at a time.'
             : batch.proposals.length ? 'Other suggested operations are separate and won’t be linked.' : 'Check the details before saving these explanations.' })
       })
@@ -252,7 +304,7 @@ export function createCheck(business, api = reconcileApi) {
       if (!state.error && canReview(state)) await check.review()
     },
     save() {
-      if (!editable() || state.editor || !state.items.length || state.items.some(i => problem(i, state.review))) return
+      if (!editable() || state.editor || state.source || state.guide || !state.items.length || state.items.some(i => problem(i, state.review))) return
       return run('Saving explanations', signal => replace(state.items, signal))
     },
     remove(id) {

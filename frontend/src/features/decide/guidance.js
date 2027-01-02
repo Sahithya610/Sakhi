@@ -9,8 +9,17 @@ const titles = {
 }
 
 // Explain the server decision without recomputing eligibility or balances.
-export function guidance({ result, accepted, stale, refreshFailed, product }, t) {
+export function guidance({ result, accepted, stale, refreshFailed, product, needsRecount, reassessed }, t) {
   const { feasibility_status: status, capacity_assessment: capacity, reason_codes: codes = [] } = result
+  if (refreshFailed) return {
+    title: t('Check this order again'), why: [], action: 'refresh', options: [], provisional: true,
+    step: t('These readings may be out of date. Reassess before continuing.'),
+  }
+  if (needsRecount || codes.includes('unresolved_stock') || result.inputs.unresolved_stock) return {
+    title: t('Check the stock count first.'), action: 'stock', options: [], provisional: true,
+    why: [t('The amount to make, material costs and funding may change after the count.')],
+    step: t(needsRecount ? 'Stock changed. Please count again.' : 'Review the stock difference here. Your order will stay open.'),
+  }
   const title = t(titles[status])
   const gap = result.cash_shortfall
   const needed = result.additional_production_required
@@ -40,12 +49,9 @@ export function guidance({ result, accepted, stale, refreshFailed, product }, t)
     : null
   let action
   let step
-  if (refreshFailed || stale) {
-    action = refreshFailed ? 'refresh' : 'revise'
-    step = t(refreshFailed ? 'These readings may be out of date. Reassess before continuing.'
-      : 'The original decision has changed. Review the details and make a fresh pending order check before accepting.')
-  } else if (codes.includes('unresolved_stock') || result.inputs.unresolved_stock) {
-    step = t('Choose Correct stock in Stock first.')
+  if (stale && !reassessed) {
+    action = 'revise'
+    step = t('The original decision has changed. Review the details and make a fresh pending order check before accepting.')
   } else if (status === 'infeasible') {
     step = t('Discuss a different delivery plan with the customer.')
     if (!accepted) action = 'revise'
@@ -54,8 +60,9 @@ export function guidance({ result, accepted, stale, refreshFailed, product }, t)
   } else if (codes.includes('unknown_cost') || codes.includes('estimated_cost')) {
     step = t('Check your batch size and material cost.')
     action = 'costs'
-  } else if (codes.includes('unknown_cash')) {
-    step = t('Check your opening cash in My Business.')
+  } else if (codes.includes('unknown_cash') && result.available_cash?.value == null) {
+    step = t('Available cash is unknown because opening cash hasn’t been confirmed.')
+    action = 'cash'
   } else if (advance && status === 'conditional') {
     step = advance
   } else if (short) {
@@ -63,6 +70,9 @@ export function guidance({ result, accepted, stale, refreshFailed, product }, t)
   } else if (capacity === 'unknown' || codes.includes('estimated_capacity')) {
     step = t('Enter how much you can make each day.')
     action = 'costs'
+  } else if (stale) {
+    action = 'revise'
+    step = t('The original decision has changed. Review the details and make a fresh pending order check before accepting.')
   } else if (status === 'feasible' && !accepted) {
     action = 'accept'
     step = t('Check the order details before you agree.')

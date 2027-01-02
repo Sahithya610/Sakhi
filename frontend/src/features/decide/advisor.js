@@ -1,5 +1,6 @@
 import { decideApi } from '../../services/decide.js'
-import { canAccept, checkedDecision, fromDecision, orderErrors, profileErrors, proposedOrder, receiptErrors, sameDecimal } from './rules.js'
+import { cashAmount } from '../onboarding/answers.js'
+import { canAccept, checkedDecision, fromDecision, orderErrors, profileErrors, profileQuestions, proposedOrder, receiptErrors, sameDecimal } from './rules.js'
 
 const blank = () => ({
   page: 'welcome', busy: '', error: '', notice: '', text: '', previous: [], revision: 0,
@@ -57,20 +58,58 @@ export function createAdvisor(business, api = decideApi) {
   let checkedRevision
   function select(result, accepted, original, previous) {
     checkedRevision = business.revision?.()
-    update({ result, accepted, original, previous, page: 'result', acknowledged: false,
+    update({ result, accepted, original, previous, page: 'result', acknowledged: false, reassessed: result !== original,
       stale: !accepted && comparable(result) !== comparable(original),
       profile: result.inputs.profile, revision: state.revision + 1, refreshFailed: false })
   }
 
   async function reassess(signal) {
     const id = state.result.order_id
+    const revision = business.revision?.()
     const result = await api.decision(id, signal)
     signal.throwIfAborted()
+    if (revision !== business.revision?.() || state.result.order_id !== id) throw new Error('Business changed')
     checkedDecision(result, state.product, id, state.original.inputs.terms)
     const page = state.page
     select(result, state.accepted, state.original, state.previous)
     if (['recovery', 'receipt', 'accepted'].includes(page)) update({ page })
     return result
+  }
+
+  async function refreshDecision(signal, notice, failedNotice) {
+    update({ page: 'result', refreshFailed: true, acknowledged: false, notice })
+    try {
+      await reassess(signal)
+    } catch {
+      if (!signal.aborted) update({ refreshFailed: true, notice: failedNotice ?? notice,
+        error: 'These readings may be out of date. Reassess before continuing.' })
+    }
+  }
+
+  function openingCash(readOnly) {
+    const amount = cashAmount(state.cash ?? '')
+    if (active || state.intent || !amount || !state.result || state.page !== (readOnly ? 'cashCheck' : 'cashReview')) return
+    return run(readOnly ? 'Checking saved details...' : 'Saving your opening cash...', async signal => {
+      let saved
+      try {
+        saved = await business.openingCash(state.product, amount, signal, readOnly)
+        signal.throwIfAborted()
+      } catch {
+        if (!signal.aborted) {
+          business.invalidate()
+          update({ page: 'cashCheck', acknowledged: false, refreshFailed: true,
+            error: 'We couldn’t confirm your opening cash. Check what was saved before trying again.' })
+        }
+        return
+      }
+      if (saved == null) {
+        update({ page: 'cashReview', error: 'Opening cash is not recorded. Review the amount before trying again, or edit it to skip.' })
+        return
+      }
+      business.invalidate()
+      await refreshDecision(signal, sameDecimal(amount, saved) ? 'Opening cash confirmed.'
+        : 'Opening cash was already recorded. I used the saved amount.')
+    })
   }
 
   async function afterSuccess(kind, signal) {
@@ -142,12 +181,34 @@ export function createAdvisor(business, api = decideApi) {
     clear() {
       active?.abort()
       active = null
+      checkedRevision = undefined
       state = blank()
     },
     input,
-    openCosts() {
+    openStock() {
+      if (state.result && state.page === 'result') input({ page: 'stock', acknowledged: false })
+    },
+    restartStock() {
+      if (state.page === 'stock') input({ needsRecount: true })
+    },
+    finishStock(confirmed) {
+      if (active || state.intent || state.page !== 'stock') return
+      if (confirmed) update({ needsRecount: false })
+      return run('Reassessing this order', signal => refreshDecision(signal,
+        confirmed ? 'Your business records have been updated.' : ''))
+    },
+    openCash() {
+      if (state.page === 'result' && state.result?.reason_codes?.includes('unknown_cash') &&
+          state.result.available_cash?.value == null && business.openingCash && !state.refreshFailed) {
+        input({ page: 'cash', cash: '', acknowledged: false })
+      }
+    },
+    saveCash: () => openingCash(false),
+    checkCash: () => openingCash(true),
+    openCosts(guided = false) {
       const p = state.profile
-      input({ page: 'cost', returnTo: state.page, cost: {
+      const questions = guided === true && state.page === 'result' ? profileQuestions(state.result) : []
+      input({ page: 'cost', returnTo: state.page, questions, questionIndex: 0, acknowledged: false, cost: {
         batch_quantity: p?.batch_quantity ?? '', batch_material_cost: p?.batch_material_cost ?? '',
         daily_capacity: p?.daily_capacity ?? null, cost_estimated: p?.cost_estimated ?? false,
         capacity_estimated: p?.capacity_estimated ?? false,
@@ -161,6 +222,9 @@ export function createAdvisor(business, api = decideApi) {
     start() {
       if (state.result && !state.intent && checkedRevision !== business.revision?.() &&
           ['result', 'accept', 'accepted', 'receipt'].includes(state.page)) {
+        if (['result', 'accept'].includes(state.page)) {
+          return run('Refreshing this order', signal => refreshDecision(signal, ''))
+        }
         return run('Refreshing this order', async signal => {
           update({ refreshFailed: true, acknowledged: false })
           await reassess(signal)
@@ -210,11 +274,10 @@ export function createAdvisor(business, api = decideApi) {
         const profile = await api.profile(body, signal)
         signal.throwIfAborted()
         if (!profile?.id || profile.product_id !== body.product_id) throw new Error()
+        business.invalidate()
         update({ profile, page: state.returnTo, notice: 'Production costs saved. No expense was recorded.' })
         if (state.result) {
-          try { await reassess(signal) } catch {
-            if (!signal.aborted) update({ refreshFailed: true, notice: 'Costs saved. Refresh the decision separately.' })
-          }
+          await refreshDecision(signal, 'Production costs saved. No expense was recorded.', 'Costs saved. Refresh the decision separately.')
           if (!signal.aborted) update({ page: state.returnTo })
         }
       })
@@ -223,12 +286,14 @@ export function createAdvisor(business, api = decideApi) {
       if (state.page !== 'orderReview' || state.checkUnknown || Object.keys(orderErrors(state.order)).length) return
       return run('Checking this order', async signal => {
         try {
+          const revision = business.revision?.()
           const result = await api.check({ ...state.order, product_id: state.product.id }, signal)
           signal.throwIfAborted()
           checkedDecision(result, state.product, null, state.order)
           const { result: prior, accepted, original, previous } = state
           select(result, false, result, prior ? [...previous, { result: prior, accepted, original }] : previous)
           update({ proposal: null, text: '', source: null, choice: null })
+          if (revision !== business.revision?.()) await refreshDecision(signal, '')
         } catch (error) {
           if (signal.aborted) return
           if (uncertain(error)) update({ checkUnknown: true, error: 'An order may already have been created. Without its ID I can’t retrieve it. A new check may duplicate it.' })
@@ -246,7 +311,7 @@ export function createAdvisor(business, api = decideApi) {
     reassess() {
       if (!state.result || state.intent) return
       return run('Reassessing this order', async signal => {
-        update({ refreshFailed: true })
+        update({ refreshFailed: true, acknowledged: false })
         await reassess(signal)
         signal.throwIfAborted()
         update({ notice: 'Updated for the same order.' })
@@ -256,8 +321,9 @@ export function createAdvisor(business, api = decideApi) {
       if (state.result && !state.accepted) input({ page: 'order', order: fromDecision(state.result), proposal: null })
     },
     accept() {
-      if (state.page !== 'accept' || state.accepted || state.stale || state.refreshFailed ||
+      if (state.page !== 'accept' || state.accepted || state.stale || state.refreshFailed || state.needsRecount ||
           !canAccept(state.result, state.acknowledged) || state.intent) return
+      if (checkedRevision !== business.revision?.()) return run('Refreshing this order', signal => refreshDecision(signal, ''))
       const body = { idempotency_key: crypto.randomUUID(), acknowledge_conditions: state.acknowledged === true }
       return run('Accepting order', signal => post({ kind: 'accept', id: state.result.order_id, body }, signal))
     },

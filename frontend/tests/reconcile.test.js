@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'vite'
 import { createCheck } from '../src/features/reconcile/flow.js'
+import { countDay, guideField, starterKind } from '../src/features/reconcile/rules.js'
+import { activityDates } from '../src/features/understand/clarifications.js'
 import { validCount, direction, progress, canReview, effect, question, problem } from '../src/features/reconcile/rules.js'
 import { createBusinessData } from '../src/features/business/data.js'
 import { setApiSession, watchSessionIssues } from '../src/services/api.js'
@@ -24,6 +26,111 @@ async function add(check, text = example) {
 function fail(code, status) {
   return Object.assign(new Error(), { code, status })
 }
+
+test('whole starters ask for quantity without submitting incomplete text in any supported language', async t => {
+  const demo = createDemo()
+  const create = t.mock.method(demo.api, 'createUtterance')
+  const extract = t.mock.method(demo.api, 'understandUtterance')
+  for (const [text, kind, count] of [
+    ['  I   produced… ', 'production', '19'], ['मैंने बनाया।', 'production', '19'],
+    ['నేను తయారు చేసినవి', 'production', '19'], ['ನಾನು ತಯಾರಿಸಿದ್ದು', 'production', '19'],
+    ['I received stock', 'stock_received', '19'], ['मैंने बेचा', 'sale', '17'],
+    ['I gave away', 'gift', '17'], ['I had damage to', 'damage', '17'],
+  ]) {
+    const check = await begin(count, demo)
+    check.input({ text })
+    await check.extract('en-IN')
+    const { guide, review } = check.snapshot()
+    assert.equal(guide.kind, kind)
+    assert.equal(guideField(guide, review), 'quantity')
+    check.answerGuide('quantity', '0')
+    await check.extract('en-IN')
+    assert.equal(guideField(check.snapshot().guide, review), 'quantity')
+  }
+  assert.equal(create.mock.callCount(), 0)
+  assert.equal(extract.mock.callCount(), 0)
+  assert.equal(starterKind('I produced 1 yesterday'), undefined)
+})
+
+test('guided movements retain the counted product and wait for explicit confirmation', async t => {
+  for (const kind of ['production', 'stock_received', 'gift', 'damage', 'sale']) {
+    const demo = createDemo()
+    const confirm = t.mock.method(demo.api, 'confirm')
+    const check = await begin(['production', 'stock_received'].includes(kind) ? '20' : '16', demo)
+    check.guide(kind, kind)
+    const answer = (key, value) => {
+      const { guide, review } = check.snapshot()
+      assert.equal(guideField(guide, review), key)
+      return check.answerGuide(key, value, 'en-IN')
+    }
+    answer('quantity', '2')
+    if (kind === 'sale') {
+      answer('amount', '100')
+      answer('event_type', 'partial')
+      answer('received', '105')
+      assert.ok(check.snapshot().error)
+      answer('received', '40')
+    }
+    await answer('occurred_at', activityDates()[1])
+    const { items, product } = check.snapshot()
+    assert.equal(items.length, 1)
+    assert.equal(items[0].draft.fields.product_id, product.id)
+    assert.equal(items[0].draft.fields.event_type, kind === 'sale' ? 'credit_sale' : kind)
+    await check.saveAndReview()
+    assert.equal(check.snapshot().step, 3)
+    assert.equal(confirm.mock.callCount(), 0)
+    await Promise.all([check.confirm(), check.confirm()])
+    assert.equal(confirm.mock.callCount(), 1)
+  }
+})
+
+test('same-day answers require a supplied time and retry a lost draft response under one ID', async t => {
+  const demo = createDemo()
+  const submit = t.mock.method(demo.api, 'createUtterance')
+  const persist = demo.api.guidedDraft
+  const put = t.mock.method(demo.api, 'guidedDraft')
+  put.mock.mockImplementationOnce(async (...args) => {
+    await persist(...args)
+    throw fail('network', 0)
+  })
+  const check = await begin('19', demo)
+  const { review } = check.snapshot()
+  const day = countDay(review)
+  check.input({ review: { ...review, observation: { ...review.observation, observed_at: day + 'T12:00:00+05:30' } } })
+  check.guide('production', 'I produced')
+  check.answerGuide('quantity', '1')
+  check.answerGuide('occurred_at', day)
+  check.answerGuide('time', '13:00')
+  assert.equal(submit.mock.callCount(), 0)
+  assert.ok(check.snapshot().error)
+  await check.answerGuide('time', '09:30', 'en-IN')
+  assert.match(check.snapshot().error, /connection/)
+  await Promise.all([check.extract('hi-IN'), check.extract('hi-IN')])
+  assert.equal(submit.mock.callCount(), 1)
+  assert.equal(put.mock.calls[0].arguments[1], put.mock.calls[1].arguments[1])
+  assert.equal(check.snapshot().items.length, 1)
+  assert.equal(check.snapshot().items[0].draft.fields.occurred_at, day + 'T09:30:00+05:30')
+})
+
+test('stale resume stops before draft hydration or explanation, then releases only on cancellation', async t => {
+  const demo = createDemo()
+  const previous = await begin('17', demo)
+  await add(previous, 'I gifted 1 jar')
+  const { review, product } = previous.snapshot()
+  const get = t.mock.method(demo.api, 'getDraft')
+  const read = t.mock.method(demo.api, 'read')
+  read.mock.mockImplementationOnce(async () => ({ ...review, stale: true }))
+  const check = createCheck(demo.business, demo.api)
+  await check.resume(review, product)
+  assert.ok(check.snapshot().stale)
+  assert.equal(get.mock.callCount(), 0)
+  check.guide('gift', 'I gave away')
+  assert.equal(check.snapshot().guide, null)
+  assert.equal((await demo.api.read()).confirmation_status, 'pending')
+  await check.cancel()
+  assert.equal(check.snapshot().step, 1)
+  assert.equal((await demo.api.getDraft(review.draft_ids[0])).status, 'pending')
+})
 
 test('physical stock accepts exact zero and up to 15+3 decimal digits', () => {
   for (const value of ['0', '0.000', '0.001', '999999999999999.999']) assert.ok(validCount(value))
@@ -171,6 +278,8 @@ test('503 retries the acknowledged extraction and never repeats utterance creati
   const check = await begin('12', demo)
   await add(check)
   const id = check.snapshot().source.id
+  assert.match(check.snapshot().error, /service is unavailable/)
+  assert.equal(check.snapshot().guide, null)
   await check.extract('en-IN')
   assert.equal(submit.mock.callCount(), 1)
   assert.deepEqual(extract.mock.calls.map(c => c.arguments[0]), [id, id])

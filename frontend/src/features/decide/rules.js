@@ -28,6 +28,20 @@ export function profileErrors(profile) {
   return errors
 }
 
+// The feasibility engine already accounts for earlier commitments, including
+// production required for them when this order can use existing stock.
+export function profileQuestions(result) {
+  const codes = result?.reason_codes ?? []
+  const profile = result?.inputs.profile
+  const fields = []
+  if (codes.includes('unknown_cost') || codes.includes('estimated_cost')) {
+    if (!profile?.batch_quantity || profile.cost_estimated) fields.push('batch_quantity')
+    if (profile?.batch_material_cost == null || profile.cost_estimated) fields.push('batch_material_cost')
+  }
+  if (result?.capacity_assessment === 'unknown' || codes.includes('estimated_capacity')) fields.push('daily_capacity')
+  return fields
+}
+
 export function receiptErrors(receipt) {
   const errors = {}
   if (!positive(receipt.amount)) errors.amount = 'Enter a positive amount actually received, with up to two decimal places.'

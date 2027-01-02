@@ -1,4 +1,5 @@
-import { readSetup } from '../onboarding/setup.js'
+import { confirmOpeningCash, readSetup } from '../onboarding/setup.js'
+import { cashAmount } from '../onboarding/answers.js'
 import { getSummary } from '../../services/understand.js'
 import { apiRequest } from '../../services/api.js'
 
@@ -29,6 +30,7 @@ function resource(load) {
 export function createBusinessData(identity) {
   if (!identity) return null
   let revision = 0
+  const setupListeners = new Set()
   const setup = resource(signal => readSetup(identity.user_id, signal))
   const summary = resource(async signal => {
     const { product } = await setup.read()
@@ -40,6 +42,21 @@ export function createBusinessData(identity) {
   })
   return {
     setup: setup.read,
+    onSetup(fn) { setupListeners.add(fn); return () => setupListeners.delete(fn) },
+    async openingCash(product, amount, signal, readOnly = false) {
+      const owner = identity.user_id
+      const records = await readSetup(owner, signal)
+      signal.throwIfAborted()
+      if (records.business?.id !== product.business_id || records.product?.id !== product.id ||
+          cashAmount(amount) !== amount) throw new Error('Check business details')
+      if (!readOnly && records.business.opening_cash === null) {
+        records.business = await confirmOpeningCash(records.business, amount, owner, signal)
+        signal.throwIfAborted()
+      }
+      setup.clear()
+      setupListeners.forEach(fn => fn(records))
+      return records.business.opening_cash
+    },
     readRecords,
     summary: summary.read,
     revision: () => revision,
@@ -56,7 +73,7 @@ export function createBusinessData(identity) {
 export async function readRecords(businessId, { start, end, before, total, size = 10 }, signal) {
   async function page(offset, limit) {
     signal.throwIfAborted()
-    const query = new URLSearchParams({ offset, limit })
+    const query = new URLSearchParams({ offset, limit, view: 'diary' })
     if (start) query.set('start_date', start)
     if (end) query.set('end_date', end)
     const data = await apiRequest('/records?' + query, { signal, timezone: 'Asia/Kolkata' })
@@ -64,6 +81,9 @@ export async function readRecords(businessId, { start, end, before, total, size 
     if (data?.business_id !== businessId || data.offset !== offset ||
         !Number.isInteger(data.total_events) || data.total_events < 0 ||
         !Array.isArray(data.events) || data.events.some(event => event.business_id !== businessId) ||
+        data.immediate_receipts?.some(receipt => receipt.business_id !== businessId ||
+          receipt.event_type !== 'credit_repayment' || !data.events.some(sale =>
+            sale.id === receipt.related_event_id && sale.event_type === 'credit_sale')) ||
         !data.confirmed_activity || !Array.isArray(data.products)) throw new Error('Invalid records')
     return data
   }

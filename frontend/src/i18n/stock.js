@@ -1,5 +1,18 @@
 // English source text maps to Telugu and Hindi, in that order.
 export default {
+  "Stock changed. Please count again.": ["నిల్వ మారింది. మళ్లీ లెక్కించండి.", "स्टॉक बदल गया है। कृपया फिर से गिनें।"],
+  "In total": ["మొత్తం", "कुल"],
+  "More": ["అదనంగా", "और"],
+  "Do you mean {quantity} {unit} in total, or {quantity} {unit} more?": ["మొత్తం {quantity} {unit} ఉన్నాయా, లేక అదనంగా {quantity} {unit} వచ్చాయా?", "आपका मतलब कुल {quantity} {unit} है या {quantity} {unit} और?"],
+  "Did you make or receive the extra {quantity} {unit}?": ["అదనపు {quantity} {unit} మీరు తయారు చేశారా లేదా మీకు అందాయా?", "ये अतिरिक्त {quantity} {unit} आपने बनाए या आपको मिले?"],
+  "Check the current total of {quantity} {unit}.": ["ఇప్పటి మొత్తం {quantity} {unit} సరిచూడండి.", "अभी का कुल स्टॉक {quantity} {unit} जाँचें।"],
+  "That was an earlier count. Tell me how much you have now to check current stock.": ["అది పాత లెక్క. ఇప్పుడు మీ దగ్గర ఎంత ఉందో చెప్పండి.", "वह पुरानी गिनती थी। अभी का स्टॉक जाँचने के लिए बताएँ कि अब आपके पास कितना है।"],
+  "Review the earlier count before starting a new one.": ["కొత్త లెక్కకు ముందు పాత లెక్కను తనిఖీ చేయండి.", "नई गिनती से पहले पिछली गिनती जाँचें।"],
+  "Back to conversation": ["సంభాషణకు తిరిగి వెళ్లండి", "बातचीत पर लौटें"],
+  "Please choose one of the options or repeat your answer.": ["ఒక ఎంపికను ఎంచుకోండి లేదా మళ్లీ చెప్పండి.", "कोई विकल्प चुनें या अपना जवाब दोहराएँ।"],
+  "Cancel and start a fresh count": ["రద్దు చేసి మళ్లీ లెక్కించండి", "रद्द करके फिर से गिनें"],
+  "Check your connection and retry this message.": ["కనెక్షన్ తనిఖీ చేసి ఈ సందేశంతో మళ్లీ ప్రయత్నించండి.", "कनेक्शन जाँचें और इसी संदेश के साथ फिर कोशिश करें।"],
+  "The service is unavailable. Retry this message in a moment.": ["సేవ అందుబాటులో లేదు. కాసేపటి తర్వాత ఇదే సందేశంతో మళ్లీ ప్రయత్నించండి.", "सेवा उपलब्ध नहीं है। थोड़ी देर बाद इसी संदेश के साथ फिर कोशिश करें।"],
   "Enter only the extra products, not your total stock.": ["అదనంగా వచ్చిన సరుకు మాత్రమే నమోదు చేయండి. మొత్తం నిల్వ కాదు.", "सिर्फ़ अतिरिक्त माल लिखें, पूरा स्टॉक नहीं।"],
   "Your count matches. No stock will change.": ["మీ లెక్క సరిపోయింది. నిల్వ మారదు.", "आपकी गिनती मिलती है। स्टॉक नहीं बदलेगा।"],
   "Check my explanation": ["నా వివరణ చూడండి", "मेरा जवाब जाँचें"],
