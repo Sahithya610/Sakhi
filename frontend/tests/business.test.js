@@ -156,8 +156,12 @@ test('public invitation, loading, retry, estimated stock, unknown cash and empty
   assert.doesNotMatch(cards, /Recorded spending exceeds/)
   for (const label of ['Unknown', 'Estimated', '₹0.00', '2.125', 'Jars', 'Pickle']) assert.ok(cards.includes(label))
   const report = { events: [], total_events: 0, offset: 0, generated_at: '2026-12-01T00:00:00Z', timezone: 'Asia/Kolkata' }
-  assert.match(render(Entries, { report }), /Your diary is ready/)
-  assert.match(render(Entries, { report: { ...report, end_date: '2026-12-01' } }), /No entries in this period/)
+  const empty = render(Entries, { report })
+  assert.match(empty, /Your diary is ready/)
+  assert.match(empty, /confirm your opening quantity/)
+  const filtered = render(Entries, { report: { ...report, end_date: '2026-12-01' } })
+  assert.match(filtered, /No entries in this period/)
+  assert.doesNotMatch(filtered, /confirm your opening quantity/)
 })
 
 test('PDF uses one A4 page and accurate byte offsets for binary image data', async () => {

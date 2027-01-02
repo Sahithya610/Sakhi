@@ -25,7 +25,8 @@ UNIT_ALIASES = {
     "jar": "jar", "jars": "jar",
     "bottle": "bottle", "bottles": "bottle",
     "packet": "packet", "packets": "packet",
-    "piece": "piece", "pieces": "piece",
+    "piece": "piece", "pieces": "piece", "pcs": "piece",
+    "पीस": "piece", "ಪೀಸ್": "piece", "పీసులు": "piece",
     "kilogram": "kilogram", "kilograms": "kilogram", "kg": "kilogram",
     "gram": "gram", "grams": "gram", "g": "gram",
     "litre": "litre", "litres": "litre", "liter": "litre", "liters": "litre",
@@ -60,7 +61,7 @@ RELATIVE_DAYS = {"today": 0, "yesterday": 1, "day before yesterday": 2,
                  "आज": 0, "aaj": 0, "बीता कल": 1, "बीते कल": 1, "beeta kal": 1,
                  "ಇಂದು": 0, "ಇವತ್ತು": 0, "indu": 0, "ivattu": 0, "ivaththu": 0,
                  "ನಿನ್ನೆ": 1, "ninne": 1, "ಮೊನ್ನೆ": 2, "monne": 2,
-                 "ఈరోజు": 0, "నేడు": 0, "eeroju": 0, "నిన్న": 1, "ninna": 1, "మొన్న": 2}
+                 "ఈ రోజు": 0, "ఈరోజు": 0, "నేడు": 0, "eeroju": 0, "నిన్న": 1, "ninna": 1, "మొన్న": 2}
 
 
 def submit_activities(ledger: "LedgerService", utterance_id: UUID, batch: ActivityBatch | dict, *,
@@ -94,15 +95,55 @@ def resolve_time(reference: str | None, captured_at: datetime, zone_name: str) -
         return None
 
 
+# Only explicitly equivalent count nouns. Never strip a qualifier such as Pattu.
+_COUNT_NAMES = {
+    normalize_product_name(word): "saree" for word in (
+        "saree", "sarees", "sari", "saris", "చీర", "చీరలు", "చీరలను", "cheera", "cheeralu",
+        "साड़ी", "साड़ियाँ", "साड़ियां", "साडी", "saadi", "saadiyan", "ಸೀರೆ", "ಸೀರೆಗಳು",
+        "ಸೀರೆಗಳನ್ನು", "seere", "seeregalu",
+    )
+}
+
+
+def count_key(label):
+    prefix, _, noun = normalize_product_name(label).rpartition(" ")
+    return (prefix, _COUNT_NAMES.get(noun, noun))
+
+
+def compatible_count(product, unit):
+    """Preserve a number while the founder chooses among piece-counted products."""
+    if unit and normalize_unit(unit) == normalize_unit(product.unit):
+        return True
+    if normalize_unit(product.unit) != "piece":
+        return False
+    if not unit:
+        return True
+    prefix, noun = count_key(unit)
+    return count_key(product.name) == (prefix, noun) or (
+        not prefix and noun == "saree" and count_key(product.name)[1] == noun)
+
+
+def compatible_unit(product, name, unit):
+    registered = normalize_unit(product.unit)
+    if unit and normalize_unit(unit) == registered:
+        return True
+    return bool(registered == "piece" and name and count_key(name) == count_key(product.name)
+                and compatible_count(product, unit))
+
+
 def resolve_product(activity, products, issues):
     name = normalize_product_name(activity.product_name or "")
-    matches = [p for p in products if p.is_active and normalize_product_name(p.name) == name]
+    unit = normalize_unit(activity.unit or "")
+    if not name and unit in _COUNT_NAMES:
+        name = unit
+    matches = [p for p in products if p.is_active and (
+        normalize_product_name(p.name) == name or (
+            normalize_unit(p.unit) == "piece" and count_key(p.name) == count_key(name)))]
     if not name or len(matches) != 1:
         issues.append("Select the matching active product and check its unit")
         return None
     product = matches[0]
-    unit = normalize_unit(activity.unit or "")
-    if unit != normalize_unit(product.unit):
+    if not compatible_unit(product, name, unit):
         issues.append("Confirm the product and quantity in its registered unit")
         return None
     return product.id
@@ -135,14 +176,19 @@ def prepare_batch(batch: ActivityBatch, utterance: "Utterance", products: list["
             mention = activity.product_name
             product_id = resolve_product(activity, products, issues)
             quantity = activity.quantity
-            if product_id is None:
-                # Never transfer a count to an unverified product or unit.
+            if product_id is not None:
+                mention = next(p.name for p in products if p.id == product_id)
+            elif not any(p.is_active and compatible_count(p, activity.unit)
+                         for p in products):
+                # A count awaiting a product is useful. Never convert incompatible units.
                 quantity = None
         if isinstance(activity, SaleActivity):
             result = original_sale(activity)
             origin["calculation"] = result.model_dump(mode="json")
             kind = None if result.unsupported_partial else SALES.get(activity.payment)
             amount = result.proposed_total
+            if result.status == "missing_information":
+                amount = activity.stated_total if activity.stated_total is not None else result.derived_total
             conflicts = result.contradictions
             if result.unsupported_partial:
                 issues.append("Partial settlement is unsupported. Do not post a full sale")

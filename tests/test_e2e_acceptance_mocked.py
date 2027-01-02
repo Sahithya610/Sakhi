@@ -122,7 +122,7 @@ def test_missing_payment_stays_unknown_and_does_not_become_cash():
     prepared, _, _ = prepare(batch, source)
     draft = prepared.drafts[0]
     assert draft.fields.event_type is None
-    assert draft.fields.amount is None
+    assert draft.fields.amount == 200
     assert any("cash or full credit" in issue for issue in draft.ambiguities)
 
 

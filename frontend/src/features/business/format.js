@@ -26,6 +26,7 @@ export function describe(event, products, t = text => text) {
   const money = formatDecimal(event.amount, true)
   const cash = '+' + money + ' ' + t('cash')
   const effects = {
+    stock_adjustment: ['Inventory adjustment', '+' + stock],
     opening_stock: ['Opening stock', '+' + stock],
     production: ['Made more stock', '+' + stock],
     cash_sale: ['Sold for cash', cash, '−' + stock],

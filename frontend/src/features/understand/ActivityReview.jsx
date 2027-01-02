@@ -118,7 +118,7 @@ export default function ActivityReview({ message, session, issues, busy, cooling
       {question && (
         <div className="space-y-2">
           <h3 className="font-bold">{questionText(question, t.locale)}</h3>
-          <Clarification catalog={catalog} key={selectedId} question={question} answer={session.answer}
+          <Clarification catalog={catalog} key={selectedId} question={question} answer={session.answer} followUp={session.followUp}
             rememberAnswer={session.rememberAnswer} correction={issues?.[selectedId]} busy={busy} cooling={cooling} />
         </div>
       )}

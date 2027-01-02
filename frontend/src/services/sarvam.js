@@ -21,6 +21,9 @@ export function responseLanguage(text, locale) {
 }
 
 export function voiceError(error) {
+  if (error.code === 'transcription_unavailable') return 'Transcription is unavailable. Type your message or try recording later.'
+  if (error.code === 'speech_unavailable') return 'Voice playback is unavailable. Read the response here or try again later.'
+  if (error.code === 'invalid_audio' && error.status === 200) return 'Voice was interrupted. Try again or use text.'
   if (error.code === 'unsupported_language') return 'Please speak English, Telugu, Hindi or Kannada, or type instead.'
   if (error.code === 'language_undetected') return 'Language unclear. Try recording again or type instead.'
   if (error.status === 429) return Number(error.retryAfter) > 0

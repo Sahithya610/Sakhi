@@ -323,15 +323,19 @@ def test_benchmark_checkpoint_is_written_between_cases(tmp_path):
         def __init__(self):
             self.calls = 0
             self.observed_checkpoint = False
+            self.before_second_case = False
         def generate_content(self, **kwargs):
             self.calls += 1
             if self.calls > 1 and report_path.exists():
                 checkpoint = json.loads(report_path.read_text(encoding="utf-8"))
+                if self.calls == 2:
+                    self.before_second_case = len(checkpoint["results"]["plain_llm_baseline"]["cases"]) == 1
                 self.observed_checkpoint = any(
                     arm.get("cases") for arm in checkpoint.get("results", {}).values())
             return SimpleNamespace(text='{"intent":"sale","language":"en","item":"jars","quantity":2,"missing_information":["amount"]}')
     models = CheckpointObservingModels()
     client = LLMClient(Settings("fake", llm_max_retries=0), SimpleNamespace(models=models))
     report = run_live(dataset, report_path, client)
+    assert models.before_second_case
     assert models.observed_checkpoint
     assert report["complete"]

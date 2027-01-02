@@ -38,7 +38,7 @@ function ProductChoices({ draft, field, select, selected, renderInput, catalog }
   </>
 }
 
-export default function Clarification({ question, answer, correction, busy, cooling, rememberAnswer, catalog }) {
+export default function Clarification({ question, answer, followUp, correction, busy, cooling, rememberAnswer, catalog }) {
   const t = useTranslation()
   const { field, draft, help } = question
   const [selected, setSelected] = useState(question.previousValue ? 'other' : '')
@@ -79,7 +79,10 @@ export default function Clarification({ question, answer, correction, busy, cool
     return (
       <form className="space-y-2" onSubmit={event => {
         event.preventDefault()
-        if (!validAnswer(field, input)) return setInvalid(true)
+        if (!validAnswer(field, input)) {
+          if (!date && /[\p{L}₹]/u.test(input) && followUp?.(input)) return
+          return setInvalid(true)
+        }
         const text = date ? displayDate(input, t.locale) : amount ? '₹' + input : input + ' ' + unit
         answer(draft.id, field, input, text)
       }}>
@@ -102,6 +105,10 @@ export default function Clarification({ question, answer, correction, busy, cool
   return (
     <div className="max-w-md space-y-2 px-1 text-sm [overflow-wrap:anywhere] sm:ml-10 sm:text-base">
       <fieldset disabled={Boolean(disabled)} className="min-w-0 space-y-2">
+        {field === 'stock_count' && !question.answered && <div className="flex flex-wrap gap-3">
+          <button className={action} type="button" onClick={() => followUp(t('Yes'))}>{t('Yes')}</button>
+          <button className={action} type="button" onClick={() => followUp(t('No'))}>{t('No')}</button>
+        </div>}
         {date && <ClarificationOptions options={dates} selected={selected} onSelect={select} />}
         {date && selected === 'other' && renderInput('Activity date')}
         {field === 'event_type' && <ClarificationOptions options={paymentOptions} selected={selected} onSelect={select} />}

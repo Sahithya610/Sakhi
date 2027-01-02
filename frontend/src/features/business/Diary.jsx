@@ -10,7 +10,7 @@ import { useRead } from './useRead'
 import BusinessPrint from './BusinessPrint'
 
 const icons = {
-  opening_stock: Package, production: PackagePlus, cash_sale: ArrowDownLeft,
+  stock_adjustment: Package, opening_stock: Package, production: PackagePlus, cash_sale: ArrowDownLeft,
   credit_sale: HandCoins, expense: ArrowUpRight, credit_repayment: Wallet,
   gift: Gift, damage: PackageMinus, advance: ArrowDownLeft,
   order_acceptance: ClipboardCheck, reversal: Undo2,
@@ -69,6 +69,9 @@ export function Entries({ report, all, changePage }) {
         {events.map(event => <Entry key={event.id} event={event} report={report} />)}
       </ul> : <p className="py-6">{t(report.start_date || report.end_date ? 'No entries in this period.'
         : 'Your diary is ready. Activities will appear here once you confirm them.')}</p>}
+      {!total && !report.start_date && !report.end_date && (
+        <p className="pb-4 text-sm">{t('Registering a product starts its stock at zero. If you already have stock, record and confirm your opening quantity in Understand before your first sale.')}</p>
+      )}
       {all && (offset > 0 || end < total) &&
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 py-2">
           <button className={action} disabled={end >= total} onClick={() => changePage(Math.min(total, end + 10))}>{t("Newer")}</button>

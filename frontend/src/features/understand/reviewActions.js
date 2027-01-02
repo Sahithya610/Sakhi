@@ -26,7 +26,7 @@ function recorded(batch, draft, event) {
 export async function performReview(action, batch, draft, options) {
   const { id } = draft
   if (action.kind === 'confirm') {
-    const event = await confirmDraft(id, action.intent.fields, action.intent.key, options)
+    const event = await confirmDraft(id, action.intent.fields, action.intent.key, { ...options, stockReviewId: action.intent.stockReviewId })
     return recorded(batch, draft, event)
   }
   if (action.kind === 'reject') {
@@ -54,11 +54,22 @@ export async function performReview(action, batch, draft, options) {
   }
   if (current.status === 'confirmed') return recorded(fresh, current, await getRecordedEvent(id, options))
   if (current.status === 'rejected') return { batch: fresh, rejected: true }
-  const retry = action.intent && sameFields(current.fields, action.intent.fields)
+  const retry = action.intent && action.intent.stockReviewId === fresh.inventory?.[id]?.review_id && sameFields(current.fields, action.intent.fields)
   return { batch: fresh, retry: retry ? action.intent : undefined }
 }
 
 export function reviewFailure(error, action) {
+  if (action.kind === 'confirm' && error.status === 409 && error.code === 'insufficient_stock') {
+    // The ledger rejected this write. Keep the review editable and require
+    // a fresh, explicit confirmation after correcting the quantity or stock.
+    return {
+      insufficientStock: true, check: true,
+      error: 'Not recorded. Check the current stock before reviewing this sale again.',
+    }
+  }
+  if (error.code === 'historical_stock') {
+    return { error: 'Stock changed after this sale. Check the date and reconcile those movements first.' }
+  }
   if (error.code === 'reserved_draft') {
     return { reserved: true, error: 'This activity belongs to a reconciliation. Review it there as part of the full set.' }
   }

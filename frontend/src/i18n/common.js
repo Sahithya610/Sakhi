@@ -1,5 +1,8 @@
 // English source text maps to Telugu and Hindi, in that order.
 export default {
+  "Not recorded. There is not enough stock for this quantity. Check the quantity or confirm any missing opening stock or production in another tab. Then return here to review and confirm.": ["నమోదు కాలేదు. ఈ పరిమాణానికి సరిపడా నిల్వ లేదు. పరిమాణం సరిచూడండి లేదా మరో ట్యాబ్‌లో నమోదు చేయని ప్రారంభ నిల్వ లేదా ఉత్పత్తిని నిర్ధారించండి. తర్వాత ఇక్కడికి వచ్చి సరిచూసి నిర్ధారించండి.","दर्ज नहीं हुआ। इस मात्रा के लिए पर्याप्त स्टॉक नहीं है। मात्रा जाँचें या दूसरे टैब में छूटे हुए शुरुआती स्टॉक या उत्पादन की पुष्टि करें। फिर यहाँ लौटकर जाँचें और पुष्टि करें।"],
+  "Open Sakhi in a new tab": ["కొత్త ట్యాబ్‌లో సఖిని తెరవండి","सखी को नए टैब में खोलें"],
+  "Registering a product starts its stock at zero. If you already have stock, record and confirm your opening quantity in Understand before your first sale.": ["ఉత్పత్తిని నమోదు చేసినప్పుడు నిల్వ సున్నాతో మొదలవుతుంది. ఇప్పటికే నిల్వ ఉంటే మొదటి అమ్మకానికి ముందు అర్థం చేసుకుందాం విభాగంలో ప్రారంభ నిల్వను నమోదు చేసి నిర్ధారించండి.","उत्पाद जोड़ने पर स्टॉक शून्य से शुरू होता है। अगर आपके पास पहले से स्टॉक है तो पहली बिक्री से पहले समझें में शुरुआती मात्रा दर्ज करें और पुष्टि करें।"],
   "Recorded spending exceeds available cash. Check your opening cash and recent entries.": ["నమోదు చేసిన ఖర్చులు అందుబాటులో ఉన్న డబ్బు కంటే ఎక్కువగా ఉన్నాయి. మొదట ఉన్న డబ్బును, ఇటీవల నమోదు చేసిన లెక్కలను చూడండి.","दर्ज खर्च उपलब्ध नकदी से ज़्यादा है। शुरुआत की नकदी और हाल की एंट्री जाँचें।"],
   "Save business record as PDF": ["వ్యాపార లెక్కలను PDFగా సేవ్ చేయండి","कारोबार का रिकॉर्ड PDF में सेव करें"],
   "Preparing your PDF…": ["మీ PDF సిద్ధమవుతోంది…","आपकी PDF तैयार हो रही है…"],

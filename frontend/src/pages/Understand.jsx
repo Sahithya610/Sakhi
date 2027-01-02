@@ -95,6 +95,9 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
   const stopSpeech = speech.stop
   useLayoutEffect(() => () => stopSpeech(), [stopSpeech, narration, selectedReview])
   const unfinished = last?.batch?.drafts.some(item => item.status === 'pending')
+  const target = selectedDraft(last)
+  const replying = target?.status === 'pending' && !review?.reserved && !correction?.partial &&
+    !last.batch.clarifications.some(item => item.draft_id === target.id && item.action === 'cancel_and_replace')
   const finished = last?.batch?.drafts.length > 0 && !unfinished
   const needsProducts = last?.batch?.drafts.some(item => item.fields?.product_id ||
     item.missing_fields?.includes('product_id')) ||
@@ -107,9 +110,14 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
   const typing = pending || (last && !reducedMotion && revealed !== last &&
     !(multiple && revealed?.batch === last.batch))
   const [wait, setWait] = useState(0)
-  useLayoutEffect(() => () => session.dispose(), [session])
+  useLayoutEffect(() => {
+    if (entry !== 'voice') session.resume()
+    return () => session.dispose()
+  }, [entry, session])
   const active = messages.length > 0
   const [draft, setDraft] = useState('')
+  const draftLength = [...draft].length
+  const tooLong = draftLength > 4000
   const transcript = transcriptState(messages)
   const canEdit = transcript?.editable && !review?.reserved && !correction?.refresh &&
     (!unfinished || reviewPolicy(last.batch, selectedDraft(last), correction).reject)
@@ -217,7 +225,13 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
   }
 
   function submitMessage(text, language, spoken = false) {
-    if (typing || cooling || locked || !text.trim() || blocksReplacement(messages, text)) return false
+    if (typing || cooling || locked || !text.trim()) return false
+    if (replying) {
+      if (!session.followUp(text)) return false
+      setDraft('')
+      return true
+    }
+    if (blocksReplacement(messages, text)) return false
     if (unfinished && !window.confirm(t('This will start a new activity. Send it?'))) return false
     const acceptRisk = phase === 'submission-uncertain' &&
       window.confirm(t('The last message may already be saved. Send this as a new message anyway?'))
@@ -291,9 +305,14 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
                   busy={locked} cooling={cooling || review?.reserved} />
               )}
               {!multiple && last.question && !review?.reserved && (
-                <Clarification catalog={catalog} key={last.id} question={last.question} answer={session.answer}
+                <Clarification catalog={catalog} key={last.id} question={last.question} answer={session.answer} followUp={session.followUp}
                   correction={correction} busy={locked} cooling={cooling} />
               )}
+              {!last.question && correction && <div role="alert">
+                {t(correction.error)}
+                {correction.refresh && <button disabled={locked || cooling}
+                  onClick={() => session.answer(target.id, null, null, null, true)}>{t('Check again')}</button>}
+              </div>}
               {selectedReview && <MessageBubble id={last.id} role="assistant" text={narration} speech={speech} />}
               {reviewing && <DraftReview messages={messages} catalog={catalog} session={session}
                 phase={phase} review={review} correction={correction} busy={applying || cooling} />}
@@ -333,7 +352,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
               answerTranscript: (question, text) => session.answerTranscript(question, text, catalog.products),
               blocked: pausesVoice(last, locked || cooling || Boolean(correction || review?.reserved)) }}
             playback={speech.playback.status} stopPlayback={speech.stop} processing={typing || locked || cooling}
-            available={4000 - (draft ? draft.length + 1 : 0)}
+            available={4000 - (draft ? draftLength + 1 : 0)}
             submitLabel={t(draft ? 'Add to typed message' : 'Send reviewed message')}
             onUse={(text, language) => {
               if (!draft) return submitMessage(text, language, true)
@@ -349,6 +368,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
             autoFocus={entry === 'text'}
             aria-label={t("Message to SAKHI")}
             aria-describedby="draft-status"
+            aria-invalid={tooLong}
             placeholder={t(active ? 'Tell me in your own words...' : "Tell me what's on your mind...")}
             value={draft}
             onChange={event => setDraft(event.target.value)}
@@ -365,7 +385,7 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
           </button>
           <button
             type="submit"
-            disabled={typing || locked || cooling || !draft.trim() || blocksReplacement(messages, draft)}
+            disabled={typing || locked || cooling || tooLong || !draft.trim() || (replying ? correction?.refresh : blocksReplacement(messages, draft))}
             aria-label={t("Send message")}
             className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-full bg-action text-white enabled:hover:bg-action-hover disabled:cursor-not-allowed disabled:bg-accent disabled:text-action"
           >
@@ -376,7 +396,9 @@ export default function Understand({ entry, locale, onHome, business, onOrder })
           {canEdit && !unfinished && (
             <span className="block">{t('Sending a correction creates a new message. It won’t change the original.')}</span>
           )}
-          {cooling ? t('Please wait {seconds} seconds before trying again.', { seconds: wait })
+          {tooLong ? t('Shorten your message to 4,000 characters or fewer.')
+            : cooling ? t('Please wait {seconds} seconds before trying again.', { seconds: wait })
+            : replying ? t('Reply with details or a correction for this activity.')
             : t(correctionHint ?? (unfinished ? 'A new message won’t change these details.'
               : active ? 'Messages can be saved. Transactions need your approval.' : "We'll review everything together before saving."))}
         </p>

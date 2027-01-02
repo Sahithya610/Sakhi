@@ -531,11 +531,15 @@ Handle Hindi, Kannada, Latin transliteration, Hindi-English and Kannada-English 
 
 When the founder explicitly names a product or unit in original_text, populate product_name and unit with the explicit mention for every applicable activity (sale, production, opening_inventory, gift, damage, stock_observation, and order proposals). Preserve the exact product/unit wording from the utterance, including plural or regional-language forms. Return null only when a field was not stated or cannot be grounded. Registered product/unit context can help interpret a mention, but never select a product just because it is the only one listed, never invent a product, and never convert or assume a unit. Do not emit UUIDs.
 
-For a correction, put only facts explicitly stated in the current original_text into structured fields. For example, "Actually 12 bottles, not jars" means quantity=12 and unit="bottles"; do not copy pending quantity, amount, date, payment, or product as newly stated facts. Keep the operation non-executing and retain the correction wording in reference. A pending order mentioned with "recheck", "reassess", or equivalent means order_reassessment, not a new order_check; do not reuse the pending quantity or invent an order ID unless the current utterance itself states a supported reference.
+Outside answer mode, for a correction, put only facts explicitly stated in the current original_text into structured fields. For example, "Actually 12 bottles, not jars" means quantity=12 and unit="bottles"; do not copy pending quantity, amount, date, payment, or product as newly stated facts. Keep the operation non-executing and retain the correction wording in reference. A pending order mentioned with "recheck", "reassess", or equivalent means order_reassessment, not a new order_check; do not reuse the pending quantity or invent an order ID unless the current utterance itself states a supported reference.
 
 For every activity, copy evidence verbatim as one contiguous substring from original_text. Never summarize, translate, paraphrase, correct spelling, normalize punctuation, change currency symbols, or replace number words with digits inside evidence. Do not combine separate source spans into a fabricated quotation. For multiple activities, use the source span that supports each individual activity. date_reference must be the exact founder wording (including today, yesterday, day before yesterday, ఈరోజు, నేడు, నిన్న, or మొన్న); never resolve it. apparently_current is true only for an explicit currentness cue such as "right now", "currently", "just made", or an equivalent phrase, and only when date_reference is omitted. Words like "today" and "yesterday" belong in date_reference and do not set apparently_current. For read-only cash, balance, and inventory queries, do not invent a transaction date or date_reference. Do not invent dates. OrderProposal has no deadline field: retain the deadline in evidence and do not put it into a different field.
 
-When pending facts are present, use them only to interpret a follow-up. A reply such as "Cash." must not create another sale. Represent supported corrections and cancellation requests only as non-executing operation proposals. The backend correction proposal cannot represent a payment field; preserve payment-only correction wording in reference and do not claim it has been applied. If the follow-up is actually a confirmation, do not invent a confirmation intent; the backend review route owns confirmation. Preserve English, Telugu, Romanized Telugu, and Telugu-English code-mixing. Do not add unresolved notes for ordinary missing fields; those remain null/omitted for backend clarification."""
+When pending_draft_facts.answer_intent is stock_observation, interpret ONLY the founder's total on hand immediately BEFORE this pending sale. This is a non-executing stock_observation proposal. "Yes, I had 20 sarees" means quantity 20. Use the explicit total from the reply, never the sale quantity, shortfall, or a computed amount. Do not infer a product or unit when omitted. For bare assent, refusal, uncertain counts, additional amounts, counts after sale, production, orders, purchases or unrelated requests return unsupported. Never treat a stock count as a sale edit. Apply this in every supported language.
+
+Otherwise when pending_draft_facts.answer_intent is present this is an answer to an existing draft. Use exactly one row with that intent as a non-executing patch, including for corrections. Return ONLY facts explicitly supplied in this reply, never repeat earlier facts or infer a date. Use missing_fields to interpret short answers. For a sale, the question order is product_id, quantity, amount (total selling price), event_type (cash or credit), occurred_at. A bare number answers the first missing field in that order if it is numeric. Explicit cues override the question. For sale, "2500 rupees, cash" supplies stated_total="2500" and payment="cash", and "Actually, it was 6 sarees" supplies quantity="6" and product_name="sarees". A product count like "5 sarees" names the product, with no separate unit required. Apply these rules in all supported languages and mixtures. Return unsupported for new activities, confirmation, cancellation, ambiguous replies or unrelated text in answer mode.
+
+Otherwise, when pending facts are present, use them only to interpret a follow-up. A reply such as "Cash." must not create another sale. Represent supported corrections and cancellation requests only as non-executing operation proposals. The backend correction proposal cannot represent a payment field; preserve payment-only correction wording in reference and do not claim it has been applied. If the follow-up is actually a confirmation, do not invent a confirmation intent; the backend review route owns confirmation. Preserve English, Telugu, Romanized Telugu, and Telugu-English code-mixing. Do not add unresolved notes for ordinary missing fields; those remain null/omitted for backend clarification."""
 
 _LEGACY_RESPONSE_INTRO = (
     "Return the supplied provider response schema. Set disposition=activity_batch and put the exact backend ActivityBatch payload in batch only when the utterance can be represented by supported activities. Set disposition=unsupported or ambiguous and batch=null when it cannot be represented safely. Never force an unsupported or ambiguous utterance into an unrelated valid activity."
@@ -569,6 +573,10 @@ def _pending_facts(pending: Any) -> dict[str, Any] | None:
         elif not isinstance(value, (str, int, float, bool)):
             value = str(value)
         result[field] = value
+    if getattr(pending, "answer_intent", None):
+        result.update(answer_intent=pending.answer_intent, missing_fields=list(pending.missing_fields),
+                      occurred_at=str(pending.occurred_at) if pending.occurred_at else None,
+                      unit=pending.unit)
     return result
 
 
@@ -1285,6 +1293,7 @@ _ENGLISH_ONES = {
 _ENGLISH_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
                  "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
 _TELUGU_NUMBER_PHRASES = {
+    "ఇరవై": 20, "iravai": 20, "iravayi": 20, "పదిహేను": 15, "padi": 10,
     "సున్నా": 0, "ఒకటి": 1, "ఒక": 1, "రెండు": 2, "మూడు": 3, "నాలుగు": 4,
     "ఐదు": 5, "ఆరు": 6, "ఏడు": 7, "ఎనిమిది": 8, "తొమ్మిది": 9, "పది": 10,
     "ఐదు వందల": 500, "ఐదు వందలు": 500, "రెండు వందల": 200, "మూడు వందల": 300,
@@ -1326,6 +1335,31 @@ def _english_number_words(value: str) -> int | None:
         return thousands * 1000
     tail = under_thousand(rest[1:] if rest[0] == "and" else rest)
     return thousands * 1000 + tail if tail is not None else None
+
+
+def stated_count(source: str, quantity: Decimal, language: str) -> bool:
+    """Require a single grounded stock count independent of the pending sale."""
+    numbers = re.findall(r"[-+−]?\d+(?:\.\d+)?", source)
+    if numbers:
+        return len(numbers) == 1 and numbers[0][0].isdigit() and Decimal(numbers[0]) == quantity
+    words = re.sub(r"[,.;!?।]", " ", source.casefold()).split()
+    found = []
+    i = 0
+    while i < len(words):
+        for stop in range(min(i + 6, len(words)), i, -1):
+            phrase = " ".join(words[i:stop])
+            number = regional_number(phrase, language)
+            if number is None:
+                number = _TELUGU_NUMBER_PHRASES.get(phrase)
+            if number is None and re.fullmatch(r"[a-z]+(?:[ -][a-z]+)*", phrase):
+                number = _english_number_words(phrase)
+            if number is not None:
+                found.append(number)
+                i = stop
+                break
+        else:
+            i += 1
+    return found == [quantity]
 
 
 def _normalize_flat_number_words(activity: FlatProviderActivity, language: str) -> FlatProviderActivity:

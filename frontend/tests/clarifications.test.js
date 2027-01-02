@@ -27,7 +27,7 @@ async function start(t, initial, ...responses) {
   const calls = []
   const queue = [{ id: 'source' }, initial, ...responses]
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    calls.push([options.method, new URL(url).pathname, JSON.parse(options.body)])
+    calls.push([options.method, new URL(url).pathname, options.body == null ? undefined : JSON.parse(options.body)])
     const result = await queue.shift()
     if (result instanceof Error) throw result
     return result instanceof Response ? result : Response.json(result)
@@ -305,4 +305,69 @@ test('spoken partial payment cannot be replaced by a full settlement or trigger 
   assert.ok(state().correction.partial)
   assert.equal(session.answerTranscript(question, 'नकद'), false)
   assert.equal(calls.length, 2)
+})
+
+test('contextual price, payment and correction use the selected draft and its current revision', async t => {
+  const initial = batch(['event_type', 'amount', 'occurred_at'],
+    { event_type: null, product_id: 'saree', quantity: '5.000' })
+  initial.drafts[1].corrections = []
+  Object.assign(initial.clarifications[0], { action: 'review_payment', resolved_product_name: 'Sarees' })
+  const dated = batch(['occurred_at'], { event_type: 'cash_sale', product_id: 'saree', quantity: '5', amount: '2500.00' })
+  dated.drafts[1].corrections = [{ amount: '2500.00', event_type: 'cash_sale' }]
+  const done = batch([], { ...dated.drafts[1].fields, occurred_at: '2026-12-26' })
+  done.drafts[1].corrections = [...dated.drafts[1].corrections, { occurred_at: '2026-12-26' }]
+  const changed = structuredClone(done)
+  changed.drafts[1].fields.quantity = '6'
+  changed.drafts[1].corrections.push({ quantity: '6' })
+  const { session, calls, last } = await start(t, initial, dated, done, changed)
+  const q = last().question
+  assert.equal(q.field, 'amount')
+  assert.equal(questionText(q, 'en-IN'), 'Got it, 5 Sarees. What was the total selling price?')
+  for (const locale of ['te-IN', 'hi-IN', 'kn-IN']) {
+    assert.match(questionText(q, locale), /5 Sarees/)
+    assert.doesNotMatch(questionText(q, locale), /selling price|[{]/)
+  }
+  assert.equal(session.answerTranscript(q, '2500 rupees, cash'), true)
+  assert.equal(session.followUp('duplicate'), false)
+  await settle()
+  assert.equal(last().question.field, 'occurred_at')
+  assert.equal(session.followUp('yesterday'), true)
+  await settle()
+  assert.equal(last().question, null)
+  assert.equal(session.followUp('Actually, it was 6 sarees.'), true)
+  await settle()
+  assert.equal(last().batch.drafts[1].fields.quantity, '6')
+  assert.deepEqual(calls.slice(2), ['2500 rupees, cash', 'yesterday', 'Actually, it was 6 sarees.']
+    .map((answer, revision) => ['POST', '/api/v1/utterances/source/understand',
+      { pending_draft_id: 'second', answer, revision }]))
+})
+
+test('reopening a pending conversation fetches the authorized review without replaying a write', async t => {
+  const id = 'c3988e95-61ca-4f17-967a-fe056108c81e'
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'history')
+  const history = { state: { existing: 'keep' }, replaceState(data) { this.state = data } }
+  Object.defineProperty(globalThis, 'history', { configurable: true, value: history })
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'history', previous)
+    else delete globalThis.history
+  })
+  const response = batch(['amount'])
+  response.drafts = [{ ...response.drafts[1], id, utterance_id: 'source', corrections: [] }]
+  response.clarifications[0].draft_id = id
+  const { calls } = await start(t, response, response.drafts[0], response,
+    { ...response.drafts[0], status: 'confirmed' })
+  assert.deepEqual(history.state, { existing: 'keep', sakhiPending: id })
+  let current
+  const session = createConversation(next => { current = next })
+  await session.resume()
+  assert.equal(current.messages.at(-1).question.draft.id, id)
+  assert.deepEqual(calls.slice(2), [
+    ['GET', '/api/v1/drafts/' + id, undefined],
+    ['POST', '/api/v1/utterances/source/understand', {}],
+  ])
+  const after = createConversation(next => { current = next })
+  await after.resume()
+  assert.equal(current.phase, 'idle')
+  assert.deepEqual(history.state, { existing: 'keep' })
+  assert.equal(calls.length, 5)
 })

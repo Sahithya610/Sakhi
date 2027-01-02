@@ -119,7 +119,7 @@ export default function TransactionReviewCard({ draft, products, onUpdate, onCon
           <div className="flex flex-wrap gap-3">
             {policy.confirm && <Button onClick={onConfirm} disabled={disabled}>
               <span className="inline-flex min-w-30 items-center justify-center gap-1">
-                {confirming ? <><LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />{t("Confirming...")}</> : t(retry ? 'Retry confirmation' : 'Confirm & record')}
+                {confirming ? <><LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />{t("Confirming...")}</> : t(policy.inventory ? 'Confirm stock and sale' : retry ? 'Retry confirmation' : 'Confirm & record')}
               </span>
             </Button>}
             <Button variant="secondary" disabled={disabled} onClick={() => changeMode(true)}>

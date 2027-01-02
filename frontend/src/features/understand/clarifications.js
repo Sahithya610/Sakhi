@@ -63,6 +63,11 @@ export function nextQuestion(batch, draftId) {
     const sale = batch.original_sales[draft.id]
     const missing = draft.missing_fields ?? []
     const conflicts = draft.contradictions ?? []
+    const inventory = batch.inventory?.[draft.id]
+    if (inventory && !inventory.review_id && !help && !missing.length && !conflicts.length) {
+      return { draft, inventory, field: 'stock_count',
+        text: 'I have {recorded} {unit} of {product} recorded. Did you have unrecorded stock? How many were there in total just before this sale?' }
+    }
     if (!help && !missing.length && !conflicts.length && !isPartial(draft, sale) && !separateWorkflow(draft)) continue
 
     const type = draft.fields.event_type
@@ -85,8 +90,13 @@ export function nextQuestion(batch, draftId) {
     if (missing.includes('event_type') && (!payment || conflicts.length || type)) {
       return question('I can’t safely determine the activity type. It’s still unresolved.')
     }
-    const field = Object.keys(prompts).find(key => missing.includes(key))
+    const order = sale
+      ? ['product_id', 'quantity', 'amount', 'event_type', 'occurred_at'] : Object.keys(prompts)
+    const field = order.find(key => missing.includes(key))
     if (!field) return question('This activity still needs clarification before review.')
+    if (sale && field === 'amount' && help?.resolved_product_name && draft.fields.quantity) {
+      return question('Got it, {quantity} {product}. What was the total selling price?', field)
+    }
     return question(prompts[field], field)
   }
   if (draftId || batch.status !== 'clarification_required') return null

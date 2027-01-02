@@ -3,8 +3,9 @@ import { activityDates, validAnswer } from './clarifications.js'
 export function canAnswerQuestion(message) {
   const { question, batch, selectedId } = message ?? {}
   const draft = question?.draft
-  return Boolean(batch?.status === 'clarification_required' && draft?.id &&
-    draft.status === 'pending' && draft.missing_fields?.includes(question.field) &&
+  return Boolean(draft?.id && draft.status === 'pending' &&
+    ((batch?.status === 'clarification_required' && draft.missing_fields?.includes(question.field)) ||
+      (question.field === 'stock_count' && batch?.inventory?.[draft.id] === question.inventory)) &&
     !draft.contradictions?.length && batch.drafts.includes(draft) &&
     (batch.drafts.length === 1 || selectedId === draft.id))
 }
@@ -93,6 +94,12 @@ function decimal(text) {
   const unit = words.length === 1 ? 0 : small.indexOf(words[1])
   if (ten < 0 || words.length > 2 || (words.length === 2 && (unit < 1 || unit > 9))) return null
   return String(hundreds + (ten + 2) * 10 + unit)
+}
+
+// A bare assent or a choice between alternatives must never modify a draft.
+export function contextualSpeech(transcript) {
+  const text = normalize(transcript).replace(/[.!।]$/, '').trim()
+  return Boolean(text) && !/^(yes|ok|okay|confirm|हाँ|हां|जी|ಹೌದು|ಸರಿ|అవును)$| (or|या|ಅಥವಾ|లేదా) /u.test(text)
 }
 
 export function spokenValue(question, transcript, products) {

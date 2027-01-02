@@ -43,7 +43,7 @@ def test_localized_adapter_review(locale, unit, today, ambiguous, ask, payment):
         result, origins = prepare_batch(activities, SOURCE, [PRODUCT], "UTC")
         fields = result.drafts[0].fields
         assert fields.quantity == 2
-        assert fields.amount == (Decimal("2469135.78") if settlement == "credit" else None)
+        assert fields.amount == (Decimal("2469135.78") if settlement in ("credit", "unknown") else None)
         assert origins[0]["activity"]["evidence"] == row["evidence"]
         draft = DraftResponse(id=uuid4(), created_at=STAMP, business_id=snapshot.business_id,
                               utterance_id=SOURCE.id, status="pending", fields=fields,
@@ -62,7 +62,7 @@ def test_localized_adapter_review(locale, unit, today, ambiguous, ask, payment):
 
 
 @pytest.mark.parametrize("extra", ["owner_id", "activities", "language", "timezone", "original_text"])
-def test_only_pending_reference_is_accepted(extra):
+def test_untrusted_context_rejected(extra):
     with pytest.raises(ValidationError):
         UnderstandRequest.model_validate({extra: "private"})
 
@@ -235,3 +235,34 @@ def test_unauthenticated_request_does_not_invoke_app_scoped_provider():
 
 def request_for_app(app):
     return Request({"type": "http", "app": app, "headers": []})
+
+
+@pytest.mark.parametrize("locale,text,word,item", [
+    ("en-IN", "Yes, I had ten sarees", "ten", "sarees"),
+    ("te-IN", "నా దగ్గర పది చీరలు ఉన్నాయి", "పది", "చీరలు"),
+    ("te-IN", "padi sarees unde", "padi", "sarees"),
+    ("hi-IN", "मेरे पास दस साड़ियाँ थीं", "दस", "साड़ियाँ"),
+    ("hi-IN", "mere paas das sarees thi", "das", "sarees"),
+    ("kn-IN", "ಹತ್ತು ಸೀರೆಗಳು ಇದ್ದವು", "ಹತ್ತು", "ಸೀರೆಗಳು"),
+    ("kn-IN", "hattu sarees idvu", "hattu", "sarees"),
+])
+def test_stock_counts_multilingual(locale, text, word, item):
+    from dataclasses import replace
+    from decimal import Decimal
+    from types import SimpleNamespace
+    from app.services.conversation import PendingInfo, count_answer
+    from app.services.sale_stock import StockReview
+    from tests.test_conversation_postgres import flat_provider_for_activity
+
+    product = SimpleNamespace(name="Saree", unit="pieces", is_active=True, id=uuid4())
+    pending = PendingInfo("cash_sale", Decimal(5), Decimal(2500), STAMP.date(), product.name,
+                          "stock_observation", ("quantity",), product.unit)
+    context = replace(CONTEXT, preferred_language=locale, original_text=text,
+                      products=(ProductInfo(product.name, product.unit),), pending=pending)
+    provider, models = flat_provider_for_activity(text, intent="stock_observation", product_name=item,
+                                                quantity=word)
+    extracted = asyncio.run(extract(provider, context))
+    assert "stock_observation" in models.calls[0]["contents"]
+    check = StockReview(version=1, recorded=2, kind="stock_adjustment", product="Saree", unit="pieces")
+    assert count_answer(extracted, context, product, check) == 10
+    assert pending.quantity == 5 and pending.amount == 2500

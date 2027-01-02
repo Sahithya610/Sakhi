@@ -1,9 +1,9 @@
-import { createUtterance, getSummary, patchDraft, understandUtterance } from '../../services/understand.js'
+import { createUtterance, getDraft, getSummary, patchDraft, understandUtterance } from '../../services/understand.js'
 import { reviewPolicy, sameFields, selectedDraft, validateChanges } from './review.js'
 import { performReview, reviewFailure } from './reviewActions.js'
 import { nextQuestion, partialNotice, validAnswer } from './clarifications.js'
 import { activityStatus } from './activities.js'
-import { canAnswerQuestion, spokenValue } from './spokenAnswer.js'
+import { canAnswerQuestion, contextualSpeech, spokenValue } from './spokenAnswer.js'
 import { blocksReplacement } from './transcript.js'
 
 const replies = {
@@ -46,7 +46,9 @@ function failure(error, saved) {
   const messages = {
     404: 'I couldn’t find the information needed for this message.',
     409: 'Something changed while I was checking. Please refresh before continuing.',
-    422: 'I couldn’t use that input. Please check your message.',
+    422: error.code === 'unsupported_utterance'
+      ? 'Please describe one activity at a time. For a sale, include the product, quantity, total and how the customer paid.'
+      : 'I couldn’t use that input. Please check your message.',
     429: 'There have been too many requests. Please wait before trying again.',
     502: 'I couldn’t read the result for your message. Please try again.',
     503: "I'm having a little trouble understanding your message right now. Your message is safe, and we can try again.",
@@ -72,7 +74,26 @@ export function createConversation(publish, { reconciliation = false, business }
   let retrySequence = 0
   const savedAnswers = new Map()
 
+  // Keep only a pointer in this browser history entry. The server authorizes
+  // every read. Never cache messages, financial fields, sessions or audio.
+  function remember(id) {
+    if (reconciliation || !globalThis.history) return
+    try {
+      const data = { ...history.state }
+      if (id) data.sakhiPending = id
+      else delete data.sakhiPending
+      history.replaceState(data, '')
+    } catch { /* Private browsing may disable history updates. */ }
+  }
+
   function update(next) {
+    const last = next.messages.at(-1)
+    if (last?.batch) {
+      const selected = selectedDraft(last)
+      const pending = selected?.status === 'pending' ? selected :
+        last.batch.drafts.find(item => item.status === 'pending')
+      remember(pending?.id)
+    }
     state = next
     publish(next)
   }
@@ -81,7 +102,35 @@ export function createConversation(publish, { reconciliation = false, business }
     current?.abort()
     current = undefined
     savedAnswers.clear()
+    remember(null)
     update(idle)
+  }
+
+  async function resume() {
+    if (current || reconciliation || state.messages.length) return
+    const id = globalThis.history?.state?.sakhiPending
+    if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) return
+    current = new AbortController()
+    const { signal } = current
+    update({ phase: 'understanding', messages: [] })
+    try {
+      const draft = await getDraft(id, { signal })
+      if (signal.aborted) return
+      if (draft?.id !== id || draft.status !== 'pending' || !draft.utterance_id) return reset()
+      // An existing draft guarantees the server returns the stored extraction.
+      const batch = await understandUtterance(draft.utterance_id, { signal })
+      if (signal.aborted) return
+      if (!batch.drafts.some(item => item.id === id && item.status === 'pending')) return reset()
+      const reply = responseMessage(batch, draft.utterance_id, id)
+      update({ phase: 'received', messages: [{ id: 0, role: 'assistant', ...reply }] })
+    } catch (error) {
+      if (signal.aborted) return
+      if ([401, 403, 404].includes(error.status)) return reset()
+      const { phase, ...feedback } = failure(error, true)
+      update({ phase, messages: [{ ...feedback, id: 0, role: 'assistant', failed: true, resume: true }] })
+    } finally {
+      if (!signal.aborted) current = undefined
+    }
   }
 
   // Selection is local. Keep the order supplied by the server, even when
@@ -141,16 +190,43 @@ export function createConversation(publish, { reconciliation = false, business }
       !(state.correction?.retryAt > Date.now())
   }
 
-  async function answer(draftId, field, value, label, refresh = false) {
+  function followUp(text) {
+    const last = state.messages.at(-1)
+    const draft = selectedDraft(last)
+    if (!ready() || !text.trim() || draft?.status !== 'pending' || !Array.isArray(draft.corrections) ||
+        state.review?.reserved || state.correction?.refresh || state.correction?.partial) return false
+    const policy = reviewPolicy(last.batch, draft, state.correction)
+    if (policy.separate || policy.replace) return false
+    if (last.question?.field === 'stock_count') {
+      const reply = text.trim().toLowerCase().replace(/[.!।]$/u, '')
+      const yes = ['yes', 'అవును', 'avunu', 'हाँ', 'हां', 'haan', 'ಹೌದು', 'howdu', 'houdu'].includes(reply)
+      const no = ['no', 'లేదు', 'లేదు అండి', 'ledu', 'नहीं', 'नही', 'nahi', 'nahin', 'ಇಲ್ಲ', 'illa'].includes(reply)
+      if (yes || no) {
+        const prompt = yes ? 'How many were there in total just before the sale?'
+          : 'I’ll leave the stock unchanged. Edit the sale quantity or leave this sale out of your records.'
+        const id = state.messages.length
+        update({ ...state, phase: 'received', correction: undefined, messages: [...state.messages,
+          { id, role: 'user', draftId: draft.id, text },
+          { ...last, id: id + 1, text: prompt, question: { ...last.question, text: prompt, answered: true } },
+        ] })
+        return true
+      }
+    }
+    answer(draft.id, last.question?.field, null, text, false, true)
+    return true
+  }
+
+  async function answer(draftId, field, value, label, refresh = false, natural = false) {
     const { messages, correction } = state
     const { question, utteranceId, batch: previous, selectedId } = messages.at(-1) ?? {}
-    if (!ready() || !field || question?.field !== field || question.draft.id !== draftId) return
+    if (!ready() || selectedDraft(messages.at(-1))?.id !== draftId) return
+    if (!natural && !refresh && (!field || question?.field !== field || question.draft.id !== draftId)) return
     if (Boolean(correction?.refresh) !== refresh) return
     if (field === 'event_type' && value === 'partial') {
       report(draftId, { partial: true, error: partialNotice })
       return
     }
-    if (correction?.partial || state.review?.reserved || (!refresh && !validAnswer(field, value))) return
+    if (correction?.partial || state.review?.reserved || (!refresh && !natural && !validAnswer(field, value))) return
 
     current = new AbortController()
     const { signal } = current
@@ -158,7 +234,7 @@ export function createConversation(publish, { reconciliation = false, business }
     const changes = { [field]: value }
     update({ ...state, phase: 'applying', correction: undefined })
     try {
-      if (!refresh) {
+      if (!refresh && !natural) {
         updated = await patchDraft(draftId, changes, { signal })
         if (signal.aborted) return
         if (updated?.id !== draftId || updated.status !== 'pending' || !updated.fields) {
@@ -168,7 +244,22 @@ export function createConversation(publish, { reconciliation = false, business }
       }
       // Existing stored drafts make this a fresh review of the same batch.
       // PATCH alone cannot tell us the batch status or updated review actions.
-      const batch = await understandUtterance(utteranceId, { signal })
+      const inventory = previous.inventory?.[draftId]
+      const options = natural ? { pendingDraftId: draftId, answer: label,
+        revision: selectedDraft(messages.at(-1)).corrections.length,
+        stock: inventory ? { version: inventory.version, review_id: inventory.review_id } : undefined } : {}
+      const batch = await understandUtterance(utteranceId, { signal, ...options })
+      if (natural) {
+        updated = batch.drafts.find(item => item.id === draftId)
+        const proposal = batch.inventory?.[draftId]?.review_id
+        const valid = inventory
+          ? proposal && proposal !== inventory.review_id && sameFields(updated?.fields, selectedDraft(messages.at(-1)).fields)
+          : updated?.corrections?.length === options.revision + 1
+        if (updated?.status !== 'pending' || !valid) {
+          updated = undefined
+          throw new Error('Invalid answer response')
+        }
+      }
       if (signal.aborted) return
       if (previous.drafts.some(draft => !batch.drafts.some(item => item.id === draft.id))) {
         throw new Error('Incomplete review')
@@ -202,7 +293,9 @@ export function createConversation(publish, { reconciliation = false, business }
         422: 'That answer wasn’t accepted. Please check it and try again.',
         429: 'Please wait before trying again.',
       }
-      const message = updated ? 'Your answer was saved. I couldn’t refresh the review.'
+      const message = natural && previous.inventory?.[draftId] && error.status === 422
+        ? 'Please give the total before the sale, including recorded stock. If the sale quantity is wrong, edit it.'
+        : updated ? 'Your answer was saved. I couldn’t refresh the review.'
         : feedback[error.status] ?? 'I couldn’t check your change. Please check again.'
       report(draftId, {
         error: message, refresh: check, updated, label, value: value ?? correction?.value,
@@ -234,7 +327,9 @@ export function createConversation(publish, { reconciliation = false, business }
     const action = { kind }
     if (kind === 'confirm' && policy.confirm) {
       const previous = review?.intent
-      action.intent = previous && sameFields(previous.fields, draft.fields) ? previous : {
+      const stockReviewId = policy.inventory?.review_id
+      action.intent = previous && previous.stockReviewId === stockReviewId && sameFields(previous.fields, draft.fields) ? previous : {
+        stockReviewId,
         key: crypto.randomUUID(), fields: Object.freeze({ ...draft.fields }),
       }
     } else if (kind === 'edit' && policy.edit) {
@@ -288,6 +383,7 @@ export function createConversation(publish, { reconciliation = false, business }
 
   return {
     reviewDraft,
+    resume,
     async retrySummary() {
       if (current || !state.summaryError) return
       current = new AbortController()
@@ -308,13 +404,14 @@ export function createConversation(publish, { reconciliation = false, business }
       ] })
     },
     answer,
+    followUp,
     answerTranscript(question, text, products) {
       const last = state.messages.at(-1)
       // Check the exact question instance, even if the same field was reopened.
       if (!ready() || last?.question !== question || !canAnswerQuestion(last) ||
           state.correction || state.review?.reserved) return false
       const value = spokenValue(question, text, products)
-      if (value === null) return false
+      if (value === null) return (question.field === 'stock_count' || contextualSpeech(text)) && followUp(text)
       answer(question.draft.id, question.field, value, text)
       return true
     },
@@ -323,7 +420,7 @@ export function createConversation(publish, { reconciliation = false, business }
       savedAnswers.set(id, { field, value })
     },
     submit(text, language, acceptRisk = false, spoken = false) {
-      if (!ready() || !text.trim() || blocksReplacement(state.messages, text) ||
+      if (!ready() || !text.trim() || [...text].length > 4000 || blocksReplacement(state.messages, text) ||
           (state.phase === 'submission-uncertain' && !acceptRisk)) return false
       const user = { id: state.messages.length, role: 'user', text, ...(spoken && { spoken }) }
       savedAnswers.clear()
@@ -332,11 +429,16 @@ export function createConversation(publish, { reconciliation = false, business }
     },
     retry() {
       const last = state.messages.at(-1)
+      if (ready() && last?.retryable && last.resume) {
+        update(idle)
+        return resume()
+      }
       if (ready() && last?.retryable) run(state.messages.slice(0, -1), null, null, last.utteranceId)
     },
     reset,
     dispose() {
       current?.abort()
+      current = undefined
     },
   }
 }

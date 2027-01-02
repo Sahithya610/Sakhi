@@ -22,6 +22,7 @@ export function activityStatus(batch, draft, correction) {
   const help = batch.clarifications.find(item => item.draft_id === draft.id)
   if (correction?.partial || correction?.reserved || separateWorkflow(draft) || isPartial(draft, batch.original_sales[draft.id]) ||
       help?.action === 'cancel_and_replace') return 'Requires a separate workflow'
+  if (batch.inventory?.[draft.id] && !batch.inventory[draft.id].review_id) return 'Needs information'
   if (draft.status !== 'pending' || !draft.fields || correction || help ||
       draft.missing_fields?.length || draft.contradictions?.length) return 'Needs information'
   return 'Ready for review'
