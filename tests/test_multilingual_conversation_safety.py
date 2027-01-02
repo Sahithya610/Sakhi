@@ -1,8 +1,8 @@
-from app.genai.confirmation import ConfirmationService
-from app.genai.conversation import ConversationManager, ConversationState
-from app.genai.output_schemas import ExtractionResult, Intent
-from app.genai.tool_registry import AuthenticatedFounder, EventArguments, ToolRegistry
-from app.genai.backend_client import MockBackendClient
+from sakhi_genai.genai.confirmation import ConfirmationService
+from sakhi_genai.genai.conversation import ConversationManager, ConversationState
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent
+from sakhi_genai.genai.tool_registry import AuthenticatedFounder, EventArguments, ToolRegistry
+from sakhi_genai.genai.backend_client import MockBackendClient
 
 def ready_sale(manager, founder="founder", session="session"):
     manager.begin_extraction(founder, session)

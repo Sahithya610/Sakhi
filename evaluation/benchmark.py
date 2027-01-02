@@ -13,13 +13,13 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
-from app.genai.entity_extractor import EntityExtractor
-from app.genai.llm_client import LLMClient
-from app.genai.llm_client import LLMClientError
-from app.genai.config import Settings
-from app.genai.clarification import clarify
-from app.genai.validators import validate_extraction
-from app.genai.output_schemas import ExtractionResult
+from sakhi_genai.genai.entity_extractor import EntityExtractor
+from sakhi_genai.genai.llm_client import LLMClient
+from sakhi_genai.genai.llm_client import LLMClientError
+from sakhi_genai.genai.config import Settings
+from sakhi_genai.genai.clarification import clarify
+from sakhi_genai.genai.validators import validate_extraction
+from sakhi_genai.genai.output_schemas import ExtractionResult
 from evaluation.baseline import PlainLLMBaseline
 from evaluation.metrics import aggregate, score_case
 from evaluation.dataset_integrity import load_and_validate_dataset
@@ -331,11 +331,12 @@ def run_live(dataset_path: Path, report_path: Path, client: LLMClient,
         pending = [(index, case) for index, case in enumerate(cases)
                    if case["id"] not in reusable]
         with ThreadPoolExecutor(max_workers=max_concurrency) as pool:
-            futures = []
-            for index, case in pending:
-                submitted_at = time.perf_counter()
-                futures.append(pool.submit(execute, index, case, submitted_at))
-            for future in as_completed(futures):
+            # In serial mode the next case must see its predecessor's durable
+            # checkpoint. A single worker alone can start the next queued case
+            # while the coordinator is still replacing the report on Windows.
+            futures = (pool.submit(execute, index, case, time.perf_counter()) for index, case in pending)
+            completed = futures if max_concurrency == 1 else as_completed(list(futures))
+            for future in completed:
                 indexed_rows.append(future.result())
                 rows = [row for _, row in sorted(indexed_rows, key=lambda pair: pair[0])]
                 results[name] = {"summary": _summarize_cases(rows),
@@ -363,7 +364,7 @@ def run_live(dataset_path: Path, report_path: Path, client: LLMClient,
         except ValueError:
             pass
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    _write_checkpoint(report_path, report)
     return report
 
 

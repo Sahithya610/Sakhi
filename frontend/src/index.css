@@ -1,4 +1,96 @@
 @import "tailwindcss";
+@import "./styles/animations.css";
+
+/* Allow room for vowel marks and longer words in narrow controls. */
+:is(:lang(te), :lang(hi), :lang(kn)):is(button, label, h1, h2, h3, p, select) {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  letter-spacing: normal;
+}
+
+@media (max-width: 480px) {
+  nav:is(:lang(te), :lang(hi), :lang(kn)) button {
+    min-width: 0;
+    padding-inline: 2px;
+  }
+}
+@source "./features/reconcile";
+@source "./features/decide";
+@source "./pages/Decide.jsx";
+@source "./previews/DecidePreview.jsx";
+@source "./pages/Reconcile.jsx";
+@source "./previews/ReconcilePreview.jsx";
+
+.voice-orb::before {
+  content: "";
+  position: absolute;
+  inset: -15px;
+  border-radius: inherit;
+  border: 7px solid color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+
+.voice-orb[data-mode="muted"]::before,
+.voice-orb[data-mode="error"]::before {
+  border-color: var(--color-support);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .voice-orb[data-mode="ready"]::before,
+  .voice-orb[data-mode="listening"]::before {
+    animation: breathe 3.6s ease-in-out infinite;
+  }
+
+  .voice-orb[data-mode="listening"]::before { animation-duration: 1.6s; }
+}
+
+@keyframes breathe {
+  50% { transform: scale(1.065); opacity: .6; }
+}
+
+.conversation-log button:disabled {
+  cursor: wait;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .speech-bar { animation: speech-wave 850ms ease-in-out infinite alternate; }
+
+  .conversation-log button,
+  .conversation-log + form button {
+    transition: transform 160ms ease, background-color 180ms ease, border-color 180ms ease;
+  }
+
+  .conversation-log button:enabled:hover { transform: translateY(-1px); }
+  .conversation-log button:enabled:active,
+  .conversation-log + form button:enabled:active { transform: scale(.98); }
+
+  .demo-card { animation: arrive 240ms ease-out; }
+  .demo-card :is(form, dl) { animation: detail-in 180ms ease-out; }
+  .demo-summary { animation: detail-in 220ms 240ms backwards; }
+  .demo-card [data-reveal="true"] .grid > div { animation: arrive 200ms 70ms backwards; }
+  .demo-card [data-reveal="true"] .grid > div:nth-child(2) { animation-delay: 130ms; }
+  .demo-card [data-reveal="true"] .grid > div:nth-child(3) { animation-delay: 190ms; }
+}
+
+@keyframes speech-wave {
+  from { transform: scaleY(.42); }
+  to { transform: scaleY(1); }
+}
+
+
+@keyframes detail-in {
+  from { opacity: 0; }
+}
+
+.conversation-log {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-ink) 32%, transparent) transparent;
+}
+
+.conversation-log::-webkit-scrollbar { width: 6px; }
+.conversation-log::-webkit-scrollbar-thumb {
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--color-ink) 32%, transparent);
+}
 
 .hero-art {
   position: relative;
@@ -41,7 +133,8 @@
   --color-action: #A34430;
   --color-action-hover: #843421;
 
-  --font-sans: "DM Sans", "Noto Sans Telugu", "Noto Sans Devanagari", "Nirmala UI", system-ui, sans-serif;
+  --font-sans: "DM Sans", "Noto Sans Telugu", "Noto Sans Devanagari", "Noto Sans Kannada", "Nirmala UI", system-ui, sans-serif;
+  --color-lavender: #EAE2F7;
   --font-heading: "Manrope", var(--font-sans);
   --radius-panel: 1.5rem;
   --shadow-panel: 0 8px 24px rgb(52 70 61 / 0.06);

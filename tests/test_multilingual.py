@@ -1,14 +1,14 @@
 import pytest
 
-from app.genai.confirmation import ConfirmationService
-from app.genai.conversation import ConversationManager
-from app.genai.language_registry import LANGUAGES, canonical_language
-from app.genai.output_schemas import ExtractionResult, Intent, Language
-from app.genai.clarification import clarify
-from app.genai.orchestrator import parse_regional_number
-from app.genai.orchestrator import SakhiOrchestrator
-from app.genai.backend_client import MockBackendClient
-from app.genai.tool_registry import AuthenticatedFounder, ToolRegistry
+from sakhi_genai.genai.confirmation import ConfirmationService
+from sakhi_genai.genai.conversation import ConversationManager
+from sakhi_genai.genai.language_registry import LANGUAGES, canonical_language
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent, Language
+from sakhi_genai.genai.clarification import clarify
+from sakhi_genai.genai.orchestrator import parse_regional_number
+from sakhi_genai.genai.orchestrator import SakhiOrchestrator
+from sakhi_genai.genai.backend_client import MockBackendClient
+from sakhi_genai.genai.tool_registry import AuthenticatedFounder, ToolRegistry
 
 
 def test_central_registry_has_exact_codes_for_all_requested_languages():
@@ -111,6 +111,7 @@ def test_clarification_answer_provenance_is_kept_separate_from_normalized_value(
 
 @pytest.mark.parametrize("language,correction_text,cancel_text", [
     ("hi", "बदलें राशि को 200", "रद्द"),
+    ("kn-en", "ಬದಲಿಸಿ ಮೊತ್ತ 200", "ರದ್ದು ಮಾಡಿ"),
     ("ta", "திருத்து தொகை 200", "ரத்து"),
 ])
 def test_multilingual_correction_and_cancellation_stay_local(language, correction_text, cancel_text):
@@ -133,6 +134,33 @@ def test_multilingual_correction_and_cancellation_stay_local(language, correctio
     assert manager.get("f", "s").pending_event.field_provenance["total_amount"] == correction_text
     cancelled = app.process_message(founder, cancel_text)
     assert cancelled.status == "rejected"
+    if language in ("hi", "kn-en"):
+        assert "200" in corrected.message and ("दर्ज" if language == "hi" else "ದಾಖಲಿಸಲೇ") in corrected.message
+        assert ("रद्द" if language == "hi" else "ರದ್ದು") in cancelled.message
     assert manager.get("f", "s").pending_event is None
     assert not backend.calls
+
+
+@pytest.mark.parametrize("locale,yes,ask", [
+    ("hi-en", "हाँ", "दर्ज"), ("kn-en", "ಹೌದು", "ದಾಖಲಿಸಲೇ"),
+])
+def test_mixed_gate_requires_explicit_current_confirmation(locale, yes, ask):
+    manager = ConversationManager()
+    manager.begin_extraction("f", "s")
+    event = ExtractionResult(intent=Intent.SALE, language=Language.CODE_MIXED,
+                             quantity=2, item="pickle", total_amount=200)
+    c = manager.submit_extraction("f", "s", event)
+    c.preferred_language = canonical_language(locale)
+    gate = ConfirmationService(manager)
+    assert ask in gate.read_back("f", "s")
+    for reply in ["जी", "ji", "ठीक है", "ಸರಿ", "sari", "ok", yes + "?", yes + "…", yes + " maybe"]:
+        assert gate.respond("f", "s", reply).outcome == "clarification_required"
+        with pytest.raises(PermissionError):
+            gate.claim_execution_once("f", "s")
+    confirmed = gate.respond("f", "s", yes)
+    assert confirmed.outcome == "confirmed"
+    assert ("पुष्टि" if locale == "hi-en" else "ದೃಢಪಡಿಸಿದ್ದೀರಿ") in confirmed.message
+    gate.claim_execution_once("f", "s")
+    with pytest.raises(PermissionError):
+        gate.claim_execution_once("f", "s")
 

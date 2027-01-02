@@ -112,12 +112,15 @@ def test_foreign_batch_rolls_back_and_routes_isolate(founder):
     assert service.events() == []
     assert [p["id"] for p in client.get(BASE + "/products", headers={
         "X-Business-Id": str(foreign.business_id)}).json()] == [str(service.get_product().id)]
-    foreign_draft = prepare(other, "production", quantity=1)[0]
+    foreign_draft, foreign_confirm = prepare(other, "production", quantity=1)
     orders = OrderService(other.db, other.owner_id)
     order = orders.check(terms(orders))
     reviews = ReconciliationService(other.db, other.owner_id)
     row = reviews.observe(count(reviews, 0))
     assert client.post(f"{BASE}/drafts/{foreign_draft}/cancel", headers=headers).status_code == 404
+    assert client.post(f"{BASE}/drafts/{foreign_draft}/confirm", headers=headers,
+                       json=foreign_confirm.model_dump(mode="json")).status_code == 404
+    assert other.get_draft(foreign_draft).status == "pending" and not other.events()
     assert client.get(f"{BASE}/orders/{order.order_id}/decision").status_code == 404
     path = f"{BASE}/reconciliations/{row.id}"
     assert client.get(path).status_code == 404

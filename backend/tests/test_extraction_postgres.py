@@ -152,11 +152,11 @@ def test_unknown_payment_and_unresolved_input(founder):
     post(ledger, "opening_stock", quantity=20)
     unknown, ambiguous = submit(ledger, source(ledger), {**SALE, "payment": "unknown"},
                                 {**SALE, "unresolved": ["Was this a return?"]}).drafts
-    assert "event_type" in unknown.missing_fields and unknown.fields.amount is None
+    assert "event_type" in unknown.missing_fields and unknown.fields.amount == 1560
     with pytest.raises(LedgerError) as error:
         confirm(ledger, ambiguous)
     assert error.value.code == "unresolved_activity"
-    corrected = ledger.correct(unknown.id, DraftUpdate(event_type="credit_sale", amount=1560))
+    corrected = ledger.correct(unknown.id, DraftUpdate(event_type="credit_sale"))
     assert confirm(ledger, corrected).event_type == "credit_sale"
 
 

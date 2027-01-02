@@ -1,0 +1,222 @@
+{
+  "dataset_type": "synthetic_activity_provider_nine_case_demo_diagnostic",
+  "dataset_version": "rebuilt-regression-1",
+  "methodology": "Rebuilt from the six_case_financial fixture plus three replacement production cases from dataset and focused_regression. Original production inputs unavailable. Do not compare to historical nine-case reports.",
+  "cases": [
+    {
+      "id": "demo_sale_en_words_full_yesterday",
+      "language": "en-IN",
+      "input": "Yesterday, I sold five jars of Chicken Pickle for five hundred rupees and received the full payment.",
+      "products": [
+        {
+          "name": "Chicken Pickle",
+          "unit": "jar"
+        }
+      ],
+      "expected": {
+        "routing": "activity_batch",
+        "clarification_required": false,
+        "activities": [
+          {
+            "intent": "sale",
+            "product_name": "Chicken Pickle",
+            "unit": "jars",
+            "quantity": "5",
+            "unit_price": null,
+            "stated_total": "500",
+            "payment": "cash",
+            "paid": null,
+            "outstanding": null,
+            "date_reference": "Yesterday"
+          }
+        ]
+      }
+    },
+    {
+      "id": "demo_expense_en_words_yesterday",
+      "language": "en-IN",
+      "input": "Yesterday I spent three hundred rupees on mangoes.",
+      "products": [],
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "expense",
+            "stated_total": "300",
+            "date_reference": "Yesterday"
+          }
+        ]
+      }
+    },
+    {
+      "id": "demo_credit_sale_te_yesterday",
+      "language": "te-IN",
+      "input": "నిన్న 5 జార్ల చికెన్ పికిల్ 500 రూపాయలకు అప్పుగా అమ్మాను.",
+      "products": [
+        {
+          "name": "చికెన్ పికిల్",
+          "unit": "జార్"
+        }
+      ],
+      "expected": {
+        "routing": "activity_batch",
+        "clarification_required": false,
+        "activities": [
+          {
+            "intent": "sale",
+            "product_name": "చికెన్ పికిల్",
+            "unit": "జార్ల",
+            "quantity": "5",
+            "stated_total": "500",
+            "payment": "credit",
+            "date_reference": "నిన్న"
+          }
+        ]
+      }
+    },
+    {
+      "id": "demo_expense_te_number_words",
+      "language": "te-IN",
+      "input": "నిన్న మామిడికి మూడు వందల రూపాయలు ఖర్చు చేశాను.",
+      "products": [],
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "expense",
+            "stated_total": "300",
+            "date_reference": "నిన్న"
+          }
+        ]
+      }
+    },
+    {
+      "id": "demo_partial_sale_mixed",
+      "language": "mixed",
+      "input": "Ninna 3 jars Pickle 100 each, customer paid 100 and balance 200 pending.",
+      "products": [
+        {
+          "name": "Pickle",
+          "unit": "jar"
+        }
+      ],
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "sale",
+            "product_name": "Pickle",
+            "unit": "jars",
+            "quantity": "3",
+            "unit_price": "100",
+            "payment": "partial",
+            "paid": "100",
+            "outstanding": "200",
+            "date_reference": "Ninna"
+          }
+        ]
+      }
+    },
+    {
+      "id": "demo_sale_mixed_missing_payment",
+      "language": "mixed",
+      "input": "Today 2 jars Pickle for 200 rupees.",
+      "products": [
+        {
+          "name": "Pickle",
+          "unit": "jar"
+        }
+      ],
+      "expected": {
+        "routing": "activity_batch",
+        "clarification_required": true,
+        "activities": [
+          {
+            "intent": "sale",
+            "product_name": "Pickle",
+            "unit": "jars",
+            "quantity": "2",
+            "stated_total": "200",
+            "payment": "unknown",
+            "date_reference": "Today"
+          }
+        ]
+      }
+    },
+    {
+      "id": "production_te",
+      "language": "te-IN",
+      "input": "ఈరోజు 20 Pickle జాడీలు తయారు చేశాను",
+      "products": [
+        {
+          "name": "Pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "production",
+            "product_name": "Pickle",
+            "unit": "జాడీలు",
+            "quantity": "20",
+            "date_reference": "ఈరోజు",
+            "evidence": "ఈరోజు 20 Pickle జాడీలు తయారు చేశాను"
+          }
+        ]
+      }
+    },
+    {
+      "id": "production_code_mixed_variant",
+      "language": "mixed",
+      "input": "Ninna 9 Pickle jars tayaru chesanu.",
+      "products": [
+        {
+          "name": "Pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "production",
+            "product_name": "Pickle",
+            "unit": "jar",
+            "quantity": "9",
+            "date_reference": "Ninna",
+            "evidence": "Ninna 9 Pickle jars tayaru chesanu."
+          }
+        ]
+      }
+    },
+    {
+      "id": "production_en",
+      "language": "en-IN",
+      "input": "Today I made 20 Pickle jars.",
+      "products": [
+        {
+          "name": "Pickle",
+          "unit": "jar"
+        }
+      ],
+      "pending": null,
+      "expected": {
+        "routing": "activity_batch",
+        "activities": [
+          {
+            "intent": "production",
+            "product_name": "Pickle",
+            "unit": "jar",
+            "quantity": "20",
+            "date_reference": "Today",
+            "evidence": "Today I made 20 Pickle jars."
+          }
+        ]
+      }
+    }
+  ]
+}

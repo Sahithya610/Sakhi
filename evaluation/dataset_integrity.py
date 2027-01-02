@@ -6,7 +6,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from app.genai.language_registry import LANGUAGES
+from sakhi_genai.genai.language_registry import LANGUAGES
 
 
 class DatasetIntegrityError(ValueError):

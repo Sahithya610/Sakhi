@@ -1,0 +1,65 @@
+/* Keep the loading label readable and reserve no extra space for the skeleton. */
+.loading-panel { position: relative; }
+.loading-panel::after {
+  content: "";
+  position: absolute;
+  inset: auto 1.5rem .75rem;
+  height: .3rem;
+  background: currentColor;
+  border-radius: 1rem;
+  opacity: .12;
+  transform-origin: left;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [aria-current="page"] > .nav-icon { animation: nav-active 280ms ease-out; }
+  @keyframes nav-active { 50% { transform: scale(1.14); } }
+  .loading-panel::after { animation: skeleton 1.3s ease-in-out infinite alternate; }
+  @keyframes skeleton {
+    from { transform: scaleX(.42); opacity: .06; }
+    to { transform: scaleX(.78); }
+  }
+
+  /* Cap stagger time even for long diary pages. */
+  :is(.feature-grid > button, .balance-card, .diary-entry, .stock-comparison > div, .advisor-conditions > li) {
+    animation: arrive 300ms ease-out backwards;
+  }
+  :is(.feature-grid > button, .balance-card, .diary-entry, .stock-comparison > div, .advisor-conditions > li):nth-child(2) {
+    animation-delay: 45ms;
+  }
+  :is(.feature-grid > button, .balance-card, .diary-entry, .advisor-conditions > li):nth-child(n+3) {
+    animation-delay: 90ms;
+  }
+
+  .setup-form { animation: arrive 250ms ease-out; }
+  .success-copy, .funding-result { animation: detail-in 240ms 160ms ease-out backwards; }
+  .stock-check li[aria-current="step"] > span:first-child {
+    animation: select-icon 220ms ease-out;
+  }
+  .setup-progress [data-filled="true"] {
+    transform-origin: left;
+    animation: fill-step 240ms ease-out;
+  }
+  @keyframes fill-step { from { transform: scaleX(0); } }
+
+  .otp-slot, .setup-form input {
+    transition: border-color 150ms, box-shadow 150ms, background-color 150ms, transform 150ms;
+  }
+  .otp-field:focus-within .otp-slot[data-active="true"] { transform: translateY(-1px); }
+  .setup-units input:checked + span svg,
+  button[aria-pressed="true"] > svg {
+    animation: select-icon 220ms ease-out;
+  }
+  @keyframes select-icon { from { transform: scale(.85); } }
+
+  .sakhi-action { transition: transform 150ms, background-color 150ms, color 150ms; }
+  @media (hover: hover) {
+    .sakhi-action:enabled:hover { transform: translateY(-1px); }
+  }
+  .sakhi-action:enabled:active, .feature-grid > button:enabled:active { transform: scale(.98); }
+  :is(.conversation-log, .stock-check) details[open] > :not(summary) {
+    animation: detail-in 180ms ease-out;
+  }
+
+  .voice-orb[data-mode="speaking"]::before { animation: breathe 2.6s ease-in-out infinite; }
+}

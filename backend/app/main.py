@@ -1,10 +1,11 @@
 ﻿import logging
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 
 from app.api import auth, business, conversation, events, operations, speech
@@ -15,6 +16,7 @@ from app.schemas.common import Health, Root
 from app.services.ledger import LedgerError
 from app.services.speech import speech_pool
 from app.services.transcription import transcription_pool
+from app.services.genai_runtime import genai_provider_pool
 
 settings = Settings()
 logger = logging.getLogger("uvicorn.error.sakhi")
@@ -23,9 +25,22 @@ logger = logging.getLogger("uvicorn.error.sakhi")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting Sakhi in %s", settings.environment)
-    async with (speech_pool(app.state.settings) as pool,
-                transcription_pool(app.state.settings) as stt):
-        yield {"speech": pool, "transcription": stt}
+    app.state.genai_provider = None
+    app.state.genai_initialized = False
+    app.state.genai_status = "starting"
+    try:
+        async with AsyncExitStack() as stack:
+            genai_runtime = await stack.enter_async_context(genai_provider_pool())
+            pool = await stack.enter_async_context(speech_pool(app.state.settings))
+            stt = await stack.enter_async_context(transcription_pool(app.state.settings))
+            app.state.genai_provider = genai_runtime.provider
+            app.state.genai_initialized = genai_runtime.initialized
+            app.state.genai_status = genai_runtime.status
+            yield {"speech": pool, "transcription": stt}
+    finally:
+        app.state.genai_provider = None
+        app.state.genai_initialized = False
+        app.state.genai_status = "stopped"
     logger.info("Stopping Sakhi")
 
 
@@ -36,29 +51,47 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.state.settings = settings
+app.state.genai_provider = None
+app.state.genai_initialized = False
+app.state.genai_status = "not_started"
 
 
-@app.middleware("http")
-async def private_responses(request: Request, call_next):
-    names = request.headers.getlist("X-Timezone")
-    try:
-        if len(names) > 1:
-            raise ValueError("Duplicate timezone")
-        zone = zone_for(names[0] if names else DEFAULT_ZONE)
-    except ValueError:
-        return error_response(422, headers={"Cache-Control": "no-store"}, details=[{
-            "location": ["header", "X-Timezone"], "code": "invalid_timezone",
-            "message": "Supply one valid IANA timezone",
-        }])
-    token = device_zone.set(zone.key)
-    try:
-        response = await call_next(request)
-    finally:
-        device_zone.reset(token)
-    if request.url.path.startswith(settings.api_prefix + "/"):
-        response.headers["Cache-Control"] = "no-store"
-    return response
+class PrivateResponses:
+    """Forward ASGI frames directly so interrupted speech never gets a clean EOF."""
 
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        names = Headers(scope=scope).getlist("X-Timezone")
+        try:
+            if len(names) > 1:
+                raise ValueError("Duplicate timezone")
+            zone = zone_for(names[0] if names else DEFAULT_ZONE)
+        except ValueError:
+            response = error_response(422, headers={"Cache-Control": "no-store"}, details=[{
+                "location": ["header", "X-Timezone"], "code": "invalid_timezone",
+                "message": "Supply one valid IANA timezone",
+            }])
+            return await response(scope, receive, send)
+
+        async def private_send(message):
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+            await send(message)
+
+        token = device_zone.set(zone.key)
+        try:
+            private = scope["path"].startswith(settings.api_prefix + "/")
+            await self.app(scope, receive, private_send if private else send)
+        finally:
+            device_zone.reset(token)
+
+
+app.add_middleware(PrivateResponses)
 
 # CORS wraps validation failures as well as successful requests.
 app.add_middleware(
@@ -100,7 +133,7 @@ async def http_error(request: Request, exc: HTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
-    if request.url.path.endswith(("/speech/tts", "/understand")):
+    if request.url.path.endswith(("/speech/tts", "/understand", "/auth/login", "/auth/register")):
         # Even extra-field names may contain private text.
         return error_response(422)
     messages = {

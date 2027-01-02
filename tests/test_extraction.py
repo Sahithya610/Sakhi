@@ -2,11 +2,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.genai.entity_extractor import EntityExtractor
-from app.genai.intent_classifier import IntentClassifier
-from app.genai.llm_client import LLMClientError
-from app.genai.output_schemas import ExtractionResult, Intent, Language
-from app.genai.prompts import SAKHI_EXTRACTION_SYSTEM_INSTRUCTION
+from sakhi_genai.genai.entity_extractor import EntityExtractor
+from sakhi_genai.genai.intent_classifier import IntentClassifier
+from sakhi_genai.genai.llm_client import LLMClientError
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent, Language
+from sakhi_genai.genai.prompts import SAKHI_EXTRACTION_SYSTEM_INSTRUCTION
 
 
 class FakeLLM:

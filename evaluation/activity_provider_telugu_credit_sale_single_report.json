@@ -1,0 +1,129 @@
+{
+  "dataset_type": "synthetic_activity_provider_single_case_diagnostic",
+  "provider_path": "flat",
+  "safe_report": true,
+  "model": "gemini-3.5-flash-lite",
+  "temperature": 0.1,
+  "completed_cases": 1,
+  "case_count": 1,
+  "complete": true,
+  "stopped_reason": null,
+  "requests_per_minute_cap": 5.0,
+  "successful_provider_cases": 1,
+  "failed_provider_cases": 0,
+  "completion_rate": 1.0,
+  "retry_count": 0,
+  "timeout_rate": 0.0,
+  "cases_with_retries_rate": 0.0,
+  "mean_api_latency_ms": 1663.5722999926656,
+  "mean_end_to_end_latency_ms": 1677.737900055945,
+  "metrics": {
+    "json_parse_valid": 1.0,
+    "backend_schema_valid": 1.0,
+    "schema_valid": 1.0,
+    "required_key_completeness": 1.0,
+    "product_unit_completeness": 1.0,
+    "financial_field_completeness": 1.0,
+    "evidence_grounded": 1.0,
+    "overall_provider_accepted": 1.0,
+    "route_correct": 1.0,
+    "intent_correct": 1.0,
+    "financial_correct": 1.0,
+    "product_unit_correct": 1.0,
+    "payment_correct": 1.0,
+    "temporal_correct": 1.0,
+    "clarification_need_correct": 1.0,
+    "clarification_correction_correct": null
+  },
+  "cases": [
+    {
+      "case_id": "demo_credit_sale_te_yesterday",
+      "language": "te-IN",
+      "provider_outcome": "activity_batch",
+      "error_category": null,
+      "status_code": null,
+      "failure_stage": null,
+      "sanitized_message": null,
+      "diagnostic": null,
+      "attempt_count": 1,
+      "rate_limit_wait_ms": 0.003100023604929447,
+      "retry_count": 0,
+      "api_request_count": 1,
+      "api_latency_ms": [
+        1663.5722999926656
+      ],
+      "api_attempts": [
+        {
+          "status_code": null,
+          "category": null,
+          "sanitized_message": null,
+          "latency_ms": 1663.5722999926656
+        }
+      ],
+      "end_to_end_latency_ms": 1677.737900055945,
+      "metrics": {
+        "schema_valid": true,
+        "json_parse_valid": true,
+        "backend_schema_valid": true,
+        "required_key_completeness": 1.0,
+        "product_unit_completeness": 1.0,
+        "financial_field_completeness": 1.0,
+        "overall_provider_accepted": true,
+        "route_correct": true,
+        "intent_correct": true,
+        "financial_correct": 1.0,
+        "financial_field_diagnostics": [
+          {
+            "case_id": "demo_credit_sale_te_yesterday",
+            "financial_field": "quantity",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "exact_match"
+          },
+          {
+            "case_id": "demo_credit_sale_te_yesterday",
+            "financial_field": "unit_price",
+            "expected_presence": "omitted",
+            "actual_presence": "null",
+            "match_or_mismatch_category": "both_unspecified"
+          },
+          {
+            "case_id": "demo_credit_sale_te_yesterday",
+            "financial_field": "stated_total",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "decimal_scale_only"
+          },
+          {
+            "case_id": "demo_credit_sale_te_yesterday",
+            "financial_field": "paid",
+            "expected_presence": "omitted",
+            "actual_presence": "null",
+            "match_or_mismatch_category": "both_unspecified"
+          },
+          {
+            "case_id": "demo_credit_sale_te_yesterday",
+            "financial_field": "outstanding",
+            "expected_presence": "omitted",
+            "actual_presence": "null",
+            "match_or_mismatch_category": "both_unspecified"
+          },
+          {
+            "case_id": "demo_credit_sale_te_yesterday",
+            "financial_field": "payment",
+            "expected_presence": "value",
+            "actual_presence": "value",
+            "match_or_mismatch_category": "exact_match"
+          }
+        ],
+        "product_unit_correct": 1.0,
+        "payment_correct": true,
+        "evidence_grounded": true,
+        "temporal_correct": true,
+        "clarification_need_correct": 1.0,
+        "clarification_correction_correct": null
+      }
+    }
+  ],
+  "methodology": "Provider-only synthetic evaluation; mocked tests are separate. Every case is a single logical provider call with bounded provider retries. Failed calls remain in completion reporting; no human or native-speaker validation is claimed."
+}

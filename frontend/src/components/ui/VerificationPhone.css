@@ -1,0 +1,17 @@
+.verification-phone {
+  display: block;
+  width: clamp(140px, 17svh, 160px);
+  height: auto;
+  margin: 0 auto 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .verification-phone .verification-dot {
+    animation: reveal-dot 300ms ease-out both;
+  }
+}
+
+@keyframes reveal-dot {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

@@ -6,6 +6,8 @@ from fastapi import HTTPException
 from python_multipart import MultipartParser
 from python_multipart.multipart import parse_options_header
 
+from app.schemas.speech import STT_HINTS
+
 
 def require(condition):
     if not condition:
@@ -80,7 +82,7 @@ async def read_upload(request, limit):
             parser.close()
         require(finished and parts.get(b"file"))
         language = parts.get(b"language_code", b"unknown").decode("ascii")
-        require(language in ("te-IN", "en-IN", "unknown"))
+        require(language in STT_HINTS)
         return bytes(parts[b"file"]), language
     except (ValueError, KeyError, IndexError, OverflowError):
         raise HTTPException(422) from None

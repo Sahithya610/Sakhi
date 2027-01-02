@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.genai.output_schemas import ExtractionResult, Intent, Language
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent, Language
 
 
 def test_valid_telugu_sale_and_date_reference_preserved():

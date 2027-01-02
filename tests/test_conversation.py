@@ -1,7 +1,7 @@
 import pytest
 
-from app.genai.conversation import ConversationManager, ConversationState
-from app.genai.output_schemas import ExtractionResult, Intent
+from sakhi_genai.genai.conversation import ConversationManager, ConversationState
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent
 
 
 def start_sale(manager, founder="founder-a", session="session-a"):

@@ -1,4 +1,6 @@
-import { ArrowUpRight, BookOpen, Keyboard, Mic, Sprout } from 'lucide-react'
+import { useTranslation } from '../i18n/language'
+import { ArrowUpRight, Keyboard, Mic } from 'lucide-react'
+import { HomeOverview } from '../features/business/Snapshot'
 import sakhiGrowth from '../assets/sakhi-growth.gif'
 import Button from '../components/ui/Button'
 import { features } from '../constants/navigation'
@@ -26,34 +28,35 @@ function FeatureArt({ name }) {
   )
 }
 
-export default function Home({ navigate }) {
-  const openUnderstand = () => navigate('Understand')
+export default function Home({ navigate, business }) {
+  const t = useTranslation()
 
   return (
-    <div className="grid gap-8 motion-safe:animate-[arrive_350ms_ease-out]">
+    <div className="grid gap-8">
       <section className="grid items-center rounded-panel bg-accent px-6 sm:px-8 md:grid-cols-[1.3fr_1fr] xl:px-12">
         <div className="pt-6 pb-3 sm:pt-8 md:pb-8">
           <h1 className="text-3xl leading-tight font-extrabold tracking-tight sm:text-4xl xl:text-5xl">
-            Hello, I’m <span className="text-action">Sakhi.</span>
+            {t("Hello, I’m")} <span className="text-action">{t("Sakhi.")}</span>
           </h1>
-          <p className="mt-3 max-w-sm text-lg">What happened in your business today? Start with a few words.</p>
+          <p className="mt-3 max-w-sm text-lg">{t("What happened in your business today? Start with a few words.")}</p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Button onClick={openUnderstand}><Mic size={19} aria-hidden="true" />Talk to SAKHI</Button>
-            <Button variant="secondary" onClick={openUnderstand}><Keyboard size={19} aria-hidden="true" />Type instead</Button>
+            <Button onClick={() => navigate('Understand', 'voice')}><Mic size={19} aria-hidden="true" />{t("Talk to SAKHI")}</Button>
+            <Button variant="secondary" onClick={() => navigate('Understand', 'text')}><Keyboard size={19} aria-hidden="true" />{t("Type instead")}</Button>
           </div>
         </div>
         <div className="hero-art mx-auto w-full max-w-60 self-end md:mt-3 md:max-w-80">
           <img
             src={sakhiGrowth}
-            alt="Woman in a sari at a table with coins and a savings jar"
+            width="420" height="415" fetchPriority="high"
+            alt={t("Woman in a sari at a table with coins and a savings jar")}
             className="h-auto w-full object-contain"
           />
         </div>
       </section>
 
       <section>
-        <h2 className="mb-4 text-2xl tracking-tight">How can I help?</h2>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <h2 className="mb-4 text-2xl tracking-tight">{t("How can I help?")}</h2>
+        <div className="feature-grid grid gap-4 sm:grid-cols-3">
           {features.map(item => (
             <button key={item.name} onClick={() => navigate(item.name)}
               className={`flex cursor-pointer flex-col items-start rounded-panel p-5 text-left hover:shadow-panel motion-safe:transition motion-safe:hover:-translate-y-1 ${item.color}`}>
@@ -61,25 +64,14 @@ export default function Home({ navigate }) {
                 <FeatureArt name={item.name} />
                 <ArrowUpRight aria-hidden="true" className="size-9 rounded-full bg-canvas/80 p-2" />
               </span>
-              <span className="font-heading text-xl font-bold">{item.name}</span>
-              <span className="mt-1">{item.description}</span>
+              <span className="font-heading text-xl font-bold">{t(item.name)}</span>
+              <span className="mt-1">{t(item.description)}</span>
             </button>
           ))}
         </div>
       </section>
 
-      <section>
-        <h2 className="mb-4 text-2xl tracking-tight">Business overview</h2>
-        <div className="flex flex-wrap items-center gap-5 rounded-panel border border-ink/15 bg-white/60 p-6">
-          <div aria-hidden="true" className="relative grid size-16 place-items-center rounded-full bg-support">
-            <BookOpen size={32} /><Sprout className="absolute -top-1 right-0 bg-support rounded-full" />
-          </div>
-          <div>
-            <h3 className="text-lg">No confirmed transactions yet</h3>
-            <p>Once you confirm a transaction, it will appear here.</p>
-          </div>
-        </div>
-      </section>
+      <HomeOverview business={business} navigate={navigate} />
     </div>
   )
 }

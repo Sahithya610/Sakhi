@@ -1,6 +1,6 @@
 """Optional paid integration check. Run explicitly with: python scripts/test_llm_connection.py"""
-from app.genai.config import Settings
-from app.genai.llm_client import LLMClient
+from sakhi_genai.genai.config import Settings
+from sakhi_genai.genai.llm_client import LLMClient
 
 
 def main() -> None:

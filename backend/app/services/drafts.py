@@ -10,7 +10,7 @@ from app.schemas.common import time_context
 from app.schemas.events import DraftFields, DraftResponse, DraftUpdate, ExtractedDraft, ExtractionResult
 from app.schemas.extraction import ActivityBatch, OperationProposal
 from app.services.business import BusinessService, transactional
-from app.services.extraction import prepare_batch, reviewed_sale
+from app.services.extraction import compatible_count, normalize_product_name, prepare_batch, reviewed_sale
 from app.services.ledger import LedgerError
 
 
@@ -45,13 +45,19 @@ def activity_metadata(value, zone):
 
 def draft_response(row: EventDraft) -> DraftResponse:
     data = checked_payload(row)
+    missing_fields = list(data["missing_fields"])
+    calculation = row.provenance.get("adapter", {}).get("calculation")
+    if calculation and not calculation["unsupported_partial"] and not data["fields"].get("event_type"):
+        for key in ("product_id", "quantity", "amount"):
+            if data["fields"].get(key) is None and key not in missing_fields:
+                missing_fields.append(key)
     return DraftResponse(
         id=row.id, business_id=row.business_id, created_at=row.created_at,
         utterance_id=row.utterance_id, status=row.status,
         extracted_product_name=row.provenance.get("original", {}).get("product_name"),
         activity_context=row.provenance.get("activity_context"),
         fields=data["fields"], corrections=data["corrections"],
-        provenance=row.provenance["review"], missing_fields=data["missing_fields"],
+        provenance=row.provenance["review"], missing_fields=missing_fields,
         ambiguities=data.get("ambiguities", []), contradictions=data.get("contradictions", []),
         potential_duplicates=data.get("potential_duplicates", []),
     )
@@ -127,7 +133,7 @@ class DraftService(BusinessService):
             self._references(business.id, draft.fields)
             if draft.fields.product_id is not None and draft.product_name:
                 product = self._owned(Product, business.id, draft.fields.product_id)
-                if product.name.strip().casefold() != draft.product_name.strip().casefold():
+                if normalize_product_name(product.name) != normalize_product_name(draft.product_name):
                     raise LedgerError(422, "product_mismatch", "Extracted name does not match the product")
             data = draft.model_dump(mode="json", exclude={"product_name"})
             sources = data.pop("provenance")
@@ -164,13 +170,38 @@ class DraftService(BusinessService):
     def correct(self, draft_id: UUID, body: DraftUpdate):
         business = self._business(lock=True)
         row = self._pending(business.id, draft_id)
+        return self._apply_correction(business, row, body)
+
+    def _apply_correction(self, business, row, body, *, estimated=False):
         patch = body.model_dump(mode="json", exclude_unset=True)
         prior = DraftFields.model_validate(row.payload["fields"])
         fields = DraftFields.model_validate({**row.payload["fields"], **patch})
         self._references(business.id, fields)
+        if fields.event_type == "stock_adjustment":
+            raise LedgerError(422, "invalid_adjustment", "Use a reviewed stock count")
+        origin = row.provenance.get("adapter", {})
+        if (origin and fields.product_id and not prior.product_id and prior.quantity is not None
+                and "quantity" not in patch):
+            product = self._owned(Product, business.id, fields.product_id)
+            unit = origin["activity"].get("unit")
+            if not compatible_count(product, unit):
+                patch["quantity"] = None
+                fields.quantity = None
+        # Fill a previously unknown line total only from the immutable unit price.
+        # A changed count with an existing total must still pass conflict review.
+        derived = False
+        if ("calculation" in origin and fields.amount is None and "amount" not in patch
+                and prior.quantity is None and fields.quantity is not None
+                and origin["activity"].get("stated_total") is None):
+            result = reviewed_sale(origin, fields)
+            if result.status in ("missing_information", "ready_for_review") and result.derived_total is not None:
+                fields.amount = result.derived_total
+                patch["amount"] = str(fields.amount)
+                derived = True
         review = dict(row.provenance["review"])
         for key, value in patch.items():
-            review[key] = {"state": "unknown" if value is None else "confirmed"}
+            proposed = estimated or (key == "amount" and derived)
+            review[key] = {"state": "unknown" if value is None else ("estimated" if proposed else "confirmed")}
         row.provenance = {**row.provenance, "review": review}
         if "occurred_at" in patch and fields.occurred_at != prior.occurred_at:
             row.provenance = {
@@ -179,7 +210,6 @@ class DraftService(BusinessService):
             }
         reported = row.provenance.get("original", {}).get("missing_fields", [])
         unresolved = [name for name in reported if getattr(fields, name) is None]
-        origin = row.provenance.get("adapter", {})
         if "calculation" in origin and fields.amount is not None:
             result = reviewed_sale(origin, fields)
             row.payload = {**row.payload, "contradictions": result.contradictions}

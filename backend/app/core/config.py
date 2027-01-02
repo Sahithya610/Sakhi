@@ -4,16 +4,52 @@ from typing import Literal
 
 from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
 from sqlalchemy import URL
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+
+
+# These settings belong to sakhi_genai.genai.config.Settings. The backend dotenv
+# file is shared with the app-scoped GenAI runtime, so keep these documented
+# names out of backend model validation while continuing to reject every other
+# unknown dotenv key.
+_GENAI_DOTENV_KEYS = frozenset({
+    "gemini_api_key",
+    "gemini_model",
+    "llm_temperature",
+    "llm_max_output_tokens",
+    "llm_timeout_seconds",
+    "llm_max_retries",
+})
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[2] / ".env",
         env_file_encoding="utf-8",
+        extra="forbid",
         str_strip_whitespace=True,
         hide_input_in_errors=True,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        def backend_dotenv_only() -> dict[str, object]:
+            values = dotenv_settings()
+            return {
+                key: value
+                for key, value in values.items()
+                if key.casefold() not in _GENAI_DOTENV_KEYS
+            }
+
+        # Filter only explicitly GenAI-owned dotenv keys. Unknown backend keys
+        # remain visible to Pydantic and fail because extra="forbid".
+        return init_settings, env_settings, backend_dotenv_only, file_secret_settings
 
     app_name: str = Field("Sakhi", min_length=1)
     app_version: str = Field("0.1.0", min_length=1)
@@ -52,6 +88,9 @@ class Settings(BaseSettings):
             "postgresql+psycopg", username=self.db_user,
             password=self.db_password.get_secret_value(), host=self.db_host,
             port=self.db_port, database=name,
+            # Pin the demo connection even if libpq inherits a hostaddr override.
+            query={"hostaddr": "::1" if self.db_host == "::1" else "127.0.0.1"}
+            if self.demo_account_enabled else {},
         )
 
     tts_provider: Literal["disabled", "sarvam"] = "disabled"
@@ -88,6 +127,11 @@ class Settings(BaseSettings):
             raise ValueError("Unsupported streaming sample rate")
         return rate
 
+    local_password_auth: bool = False
+    demo_account_enabled: bool = False
+    register_ip_limit: int = Field(5, ge=1, le=100)
+    login_ip_limit: int = Field(30, ge=1, le=1000)
+    login_username_limit: int = Field(10, ge=1, le=100)
     otp_provider: Literal["disabled", "simulated"] = "disabled"
     otp_digest_secret: SecretStr = Field(default=SecretStr(""), repr=False)
     otp_length: int = Field(6, ge=6, le=8)
@@ -104,17 +148,24 @@ class Settings(BaseSettings):
     cookie_samesite: Literal["strict", "lax", "none"] = "lax"
     csrf_header: str = Field("X-CSRF-Token", pattern=r"^X-CSRF-[A-Za-z0-9-]+$")
 
+    @property
+    def demo_account_allowed(self) -> bool:
+        return (self.demo_account_enabled and self.environment == "development"
+                and self.local_password_auth and self.db_host in {"localhost", "127.0.0.1", "::1"})
+
     @model_validator(mode="after")
     def auth_safety(self):
+        if self.demo_account_enabled and not self.demo_account_allowed:
+            raise ValueError("Demo account requires local development, password auth and loopback PostgreSQL")
         local = self.environment in {"development", "test"}
         if not self.cookie_secure and (not local or self.cookie_samesite == "none"):
             raise ValueError("Secure cookies are required for this configuration")
         if not local and (self.debug or any(url.scheme != "https" for url in self.cors_origins)):
             raise ValueError("Deployment requires HTTPS origins and debug disabled")
-        if self.otp_provider == "simulated":
+        if self.otp_provider == "simulated" or self.local_password_auth:
             if not local or any(url.host not in {"localhost", "127.0.0.1", "[::1]"}
                                 for url in self.cors_origins):
-                raise ValueError("Simulation is restricted to local development and tests")
+                raise ValueError("Demo authentication is restricted to local development and tests")
             secret = self.otp_digest_secret.get_secret_value()
             if not re.fullmatch(r"[a-fA-F0-9]{64}", secret) or len(set(secret)) < 8:
                 raise ValueError("Generate a random 32-byte OTP_DIGEST_SECRET encoded as hex")

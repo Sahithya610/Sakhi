@@ -1,4 +1,106 @@
-﻿# Phase 7A · Passwordless mobile authentication
+﻿# Local authentication
+
+## Optional username and password
+
+Install backend/requirements.txt and upgrade to revision e10ad2c457ab before
+using this version, including OTP-only installations. Existing owners retain
+their UUIDs and phone bindings. The migration refuses to downgrade while
+password accounts exist. No account is seeded.
+
+For private local HTTP development use ENVIRONMENT=development,
+LOCAL_PASSWORD_AUTH=true (default false), COOKIE_SECURE=false,
+COOKIE_SAMESITE=lax and CORS_ORIGINS=["http://127.0.0.1:5173"].
+Keep a private random 32-byte hex OTP_DIGEST_SECRET for CSRF and rate buckets
+even with OTP_PROVIDER=disabled. Use OTP_PROVIDER=simulated for concurrent
+phone access. Run **python -m app.local_demo** from the backend directory.
+The dedicated loopback launcher is required. Never expose this demo publicly.
+
+Both endpoints require the exact trusted browser Origin and JSON containing
+only username and password. Include credentials on fetch requests.
+
+| POST under /api/v1 | Success | Behavior |
+|---|---|---|
+| /auth/register | 201 | Create an ordinary founder and session requiring onboarding |
+| /auth/login | 200 | Create a fresh session and check existing business ownership |
+
+Usernames are trimmed, lowercased and stored uniquely (3-32 ASCII letters,
+digits or underscores). The name admin is reserved. Registration accepts
+15-128 characters including spaces, excluding all-blank passwords. Passwords
+are case-sensitive and stored as salted Argon2id hashes. Neither endpoint
+links to an existing phone identity. The response and cookie match OTP verification
+with both phone fields null for password accounts. Use the same /auth/me,
+CSRF, logout and onboarding flow. Never store or log credentials or response tokens.
+
+Unknown users and wrong passwords both return 401 invalid_credentials.
+Unavailable names return 409, invalid bodies 422, untrusted origins 403,
+disabled authentication 503 and throttling 429. Within AUTH_WINDOW_SECONDS
+(default 900), REGISTER_IP_LIMIT defaults to 5, LOGIN_IP_LIMIT to 30 and
+LOGIN_USERNAME_LIMIT to 10. Limits count successful and rejected attempts.
+Never retry a registration automatically.
+
+## Optional local demo founder
+
+The account uses username `admin` and password `admin`. These public credentials
+are for synthetic data on a private machine only. The founder has no special
+permissions. Never use a shared database, proxy, public tunnel or port forwarding.
+The migration and app startup never seed the account.
+
+For later setup, use a new PowerShell window. The commands below assume the
+local PostgreSQL instance on port 5433. Confirm the target and back it up
+before applying migrations. This workspace is separate from SAKHI_BACKEND.
+
+```powershell
+Set-Location "$HOME\Desktop\SAKHI_GHCI\backend"
+if (-not (Test-Path .\.venv\Scripts\python.exe)) {
+    py -3.13 -m venv .venv
+    if ($LASTEXITCODE) { throw "Could not create the Python environment" }
+}
+$python = ".\.venv\Scripts\python.exe"
+& $python -m pip install -r requirements.txt
+if ($LASTEXITCODE) { throw "Dependency installation failed" }
+$env:PYTHONPATH = (Resolve-Path ..).Path
+$env:ENVIRONMENT = "development"
+$env:DB_HOST = "127.0.0.1"
+$env:DB_PORT = "5433"
+$env:DB_NAME = "sakhi_db"
+$env:DB_USER = "sakhi_user"
+$privatePassword = Read-Host "Local PostgreSQL password" -AsSecureString
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new("", $privatePassword).Password
+Remove-Variable privatePassword
+$env:LOCAL_PASSWORD_AUTH = "true"
+$env:DEMO_ACCOUNT_ENABLED = "true"
+$env:OTP_PROVIDER = "disabled"
+$env:OTP_DIGEST_SECRET = & $python -c "import secrets; print(secrets.token_hex(32))"
+$env:COOKIE_SECURE = "false"
+$env:COOKIE_SAMESITE = "lax"
+$env:CORS_ORIGINS = '["http://127.0.0.1:5173"]'
+& $python -m alembic current
+if ($LASTEXITCODE) { throw "Check the database target and credentials" }
+```
+
+After verifying the target, continue in the same window. The upgrade applies
+pending migrations. Only the explicit seed command creates the demo founder.
+
+```powershell
+& $python -m alembic upgrade head
+if ($LASTEXITCODE) { throw "Migration failed" }
+& $python -m app.seed_demo
+if ($LASTEXITCODE) { throw "Demo seed refused or failed" }
+& $python -m app.local_demo
+```
+
+Use `OTP_PROVIDER=simulated` instead if the private interactive OTP simulator
+is also needed. Keep the server bound to loopback. The first demo login needs
+onboarding. Repeating the seed preserves the password hash, UUID, business and
+ledger. An unrelated account with that username stops the command.
+
+Log out before stopping the server. Close the private PowerShell window to
+discard these process settings. To continue ordinary password authentication
+without demo access, restart with `DEMO_ACCOUNT_ENABLED=false` (the default).
+This blocks demo login and session restoration without deleting the records.
+It does not revoke outstanding cookies if the flag is later re-enabled.
+
+## Simulated mobile authentication
 
 SMS and WhatsApp delivery are **simulated**. OTP verification, database-backed browser sessions and business authorization use the real application code. No external request, provider credential, email or password is involved. This is a private local demonstration. It does not prove possession of an actual phone and must never be exposed publicly.
 
@@ -67,11 +169,11 @@ Use backend/.env.example for key names. Keep existing private DB settings. Proce
 | CORS_ORIGINS | ["http://localhost:5173"] | Exact trusted frontend origins. Credentials enabled. Wildcards rejected. |
 | CSRF_HEADER | X-CSRF-Token | Send the current CSRF value on protected mutations and logout |
 
-Only the dedicated development process sets up an in-memory inbox. Normal Uvicorn, staging and production have no delivery provider and fail closed. A valid login request there returns 503. Only local origins are allowed in simulated mode. The launcher requires an interactive terminal, disables proxy header processing and access logging, and binds a single worker to 127.0.0.1. The request guard checks the server, Host and socket peer and rejects forwarding headers. Never use a public tunnel, reverse proxy, port forward, shared terminal, public bind or remote screen recording with this demo.
+Only the dedicated development process sets up an in-memory inbox. Normal Uvicorn, staging and production have no delivery provider and fail closed. A valid login request there returns 503. Only local origins are allowed in simulated mode. In simulated OTP mode the launcher requires an interactive terminal, disables proxy header processing and access logging, and binds a single worker to 127.0.0.1. The request guard checks the server, Host and socket peer and rejects forwarding headers. Never use a public tunnel, reverse proxy, port forward, shared terminal, public bind or remote screen recording with this demo.
 
 ## Manual PowerShell demonstration
 
-Install requirements and apply revision d92be46c710a as described in the README. Run the next block in a private interactive PowerShell window from backend/. A fresh process-only secret is generated without printing it. Use synthetic data in the intended local development database. Close this shell after the demo. No change to .env is necessary for these overrides.
+Install requirements and apply revision e10ad2c457ab as described in the README. Run the next block in a private interactive PowerShell window from backend/. A fresh process-only secret is generated without printing it. Use synthetic data in the intended local development database. Close this shell after the demo. No change to .env is necessary for these overrides.
 
 ```powershell
 $env:ENVIRONMENT = 'development'
@@ -146,7 +248,7 @@ Separate deployment origins require an explicit HTTPS CORS allowlist, credential
 
 ## Irreversible deletion
 
-DELETE /api/v1/users/me requires a verified session less than five minutes old, trusted Origin, session CSRF and an explicit [confirmation body](business_records_and_privacy.md). A fresh login runs the normal rate-limited OTP flow. Restoring the session does not renew its age. Deletion removes all sessions and phone challenges while preserving active keyed rate limits and cooldown. See the linked guide for retention, backups and cleanup.
+DELETE /api/v1/users/me requires a verified session less than five minutes old, trusted Origin, session CSRF and an explicit [confirmation body](business_records_and_privacy.md). Sign in again using the account's normal rate-limited authentication method. Restoring the session does not renew its age. Deletion removes all sessions and any associated phone challenges while preserving active keyed rate limits and cooldown. See the linked guide for retention, backups and cleanup.
 
 ## Storage, security and deployment limits
 

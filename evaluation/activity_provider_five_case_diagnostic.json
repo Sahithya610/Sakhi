@@ -1,0 +1,51 @@
+{
+  "dataset_type": "synthetic_activity_provider_five_case_diagnostic",
+  "description": "Small synthetic live diagnostic for structured extraction completeness; not native-speaker validated.",
+  "cases": [
+    {
+      "id": "sale_cash_en",
+      "language": "en-IN",
+      "input": "I sold 12 Pickle jars at 130 rupees each in cash today.",
+      "products": [{"name": "Pickle", "unit": "jar"}],
+      "pending": null,
+      "expected": {"routing": "activity_batch", "activities": [{"intent": "sale", "product_name": "Pickle", "unit": "jar", "quantity": "12", "unit_price": "130.00", "payment": "cash", "date_reference": "today", "evidence": "I sold 12 Pickle jars at 130 rupees each in cash today."}]}
+    },
+    {
+      "id": "sale_credit_te",
+      "language": "te-IN",
+      "input": "ఈరోజు 5 Pickle జార్లను 200 రూపాయలకు ఒక్కొక్కటి చొప్పున అప్పుగా అమ్మాను",
+      "products": [{"name": "Pickle", "unit": "jar"}],
+      "pending": null,
+      "expected": {"routing": "activity_batch", "activities": [{"intent": "sale", "product_name": "Pickle", "unit": "జార్", "quantity": "5", "unit_price": "200.00", "payment": "credit", "date_reference": "ఈరోజు", "evidence": "ఈరోజు 5 Pickle జార్లను 200 రూపాయలకు ఒక్కొక్కటి చొప్పున అప్పుగా అమ్మాను"}]}
+    },
+    {
+      "id": "sale_partial_mix",
+      "language": "mixed",
+      "input": "Ninna 3 Pickle jars 100 each, customer paid 100 and balance 200 pending.",
+      "products": [{"name": "Pickle", "unit": "jar"}],
+      "pending": null,
+      "expected": {"routing": "activity_batch", "activities": [{"intent": "sale", "product_name": "Pickle", "unit": "jar", "quantity": "3", "unit_price": "100.00", "payment": "partial", "paid": "100.00", "outstanding": "200.00", "date_reference": "Ninna", "evidence": "Ninna 3 Pickle jars 100 each, customer paid 100 and balance 200 pending."}]}
+    },
+    {
+      "id": "sale_contradictory_total",
+      "language": "en-IN",
+      "input": "I sold 10 Pickle jars at 150 each; stated total was 1400.",
+      "products": [{"name": "Pickle", "unit": "jar"}],
+      "pending": null,
+      "expected": {"routing": "activity_batch", "activities": [{"intent": "sale", "product_name": "Pickle", "unit": "jar", "quantity": "10", "unit_price": "150.00", "stated_total": "1400.00", "evidence": "I sold 10 Pickle jars at 150 each; stated total was 1400."}]}
+    },
+    {
+      "id": "order_check_en",
+      "language": "en-IN",
+      "input": "Can I accept an order for 30 Pickle jars at 150 rupees each?",
+      "products": [{"name": "Pickle", "unit": "jar"}],
+      "pending": null,
+      "expected": {"routing": "activity_batch", "activities": [{"intent": "order_check", "product_name": "Pickle", "unit": "jar", "quantity": "30", "unit_price": "150.00", "evidence": "Can I accept an order for 30 Pickle jars at 150 rupees each?"}]}
+    }
+  ],
+  "notes": [
+    "All five examples are synthetic development cases.",
+    "No live API requests are run by the test suite.",
+    "Required-key completeness, product/unit completeness, and financial-field completeness are reported separately."
+  ]
+}

@@ -1,8 +1,8 @@
 import pytest
 
-from app.genai.confirmation import ConfirmationService
-from app.genai.conversation import ConversationManager
-from app.genai.output_schemas import ExtractionResult, Intent
+from sakhi_genai.genai.confirmation import ConfirmationService
+from sakhi_genai.genai.conversation import ConversationManager
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent
 
 
 class TotalsDouble:

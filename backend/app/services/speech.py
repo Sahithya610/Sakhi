@@ -133,14 +133,19 @@ async def first_audio(upstream, chunks):
     raise HTTPException(502)
 
 
+class InterruptedSpeech(RuntimeError):
+    """Abort an already-started response without exposing provider details."""
+
+
 async def remaining(first, chunks):
     yield first
     try:
         async for chunk in chunks:
             yield chunk
     except (httpx.HTTPError, OSError, TimeoutError, ValueError):
-        # Headers are committed. End audio without appending JSON or retrying.
-        return
+        # A clean EOF would let a partial MP3 trigger playback completion and
+        # reopen the microphone. Headers are committed, so abort the transfer.
+        raise InterruptedSpeech("Speech stream interrupted") from None
 
 
 class SpeechStream(StreamingResponse):
@@ -163,7 +168,7 @@ class SpeechStream(StreamingResponse):
                 tasks.start_soon(disconnect)
                 try:
                     await self.forward(send)
-                except (HTTPException, LedgerError) as exc:
+                except (HTTPException, LedgerError, InterruptedSpeech) as exc:
                     failure = exc
                 finally:
                     tasks.cancel_scope.cancel()
@@ -194,12 +199,7 @@ class SpeechStream(StreamingResponse):
                 except OSError:
                     return  # Disconnected while sending.
             if forwarding.cancelled_caught:
-                # End a truncated 200 without injecting a JSON error into the audio.
-                with anyio.move_on_after(0.25):
-                    try:
-                        await send({"type": "http.response.body", "body": b"", "more_body": False})
-                    except OSError:
-                        pass
+                raise InterruptedSpeech("Speech stream timed out")
         finally:
             if upstream is not None:
                 with anyio.move_on_after(2, shield=True):

@@ -5,7 +5,7 @@ import re
 import anyio
 import httpx
 
-from app.schemas.speech import ProviderTranscript, Transcript
+from app.schemas.speech import SPEECH_LOCALES, ProviderTranscript, Transcript
 from app.services.audio_upload import audio_type, read_upload
 from app.services.ledger import LedgerError
 from app.services.speech import SpeechBudget, limited
@@ -101,7 +101,7 @@ async def parse_transcript(response):
         raise LedgerError(422, "language_undetected", "Unable to detect the spoken language")
     if not re.fullmatch(r"[a-z]{2,3}-[A-Z]{2}", code):
         raise failed()
-    if code not in ("en-IN", "te-IN"):
-        raise LedgerError(422, "unsupported_language", "Please speak Telugu or Indian English")
+    if code not in SPEECH_LOCALES:
+        raise LedgerError(422, "unsupported_language", "Please speak Telugu, Hindi, Kannada or Indian English")
     return Transcript(transcript=result.transcript, language_code=code,
                       language_probability=result.language_probability)

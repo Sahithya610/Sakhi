@@ -1,10 +1,12 @@
 ﻿# Sakhi backend
 
+For the integrated local demo, follow the [full-stack launch steps](../docs/final_fullstack_acceptance.md#launch). Use `python -m app.local_demo` from this directory with the repository root on `PYTHONPATH`. Plain Uvicorn leaves local password authentication unavailable.
+
 The FastAPI liveness endpoints run without PostgreSQL. Phase 2 adds the PostgreSQL schema and synchronous session infrastructure.
 
 ## Phase 9D authenticated conversation
 
-Save the utterance, then call [understand](docs/conversation.md) with its ID. New extractions return 503 until a provider is wired internally. The tests inject a mock. Understanding never confirms a draft.
+Save the utterance, then call [understand](docs/conversation.md) with its ID. New extractions need a configured provider. The tests inject a mock. Understanding never confirms a draft.
 
 ## Phase 9C internal extraction adapter
 
@@ -14,7 +16,7 @@ See [the adapter contract and manual tests](docs/extraction_adapter.md) for prov
 
 POST /api/v1/speech/stt returns a reviewable transcript without writing business data. POST /api/v1/speech/tts streams MP3 using aarti_hi_customer at pace 1.05. Both require a verified session, trusted Origin and CSRF. Each is disabled by default and uses the same private Sarvam key when enabled. Never populate the example key. No migration is required.
 
-From backend, install the new parser before importing the app. Use this directory for all Python commands to avoid collision with the separate root app package.
+From backend, install the new parser before importing the app. Use this directory for all Python commands so `app` resolves to `backend/app`. The GenAI package is loaded from the repository root using `PYTHONPATH` in the Windows startup instructions below.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -25,7 +27,7 @@ See [speech setup and verification](docs/speech_integration.md) and [Person B an
 
 ## Phase 8 business records and privacy
 
-See [the API examples and deletion policy](docs/business_records_and_privacy.md). GET /api/v1/records returns private self-reported activity and current recorded balances. DELETE /api/v1/users/me permanently removes the authenticated account after explicit confirmation. Use synthetic accounts only for demonstrations. No dependency or schema changes are required. The migration head remains d92be46c710a.
+See [the API examples and deletion policy](docs/business_records_and_privacy.md). GET /api/v1/records returns private self-reported activity and current recorded balances. DELETE /api/v1/users/me permanently removes the authenticated account after explicit confirmation. Use synthetic accounts only for demonstrations. For [local password authentication](docs/authentication.md), install the updated requirements and upgrade to e10ad2c457ab.
 
 Run manually from backend in PowerShell. Integration tests require the existing dedicated sakhi_test database and create isolated temporary schemas.
 
@@ -55,7 +57,7 @@ From backend in PowerShell, check zone availability and run the suite with the e
 
 ## Phase 7B backend integration
 
-Read the [integration handover](docs/integration_handover.md) and [API contract](docs/api_contract.md). Product lookup, draft cancellation, order reassessment and reconciliation review routes are available behind the existing session boundary. Extraction is an internal Python call tested with validated fixtures. No AI SDK, database migration or additional package is needed. The Alembic head remains d92be46c710a.
+Read the [integration handover](docs/integration_handover.md) and [API contract](docs/api_contract.md). Product lookup, draft cancellation, order reassessment and reconciliation review routes are available behind the existing session boundary. Extraction is an internal Python call tested with validated fixtures. No AI SDK, database migration or additional package is needed.
 
 From backend/ run the contract tests and then the isolated integration and regression suites manually. The integration tests use the existing guarded sakhi_test schema fixture and simulated OTP login.
 
@@ -106,6 +108,8 @@ Set-Location backend
 if (!(Test-Path .\.venv\Scripts\python.exe)) { py -3.13 -m venv .venv }
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
+$repoRoot = (Resolve-Path ..).Path
+$env:PYTHONPATH = $repoRoot + [IO.Path]::PathSeparator + (Resolve-Path .).Path
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --no-access-log
 ```
 
@@ -128,11 +132,28 @@ Edit backend/.env and restart the server. Process environment variables override
 
 Set CORS_ORIGINS explicitly for deployment. Keep DEBUG false outside local development.
 
+### Optional GenAI provider lifecycle
+
+The FastAPI lifespan creates one `FlatActivityExtractionProvider` and one `LLMClient` per process when a key is configured. Process settings override the private `backend/.env`. Startup makes no Gemini requests. A missing key disables new extractions, which return 503. Invalid non-credential configuration fails startup. Key validity can only be checked during a provider request.
+
+| Variable | Default | Behavior |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | unset | Optional for this lifecycle phase; absent means provider disabled |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | See the [multilingual handover](../docs/multilingual_hi_kn.md) |
+| `LLM_TEMPERATURE` | `0.1` | Inclusive range 0 through 2 |
+| `LLM_MAX_OUTPUT_TOKENS` | `2048` | Positive integer |
+| `LLM_TIMEOUT_SECONDS` | `30` | Positive seconds; SDK HTTP timeout is set in milliseconds |
+| `LLM_MAX_RETRIES` | `3` | Integer from 0 through 10; the integrated activity provider independently caps its request retry budget at one |
+
+The provider lifecycle closes both SDK transports at shutdown and closes an already-created client if provider construction fails.
+
 ## Tests
 
 Stop the server with Ctrl+C or open another PowerShell window in backend.
 
 ```powershell
+$repoRoot = (Resolve-Path ..).Path
+$env:PYTHONPATH = $repoRoot + [IO.Path]::PathSeparator + (Resolve-Path .).Path
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
@@ -179,7 +200,7 @@ Check the configured application database before applying the initial migration.
 .\.venv\Scripts\python.exe -m alembic check
 ```
 
-Expect d92be46c710a at head and no pending model changes. The optional command `python -m alembic downgrade base` using the activated environment removes all application tables and their data. Use only on a disposable database after confirming the target. TEST_DB_NAME does not redirect the Alembic CLI.
+Expect e10ad2c457ab at head and no pending model changes. The optional command `python -m alembic downgrade base` using the activated environment removes all application tables and their data. Use only on a disposable database after confirming the target. TEST_DB_NAME does not redirect the Alembic CLI.
 
 ## Model responsibilities and assumptions for review
 

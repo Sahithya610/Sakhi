@@ -1,6 +1,6 @@
-from app.genai.conversation import ConversationState
-from app.genai.output_schemas import ExtractionResult, Intent, Language
-from app.genai.response_generator import ResponseGenerator
+from sakhi_genai.genai.conversation import ConversationState
+from sakhi_genai.genai.output_schemas import ExtractionResult, Intent, Language
+from sakhi_genai.genai.response_generator import ResponseGenerator
 
 
 def test_financial_summary_uses_backend_numbers_only():
