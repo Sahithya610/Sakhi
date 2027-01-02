@@ -78,6 +78,27 @@ function failure(error, saved) {
 
 export const idle = { phase: 'idle', messages: [] }
 
+// Only typed submissions can restore the composer. The submit handler comes
+// from the current render so its locale and review guards stay current.
+export function createComposerSession(publish, setDraft, business) {
+  let sent = null
+  const session = createConversation(next => {
+    publish(next)
+    if (['submitting', 'understanding', 'applying'].includes(next.phase)) return
+    const original = sent
+    sent = null
+    if (original && ['submission-failed', 'submission-uncertain', 'correction-failed'].includes(next.phase)) {
+      setDraft(current => current || original)
+    }
+  }, { business, quickStock: true })
+
+  function submitTyped(text, locale, submit) {
+    sent = text
+    if (!submit(text, locale)) sent = null
+  }
+  return { session, submitTyped }
+}
+
 // One controller per mounted conversation. Lock immediately, before React renders.
 export function createConversation(publish, { reconciliation = false, business, quickStock = false } = {}) {
   let state = idle

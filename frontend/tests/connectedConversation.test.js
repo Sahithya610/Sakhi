@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as settle } from 'node:timers/promises'
-import { createConversation } from '../src/features/understand/conversation.js'
+import { createComposerSession, createConversation } from '../src/features/understand/conversation.js'
 import { queryOnly, queryText } from '../src/features/understand/queryAnswers.js'
+import { spokenGuidance } from '../src/features/understand/guidance.js'
+import { copy } from '../src/features/understand/guidanceCopy.js'
 import { translate } from '../src/i18n/translate.js'
 import { nextQuestion } from '../src/features/understand/clarifications.js'
 import { questionText } from '../src/features/understand/questionText.js'
@@ -12,6 +14,18 @@ import { setApiSession, watchSessionIssues } from '../src/services/api.js'
 const receipt = { id: 'one' }
 
 for (const locale of ['en-IN', 'te-IN', 'hi-IN', 'kn-IN']) {
+  test('a broad goal offers localized spoken focus choices in ' + locale, () => {
+    const choices = ['sales', 'cash', 'costs', 'stock', 'credit', 'performance']
+    const goal = { metric: 'guide_goal_query', state: 'guidance', choices }
+    const text = queryText({ drafts: [], answers: [goal] }, locale)
+    const speech = spokenGuidance(text, choices, locale)
+    assert.equal(speech.split('\n').length, 7)
+    assert.equal(speech.includes('Increase my sales'), locale === 'en-IN')
+    assert.ok(speech.includes(translate(locale, 'Manage outstanding Udhaar')))
+    assert.ok([...speech].length <= 1000)
+    assert.equal(spokenGuidance('a'.repeat(999), choices, locale), 'a'.repeat(999))
+  })
+
   test('spoken stock starter asks for origin before any write in ' + locale, async t => {
     const { session, calls, last } = setup(t, receipt, batch)
     const phrase = translate(locale, 'I want to add stock')
@@ -43,9 +57,8 @@ const batch = {
   proposals: [{ intent: 'cash_query' }], original_sales: { b: {} },
 }
 
-function setup(t, ...results) {
+function mockApi(t, ...results) {
   const calls = []
-  const states = []
   setApiSession('test')
   t.after(() => setApiSession(null))
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -54,6 +67,12 @@ function setup(t, ...results) {
     if (result instanceof Error) throw result
     return result instanceof Response ? result : Response.json(result)
   })
+  return calls
+}
+
+function setup(t, ...results) {
+  const calls = mockApi(t, ...results)
+  const states = []
   const session = createConversation(state => states.push(state))
   return { session, calls, states, last: () => states.at(-1).messages.at(-1) }
 }
@@ -145,6 +164,37 @@ test('spoken 502 waits for deliberate retry, reuses the saved ID and reads the l
     ...Array(3).fill('/api/v1/utterances/one/understand')])
 })
 
+test('typed submission restores only an empty composer and reset discards pending text', async t => {
+  setApiSession('test')
+  t.after(() => setApiSession(null))
+  const request = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 422 }))
+  let draft = ''
+  let phase
+  const { session, submitTyped } = createComposerSession(next => { phase = next.phase },
+    update => { draft = update(draft) })
+  assert.equal(request.mock.callCount(), 0)
+  submitTyped('original', 'en-IN', session.submit)
+  await settle()
+  assert.equal(phase, 'submission-failed')
+  assert.equal(draft, 'original')
+
+  request.mock.mockImplementationOnce(async () => { throw new Error('offline') })
+  submitTyped('second', 'en-IN', session.submit)
+  draft = 'newer input'
+  await settle()
+  assert.equal(phase, 'submission-uncertain')
+  assert.equal(draft, 'newer input')
+
+  session.reset()
+  draft = ''
+  submitTyped('discard', 'en-IN', session.submit)
+  session.reset()
+  await settle()
+  assert.equal(phase, 'idle')
+  assert.equal(draft, '')
+  assert.equal(request.mock.callCount(), 3)
+})
+
 test('unverified intake needs a deliberate new submission and never falls back to demo', async t => {
   const { session, calls, states, last } = setup(t, new Error('offline'), receipt, batch)
   session.submit('I sold something today', 'en-IN')
@@ -197,6 +247,110 @@ const salesReply = {
   answers: [{ metric: 'sales_query', state: 'confirmed', period: 'range', unit: 'INR',
     value: '650.00', start_date: '2026-12-24', end_date: '2026-12-24' }],
 }
+
+const adviceReply = {
+  ...salesReply, proposals: [{ intent: 'guide_sales_query' }],
+  query_context: [{ intent: 'guide_sales_query', guidance_period: 'last week' }],
+  answers: [{
+    metric: 'guide_sales_query', state: 'guidance', period: 'unspecified',
+    dates: ['2026-12-14', '2026-12-20'], product_name: 'Mango Pickle', unit: 'kg',
+    facts: [{ key: 'sales', value: '2500.00' }, { key: 'upfront', value: '1500.00' },
+      { key: 'recorded', value: '2.125' }],
+    tips: ['repeat', 'preorder'], notes: ['stale'], choices: ['plan', 'performance'],
+  }],
+}
+
+test('Understand sends the localized business starter and carries its context into the sales button', async t => {
+  const locale = 'en-IN'
+  const choices = ['sales', 'cash', 'costs', 'stock', 'credit', 'performance']
+  const context = [{ intent: 'guide_goal_query', product_name: null, unit: null }]
+  const goal = {
+    ...salesReply, language: locale, proposals: [{ intent: 'guide_goal_query' }], query_context: context,
+    answers: [{ metric: 'guide_goal_query', state: 'guidance', timezone: 'Asia/Kolkata',
+      period: 'unspecified', facts: [], notes: [], tips: [], choices }],
+  }
+  const calls = mockApi(t, receipt, goal, { id: 'two' }, { ...adviceReply, utterance_id: 'two' })
+  let state
+  const { session } = createComposerSession(next => { state = next }, () => {})
+  assert.ok(session.submit(translate(locale, copy.start), locale))
+  await settle()
+  const reply = state.messages.at(-1).batch
+  assert.equal(queryOnly(reply), true)
+  assert.equal(queryText(reply, locale), copy.goal)
+  assert.deepEqual(reply.answers[0].choices, choices)
+  assert.ok(session.submit(translate(locale, copy[reply.answers[0].choices[0]]), locale))
+  await settle()
+  assert.deepEqual(calls.map(call => [call.path, JSON.parse(call.body)]), [
+    ['/api/v1/utterances', { original_text: 'Improve my business', language: locale }],
+    ['/api/v1/utterances/one/understand', { quick_stock: true }],
+    ['/api/v1/utterances', { original_text: 'Increase my sales', language: locale }],
+    ['/api/v1/utterances/two/understand', { previous_queries: context, quick_stock: true }],
+  ])
+  for (const call of calls) {
+    assert.equal(call.method, 'POST')
+    assert.equal(call.credentials, 'include')
+    assert.equal(call.headers['X-CSRF-Token'], 'test')
+    assert.equal(call.headers['X-Timezone'], 'Asia/Kolkata')
+  }
+  assert.equal(state.messages.at(-1).batch.answers[0].metric, 'guide_sales_query')
+})
+
+for (const locale of ['en-IN', 'te-IN', 'hi-IN', 'kn-IN']) {
+  test('spoken guidance keeps amounts, stock warnings and context without confirming in ' + locale, async t => {
+    const { session, calls, last } = setup(t, receipt, adviceReply, { id: 'two' },
+      new Response(null, { status: 503 }), { ...adviceReply, utterance_id: 'two' })
+    session.submit('Sales', locale, false, true)
+    await settle()
+    assert.equal(pausesVoice(last()), false)
+    assert.equal(queryOnly(last().batch), true)
+    assert.deepEqual(last().batch.proposals, [])
+    const spoken = queryText(last().batch, locale)
+    for (const fact of ['Mango Pickle', '2.125 kg', '₹2,500.00', '₹1,500.00', '2026-12-14']) {
+      assert.ok(spoken.includes(fact))
+    }
+    assert.ok([...spoken].length <= 1000)
+    assert.equal(spoken.includes('The pending count is out of date'), locale === 'en-IN')
+    assert.doesNotMatch(spoken, /No transaction|confirm this transaction/i)
+    session.submit('Tell me more', locale, false, true)
+    await settle()
+    assert.ok(last().retryable)
+    session.retry()
+    await settle()
+    assert.equal(calls[3].path, calls[4].path)
+    assert.deepEqual(JSON.parse(calls[4].body), { previous_queries: adviceReply.query_context })
+    assert.ok(calls.every(c => c.path.includes('/utterances')))
+  })
+}
+
+test('guidance never survives a reset or overwrites a newer session', async t => {
+  const deferred = Promise.withResolvers()
+  const { session, last, calls } = setup(t, receipt, adviceReply, { id: 'two' }, deferred.promise,
+    { id: 'new' }, { ...salesReply, utterance_id: 'new' })
+  session.submit('Improve my sales', 'en-IN')
+  await settle()
+  session.submit('Tell me more', 'en-IN')
+  await settle()
+  session.reset()
+  assert.ok(calls[3].signal.aborted)
+  session.submit('How much did I sell?', 'en-IN')
+  await settle()
+  deferred.resolve({ ...adviceReply, utterance_id: 'two' })
+  await settle()
+  assert.equal(JSON.parse(calls[5].body).previous_queries, undefined)
+  assert.equal(last().batch.utterance_id, 'new')
+})
+
+test('comparison narration keeps exact changes and omits percentages without a baseline', () => {
+  const analysis = { ...adviceReply.answers[0], metric: 'guide_performance_query',
+    baseline: ['2026-12-07', '2026-12-13'], notes: ['profit'],
+    facts: [{ key: 'spent', previous: '0.00', value: '12.00', change: '12.00' },
+      { key: 'sales', previous: '100.00', value: '125.10', change: '25.10', percent: '25.10' }] }
+  const text = queryText({ ...adviceReply, answers: [analysis] }, 'en-IN')
+  assert.match(text, /25\.10%/)
+  assert.equal(text.match(/%/g).length, 1)
+  assert.match(text, /Profit is uncertain/)
+  assert.match(text, /2026-12-07/)
+})
 
 test('spoken query resumes after playback and retries with only the prior metric', async t => {
   const { session, calls, last } = setup(t, receipt, salesReply, { id: 'two' },

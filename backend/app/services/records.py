@@ -53,7 +53,7 @@ def verified_receipts(db, business_id, originals):
     return paired
 
 
-def summarize_records(db, business, events, query, timezone):
+def summarize_records(db, business, events, query, timezone, *, observed=None):
     """Return the public report and the partial subset of its credit sales."""
     zone = zone_for(timezone)
     products = db.scalars(select(Product).filter_by(business_id=business.id)
@@ -85,6 +85,9 @@ def summarize_records(db, business, events, query, timezone):
                 rows.append(((day, timed, when, event.id), event))
             net += delta.cash
             source = originals[event.reverses_id] if event.reverses_id else event
+            if observed is not None:
+                # Presence distinguishes missing history from a net zero after reversals.
+                observed[source.event_type, product] += delta.inventory
             sign = -1 if event.reverses_id else 1
             if source.event_type == "production":
                 production[product] += delta.inventory

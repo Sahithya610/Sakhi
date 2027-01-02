@@ -20,6 +20,8 @@ from app.services.reconciliation import stock_snapshot
 from app.schemas.events import DraftResponse, DraftUpdate
 from app.schemas.extraction import QUERY_INTENTS, ActivityBatch, OperationProposal, ProductMention, SaleActivity
 from app.services.business_queries import QueryAnswer, QueryContext, answer_queries
+from app.services.guidance import Guidance
+from app.services.guidance_intent import guidance_turn
 from app.services.auth import AuthService
 from app.services.drafts import draft_response
 from app.services.extraction import (
@@ -116,6 +118,8 @@ async def extract(provider: ExtractionProvider | None, context: ExtractionContex
         logger.warning("sakhi_conversation_extraction stage=api_execution category=rate_limited http_status=429")
         raise LedgerError(429, "rate_limited", "Please retry later") from None
     except ProviderUnsupportedTurn:
+        logger.warning("sakhi_conversation_extraction stage=provider_fallback category=unsupported_utterance "
+                       "pending=%s http_status=422", context.pending is not None)
         raise LedgerError(
             422, "unsupported_utterance",
             "I could not safely understand this request. Please clarify or rephrase it.",
@@ -216,7 +220,7 @@ class StockResult(Contract):
 class Understanding(Contract):
     stock_intent: StockIntent | None = None
     stock_result: StockResult | None = None
-    answers: list[QueryAnswer] = Field(default_factory=list)
+    answers: list[QueryAnswer | Guidance] = Field(default_factory=list)
     query_context: list[QueryContext] = Field(default_factory=list)
     utterance_id: UUID
     status: Literal["review_required", "clarification_required", "operations_proposed", "closed"]
@@ -239,6 +243,12 @@ class Snapshot:
     revision: int
     context: ExtractionContext
     stock: StockReference | None = None
+
+
+@dataclass(frozen=True)
+class GuidanceTurn:
+    snapshot: Snapshot
+    batch: ActivityBatch
 
 
 REVIEW_QUESTIONS = {
@@ -510,7 +520,7 @@ class ConversationService(LedgerService):
         return session
 
     def capture(self, source_id, pending_id, zone, revision=None, stock=None, *, quick_auth=None,
-                stock_choice=None) -> Snapshot | Understanding:
+                stock_choice=None, previous_queries=()) -> Snapshot | GuidanceTurn | Understanding:
         with self.db.begin():
             if quick_auth:
                 self._reauthorize(*quick_auth)
@@ -522,9 +532,15 @@ class ConversationService(LedgerService):
             result = self._existing(snapshot, zone)
             if stock_choice and (not quick_auth or snapshot.product_ids != (stock_choice.product_id,)):
                 raise LedgerError(409, "context_changed", "Review the active product")
-            if quick_auth and pending_id is None and len(snapshot.product_ids) == 1:
-                if not isinstance(result, Snapshot):
-                    return result
+            if not isinstance(result, Snapshot) or pending_id is not None:
+                return result
+            # Understand enables quick stock for every new message, including guidance buttons.
+            # Preserve explicit stock answers and route read-only turns before stock recognition.
+            if stock_choice is None:
+                batch = guidance_turn(snapshot.context, previous_queries)
+                if batch is not None:
+                    return GuidanceTurn(snapshot, batch)
+            if quick_auth and len(snapshot.product_ids) == 1:
                 if stock_choice:
                     ctx = snapshot.context
                     command = stock_command(ctx.original_text, ctx.preferred_language, ctx.products[0])

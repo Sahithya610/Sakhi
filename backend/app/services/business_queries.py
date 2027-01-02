@@ -4,16 +4,20 @@ from datetime import date, datetime, timedelta
 from decimal import localcontext
 from typing import Literal
 
+from pydantic import Field
+
 from app.core.temporal import zone_for
 from app.schemas.common import Contract, Name, quantity_text
 from app.schemas.events import RecordQuery
-from app.schemas.extraction import QUERY_INTENTS, QueryIntent
+from app.schemas.extraction import GUIDANCE_INTENTS, QUERY_INTENTS, QueryIntent
 from app.services.extraction import compatible_unit, normalize_product_name, resolve_time
+from app.services.guidance import advise
 from app.services.records import summarize_records
 
 
 class QueryContext(Contract):
     intent: QueryIntent
+    guidance_period: Name | None = Field(default=None, exclude_if=lambda value: value is None)
     product_name: Name | None = None
     unit: Name | None = None
 
@@ -104,6 +108,35 @@ def answer_queries(service, context, proposals, previous=()):
             answers.append(QueryAnswer(metric=metric, state=state, value=value, unit=unit,
                                        product_name=product, **meta))
 
+        if intent in GUIDANCE_INTENTS:
+            product_topic = intent in {"guide_plan_query", "guide_stock_query", "guide_waste_query"}
+            matches = product_topic and len(context.products) == 1 and (
+                not name or normalize_product_name(context.products[0].name) == normalize_product_name(name)
+            ) and (not target.unit or compatible_unit(context.products[0], name, target.unit))
+            if request.unresolved or ((name or target.unit) and not matches) or request.reference:
+                emit(intent, state="clarify_product" if name or target.unit else "clarify_metric")
+                return
+            more = intent == "guide_more_query"
+            if more:
+                last = previous[0] if len(previous) == 1 else None
+                intent = last.intent if last and last.intent in GUIDANCE_INTENTS else {
+                    "sales_query": "guide_sales_query", "cash_query": "guide_cash_query",
+                    "inventory_query": "guide_stock_query", "expenses_query": "guide_costs_query",
+                    "receivables_query": "guide_credit_query",
+                }.get(last.intent if last else None, "guide_goal_query")
+                ref = ref or (last.guidance_period if last else None)
+            if request.intent == "period_query" and intent == "guide_goal_query":
+                intent = "guide_performance_query"
+            if request.intent == "period_query" and not ref:
+                emit(intent, state="clarify_period")
+                return
+            # One bounded advice response per turn, even for a repeated model proposal.
+            if any(item.state == "guidance" for item in answers):
+                return
+            advice = advise(service, business, events, context, intent, ref, more=more)
+            answers.append(advice)
+            followup.append(QueryContext(intent=intent, guidance_period=ref))
+            return
         if intent == "period_query" or request.unresolved:
             emit(intent, state="clarify_metric")
             return

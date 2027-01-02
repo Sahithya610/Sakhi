@@ -26,6 +26,27 @@ async function assess({ business, api }, quantity = '40') {
   return advisor
 }
 
+test('Understand planning opens only missing cost questions and cannot save or accept implicitly', async t => {
+  const demo = orderDemo()
+  const save = t.mock.method(demo.api, 'profile')
+  const check = t.mock.method(demo.api, 'check')
+  const accept = t.mock.method(demo.api, 'accept')
+  const advisor = createAdvisor(demo.business, demo.api)
+  await advisor.start()
+  const product_id = advisor.snapshot().product.id
+  const plan = { metric: 'guide_plan_query', product_id, profile: { ...sampleCost, product_id } }
+  advisor.openCosts(false, plan)
+  assert.deepEqual(advisor.snapshot().questions, ['daily_capacity'])
+  assert.equal(advisor.snapshot().cost.batch_material_cost, sampleCost.batch_material_cost)
+  await advisor.saveProfile()
+  assert.equal(save.mock.callCount(), 0)
+  advisor.input({ page: 'costReview', cost: { ...advisor.snapshot().cost, daily_capacity: '15' } })
+  await advisor.saveProfile()
+  assert.equal(save.mock.callCount(), 1)
+  assert.equal(check.mock.callCount(), 0)
+  assert.equal(accept.mock.callCount(), 0)
+})
+
 test('inline count resumes an unexplained difference and reassesses only the original order', async t => {
   const { business, api } = createDemo()
   const orders = orderDemo().api

@@ -43,7 +43,16 @@ class MoneyActivity(Evidence):
     stated_total: Money | None = None
 
 
+GuidanceIntent = Literal[
+    "guide_goal_query", "guide_sales_query", "guide_cash_query", "guide_costs_query",
+    "guide_waste_query", "guide_stock_query", "guide_credit_query", "guide_performance_query",
+    "guide_plan_query", "guide_profit_query", "guide_more_query",
+]
+GUIDANCE_INTENTS = get_args(GuidanceIntent)
+
+
 QueryIntent = Literal[
+    GuidanceIntent,
     "balance_query", "cash_query", "inventory_query", "records",
     "receivables_query", "sales_query", "cash_sales_query", "credit_sales_query",
     "partial_sales_query", "expenses_query", "production_query", "repayments_query",
@@ -64,6 +73,8 @@ class OperationProposal(ProductMention):
 
     @model_validator(mode="after")
     def no_query_values(self):
+        if self.intent in GUIDANCE_INTENTS and self.reference is not None:
+            raise ValueError("Advice cannot supply resource references")
         if self.intent in QUERY_INTENTS and any(
             v is not None for v in (self.quantity, self.unit_price, self.stated_total)
         ):

@@ -178,6 +178,11 @@ function Application({ locale, setLocale, preview, exitPreview }) {
       {page === 'Decide' && <Decide advisor={advisor} business={business} check={check} locale={locale} />}
       {page === 'Understand' && <Understand business={business} check={check} entry={entry} locale={locale} onHome={() => navigate('Home')}
         onCount={request => navigate('Stock', request)}
+        onCosts={plan => {
+          if (check?.snapshot().busy || advisor.snapshot().busy) return
+          advisor.openCosts(false, plan)
+          navigate('Decide')
+        }}
         onOrder={proposal => {
           if (check?.snapshot().busy || advisor.snapshot().busy) return
           advisor.propose(proposal)

@@ -5,7 +5,7 @@ from typing import Annotated
 from uuid import UUID
 
 from anyio import to_thread
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.routing import APIRoute
 
 from app.api.access import Database, runtime, session_token, trusted_owner
@@ -14,7 +14,7 @@ from app.core.temporal import device_zone
 from app.schemas.common import ErrorResponse
 from app.services.auth import AuthService
 from app.services.conversation import (
-    ConversationService, ExtractionProvider, Understanding, UnderstandRequest, extract,
+    ConversationService, ExtractionProvider, GuidanceTurn, Understanding, UnderstandRequest, extract,
 )
 
 
@@ -50,7 +50,7 @@ def extraction_provider(request: Request) -> ExtractionProvider | None:
     503: {"model": ErrorResponse, "description": "Understanding unavailable"},
     504: {"model": ErrorResponse, "description": "Extraction timed out"},
 })
-async def understand(id: UUID, body: UnderstandRequest, request: Request, database: Database,
+async def understand(id: UUID, body: UnderstandRequest, request: Request, response: Response, database: Database,
                      owner: Annotated[UUID | None, Depends(trusted_owner)],
                      provider: Annotated[ExtractionProvider | None, Depends(extraction_provider)]
                      ) -> Understanding:
@@ -64,15 +64,20 @@ async def understand(id: UUID, body: UnderstandRequest, request: Request, databa
             quick_auth = (AuthService(db, *active), token) if body.quick_stock else None
             return ConversationService(db, owner).capture(
                 id, body.pending_draft_id, zone, body.revision, body.stock,
-                quick_auth=quick_auth, stock_choice=body.stock_choice)
+                quick_auth=quick_auth, stock_choice=body.stock_choice, previous_queries=body.previous_queries)
 
-    snapshot = await to_thread.run_sync(capture)
-    if isinstance(snapshot, Understanding):
-        return snapshot
+    turn = await to_thread.run_sync(capture)
+    if isinstance(turn, Understanding):
+        return turn
     answer_context = None
-    if body.answer is not None:
-        answer_context = replace(snapshot.context, original_text=body.answer, reference_time=datetime.now(UTC))
-    batch = await extract(provider, answer_context or snapshot.context)
+    if isinstance(turn, GuidanceTurn):
+        snapshot, batch = turn.snapshot, turn.batch
+        response.headers["X-Sakhi-Understanding"] = "deterministic-guidance"
+    else:
+        snapshot = turn
+        if body.answer is not None:
+            answer_context = replace(snapshot.context, original_text=body.answer, reference_time=datetime.now(UTC))
+        batch = await extract(provider, answer_context or snapshot.context)
 
     def persist():
         with database() as db:
